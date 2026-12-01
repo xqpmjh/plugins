@@ -1,0 +1,109 @@
+import { atom, read, update } from 'claude-code'
+import type { Register } from 'claude-code'
+
+const PANE = 'prompt-history'
+const SCRIPT = 'skills/prompt-history-bar/scripts/history_bar.py'
+const LIMIT = 200
+const FULL_ARGS = new Set(['full', 'all'])
+
+type Row = readonly [string, string]
+type Group = { session: string; start: string; rows: Row[] }
+type View = { isFull: boolean; current: string; groups: Group[]; error: string }
+
+const WORDS = {
+  en: { current: 'current session', session: 'session', count: 'prompts' },
+  zh: { current: '当前会话', session: '会话', count: '条' },
+} as const
+
+// Change the tag when View's fields change: it declines what an earlier
+// version stored, which outlives a reload.
+const view = atom<View>(
+  { plugin: 'prompt-history-bar', key: 'view' } as const,
+  { isFull: false, current: '', groups: [], error: '' },
+  { shape: 'view-2' },
+)
+
+export const register: Register = (on, options) => {
+  const lang = options.lang === 'zh' ? 'zh' : 'en'
+  const words = WORDS[lang]
+
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'prompt-history',
+      description:
+        "This session's prompts in a pane; 'full' lists every session of the project (Esc closes)",
+    })
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'prompt-history' }, async ($, e) => {
+    const arg = e.args.trim().toLowerCase()
+    if (arg && !FULL_ARGS.has(arg)) {
+      return { text: 'Usage: /prompt-history [full]', isTextDisplayOnly: true }
+    }
+    const isFull = FULL_ARGS.has(arg)
+    const current = await $.session.id()
+
+    const argv = ['python3', `${$.plugin.root}/${SCRIPT}`, '--full', '.', String(LIMIT)]
+    if (!isFull) argv.push('--session', current)
+    const env: Record<string, string> = { CLAUDE_HISTORY_LANG: lang }
+    if (options.paste) env.CLAUDE_HISTORY_PASTE = '1'
+
+    const ran = await $.process.run(argv, { env, timeoutMs: 15000 })
+    let next: View
+    try {
+      if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `exit ${ran.exitCode}`)
+      next = { isFull, current, groups: JSON.parse(ran.stdout) as Group[], error: '' }
+    } catch (err) {
+      const error = String(err instanceof Error ? err.message : err)
+      next = { isFull, current, groups: [], error }
+    }
+    await update($, view, () => next)
+
+    const opened = await $.ui.open({
+      id: PANE,
+      title: isFull ? 'Prompt history (all sessions)' : 'Prompt history',
+      focus: true,
+      closeOnEscape: true,
+    })
+
+    return {
+      text: opened.isPlaced ? undefined : 'Prompt history pane could not be placed.',
+      isTextDisplayOnly: true,
+    }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const { Box, Text } = $.ui.resolve(e)
+    const { isFull, current, groups, error } = await read($, view)
+
+    if (error) return <Text color="red">Prompt history failed: {error}</Text>
+    if (groups.length === 0) return <Text dimColor>No prompt history for this {isFull ? 'project' : 'session'}.</Text>
+
+    const total = groups.reduce((n, g) => n + g.rows.length, 0)
+    const hint = isFull
+      ? `${total} prompts in ${groups.length} sessions, newest first.`
+      : `${total} prompts of this session, newest first. /prompt-history full lists every session.`
+
+    return (
+      <Box flexDirection="column">
+        <Text dimColor>{hint} Scroll with the wheel or arrows; Esc closes.</Text>
+        {groups.map(group => (
+          <Box flexDirection="column" marginTop={1}>
+            <Text bold>
+              {group.start} · {group.rows.length} {words.count}
+              {group.session === current ? ` · ${words.current}` : ` · ${words.session} ${group.session.slice(0, 8)}`}
+            </Text>
+            {group.rows.map(([text, age]) => (
+              <Box flexDirection="row">
+                <Text dimColor>{age.padEnd(5)}</Text>
+                <Text>{text}</Text>
+              </Box>
+            ))}
+          </Box>
+        ))}
+      </Box>
+    )
+  })
+}

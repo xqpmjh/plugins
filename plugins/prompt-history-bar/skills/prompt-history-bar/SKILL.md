@@ -10,7 +10,11 @@ entered in the current project, newest at the bottom, each with an age. The left
 side keeps the usual project, model, effort, and context information.
 
 Data comes from `<config>/history.jsonl`, which Claude Code writes locally. The
-script makes no network requests and registers no hooks.
+script makes no network requests and registers no hooks. When installed as a
+plugin, `/prompt-history` also opens a pane with the current session's prompts
+(newest first, up to 200; Esc closes), and `/prompt-history full` lists every
+session of the project in segments by start time; it runs the bundled script on
+demand.
 
 ## Install
 

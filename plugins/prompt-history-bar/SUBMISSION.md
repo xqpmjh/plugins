@@ -91,7 +91,7 @@ background processes. Installation writes one `statusLine` key to
 ## Security and privacy answers
 
 - **Network access:** none.
-- **Hooks:** none.
+- **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history`, which runs the bundled script on demand.
 - **Telemetry / analytics:** none.
 - **Data read at runtime:** `<config>/history.jsonl` (the prompts displayed),
   the tail of the session transcript `<config>/projects/*/<session>.jsonl`

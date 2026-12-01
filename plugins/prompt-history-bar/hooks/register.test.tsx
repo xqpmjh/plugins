@@ -1,0 +1,62 @@
+import { expect, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'prompt-history-bar',
+  component: 'Pane',
+  requestId: 'prompt-history',
+  props: {
+    title: 'Prompt history',
+    isFocused: true,
+    bodyColumns: 80,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+const GROUPS = JSON.stringify([
+  { session: 'cur-session-1', start: '2026-12-01 18:23', rows: [['newest', '1m']] },
+  { session: 'old-session-2', start: '2026-11-26 18:45', rows: [['older', '5d']] },
+])
+
+async function run(args: string, $: any, on: any, stdout = GROUPS, exitCode = 0, stderr = '') {
+  const argvs: (readonly string[])[] = []
+  on('command.register', () => ({ value: { command: 'prompt-history' } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'cur-session-1' }))
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    argvs.push(e.argv)
+    return { value: { exitCode, stdout, stderr } }
+  })
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'prompt-history', args })
+  return argvs
+}
+
+test('default scopes the script to the current session', async ($, on) => {
+  const argvs = await run('', $, on)
+  const argv = argvs[0] ?? []
+  expect(argv.includes('--full')).toBe(true)
+  expect(argv.join(' ')).toContain('--session cur-session-1')
+})
+
+test('full lists every session, grouped under dated headers', async ($, on) => {
+  const argvs = await run('full', $, on)
+  expect((argvs[0] ?? []).includes('--session')).toBe(false)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /2026-12-01 18:23.*current session/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /2026-11-26 18:45.*old-sess/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /newest/ })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /older/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('a failing script shows its error, not an empty pane', async ($, on) => {
+  await run('', $, on, '', 1, 'boom')
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /boom/ })).toBeTruthy()
+  await ui.unmount()
+})

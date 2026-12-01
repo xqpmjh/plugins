@@ -3,6 +3,8 @@
 
     history_bar.py --statusline <dir>   # read left lines from stdin, print full rows
     history_bar.py <dir> [count]        # single line for tmux status bars
+    history_bar.py --full <dir> [limit] [--session ID]
+                                        # JSON session groups, newest first
 
 Data source: <config>/history.jsonl, which Claude Code writes as you type.
 The file is read backwards in blocks, so cost does not grow with its size.
@@ -676,11 +678,17 @@ def collect(start, count, session=None):
 
 def build_cells(entries):
     """(text, age) per displayable entry, in the order given."""
+    return [(text, age) for text, age, _ in _cells(entries)]
+
+
+def _cells(entries):
+    """(text, age, entry) per displayable entry, in the order given."""
     cells = []
     summaries = agent_summaries(entries) if PASTE_ENABLED else {}
     for obj in entries:
         if obj.get("choice"):
-            cells.append((CHOICE_MARK + clean(obj["display"]), rel_age(obj.get("timestamp"))))
+            cells.append((CHOICE_MARK + clean(obj["display"]),
+                          rel_age(obj.get("timestamp")), obj))
             continue
         if is_noise(obj.get("display")):
             continue
@@ -697,7 +705,7 @@ def build_cells(entries):
             text = text[end:].lstrip()
         if not text:
             continue
-        cells.append((text, rel_age(obj.get("timestamp"))))
+        cells.append((text, rel_age(obj.get("timestamp")), obj))
     return cells
 
 
@@ -1051,8 +1059,50 @@ def tmux_line(project, count):
     print(tmux_escape("    │    ".join(segs)) if segs else "")
 
 
+FULL_LIMIT = 200
+
+
+def full_history(project, limit=FULL_LIMIT, session=None):
+    """Session groups for the project, newest group first.
+
+    Each group is {"session", "start", "rows"}: `start` is the local time of
+    the group's earliest prompt in the scanned window, `rows` are [text, age]
+    pairs newest first. With `session` only that session is listed. The same
+    filters as the bar apply; the scan is still a backwards pass over
+    history.jsonl, cut at `limit` entries."""
+    groups, index = [], {}
+    for text, age, obj in _cells(collect(project, limit, session)):
+        sid = obj.get("sessionId") or ""
+        if sid not in index:
+            index[sid] = {"session": sid, "first": None, "rows": []}
+            groups.append(index[sid])
+        group = index[sid]
+        group["rows"].append([text, age])
+        ts = obj.get("timestamp") or 0
+        if ts and (group["first"] is None or ts < group["first"]):
+            group["first"] = ts
+    for group in groups:
+        first = group.pop("first")
+        group["start"] = (time.strftime("%Y-%m-%d %H:%M", time.localtime(first / 1000))
+                          if first else "")
+    return groups
+
+
 def main():
     argv = sys.argv[1:]
+    if argv and argv[0] == "--full":
+        rest, session = argv[1:], None
+        if "--session" in rest:
+            at = rest.index("--session")
+            session = rest[at + 1] if at + 1 < len(rest) else None
+            rest = rest[:at] + rest[at + 2:]
+        try:
+            limit = int(rest[1]) if len(rest) > 1 else FULL_LIMIT
+        except ValueError:
+            limit = FULL_LIMIT
+        groups = full_history(rest[0] if rest else os.getcwd(), max(1, limit), session)
+        print(json.dumps(groups, ensure_ascii=False))
+        return
     if argv and argv[0] == "--statusline":
         statusline(argv[1] if len(argv) > 1 else os.getcwd())
         return

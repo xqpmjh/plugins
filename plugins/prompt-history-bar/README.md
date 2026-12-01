@@ -72,6 +72,23 @@ the workspace trust prompt is accepted.
 | `--uninstall` | Remove the `statusLine` entry |
 | `--purge` | With `--uninstall`, also remove the runtime copy |
 
+## Full history: `/prompt-history`
+
+The status line shows the newest few prompts. When the plugin is installed
+(`/plugin install`), `/prompt-history` opens a pane with the current session's
+prompts (up to 200), newest first. `/prompt-history full` lists every session
+of the project instead, in segments under a header with the session's start
+time (its earliest prompt among the 200 scanned; the current session is
+marked). Wheel or arrow keys scroll the pane; Esc closes it. It runs
+`history_bar.py --full <dir> [--session ID]` from the plugin folder and applies
+the same filters as the bar (noise, cancelled prompts, choice-box answers). A pane waits below about 110
+columns only when a plugin opens it unasked; the command is always placed.
+
+The command runs in Claude Code, not under the status line's environment, so
+set its two options in the plugin's config: `lang` (`en` or `zh`, the age
+labels) and `paste` (the paste preview, like `CLAUDE_HISTORY_PASTE=1`). A
+skill-only install (copied into `~/.claude/skills/`) has no command.
+
 ## Requirements
 
 - Claude Code with status line support.
@@ -104,8 +121,10 @@ restart the session; the last successful width is cached per pane/session.
 
 ## Privacy and data access
 
-Everything stays on the machine. There are no network calls, no hooks, and no
-telemetry.
+Everything stays on the machine. There are no network calls and no telemetry.
+The status line registers no hooks. The plugin's only hook is the
+`/prompt-history` command (see below), which runs the bundled `history_bar.py`
+with `python3` when you type it and reads the same files as the bar.
 
 | Read | When | Why |
 |---|---|---|
@@ -271,4 +290,4 @@ bash ~/.claude/skills/prompt-history-bar/scripts/install.sh --lang zh
 
 安装脚本会先备份 `~/.claude/settings.json`，只改 `statusLine` 一个键。
 默认不读粘贴内容；需要显示粘贴首行时加 `--paste`。装完开新会话生效。
-不联网、不加 hook、不收集遥测。
+不联网、不收集遥测；状态栏本身不加 hook。装成插件后多一个 `/prompt-history` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste` 在插件配置里设）。

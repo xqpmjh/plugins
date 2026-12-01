@@ -1,0 +1,12 @@
+declare module 'claude-code' {
+  interface PluginState {
+    'prompt-history-bar': {
+      view: Shaped<{
+        isFull: boolean
+        current: string
+        groups: { session: string; start: string; rows: (readonly [string, string])[] }[]
+        error: string
+      }>
+    }
+  }
+}

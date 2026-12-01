@@ -1,7 +1,7 @@
 {
   "name": "prompt-history-bar",
-  "description": "Show recent prompts for the current project in a right-side column of the Claude Code status line. Reads local files only (prompt history and optional paste preview); no network, hooks, or telemetry.",
-  "version": "0.3.4",
+  "description": "Show recent prompts for the current project in a right-side column of the Claude Code status line. Reads local files only (prompt history and optional paste preview); no network or telemetry. /prompt-history shows the session or project prompt history in a pane.",
+  "version": "0.4.0",
   "author": {
     "name": "xqpmjh",
     "url": "https://github.com/xqpmjh"
@@ -14,5 +14,24 @@
     "statusline",
     "prompt-history",
     "productivity"
-  ]
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "lang": {
+      "type": "string",
+      "title": "Age labels",
+      "description": "Language of the age labels in /prompt-history (match CLAUDE_HISTORY_LANG of the status line).",
+      "options": [
+        "en",
+        "zh"
+      ],
+      "default": "en"
+    },
+    "paste": {
+      "type": "boolean",
+      "title": "Paste preview",
+      "description": "Show paste previews like the status line's CLAUDE_HISTORY_PASTE=1.",
+      "default": false
+    }
+  }
 }
