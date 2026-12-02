@@ -4,7 +4,7 @@ import type { Register } from 'claude-code'
 const PANE = 'prompt-history'
 const SCRIPT = 'skills/prompt-history-bar/scripts/history_bar.py'
 const LIMIT = 200
-const FULL_ARGS = new Set(['full', 'all'])
+const FULL_ARGS = new Set(['full', 'all', '--full'])
 
 type Row = readonly [string, string, string]
 type Group = { session: string; start: string; rows: Row[] }

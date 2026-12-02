@@ -76,7 +76,7 @@ the workspace trust prompt is accepted.
 
 The status line shows the newest few prompts. When the plugin is installed
 (`/plugin install`), `/prompt-history` opens a pane with the current session's
-prompts (up to 200), newest first. `/prompt-history full` lists every session
+prompts (up to 200), newest first. `/prompt-history full` (or `all`, `--full`) lists every session
 of the project instead, in segments under a header with the session's start
 time (its earliest prompt among the 200 scanned; the current session is
 marked). Wheel or arrow keys scroll the pane; Esc closes it. It runs

@@ -41,6 +41,11 @@ test('default scopes the script to the current session', async ($, on) => {
   expect(argv.join(' ')).toContain('--session cur-session-1')
 })
 
+test('--full is the same as full', async ($, on) => {
+  const argvs = await run('--full', $, on)
+  expect((argvs[0] ?? []).includes('--session')).toBe(false)
+})
+
 test('full lists every session, grouped under dated headers', async ($, on) => {
   const argvs = await run('full', $, on)
   expect((argvs[0] ?? []).includes('--session')).toBe(false)
