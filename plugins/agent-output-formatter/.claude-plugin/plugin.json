@@ -1,5 +1,5 @@
 {
-  "name": "aof",
+  "name": "agent-output-formatter",
   "version": "0.1.0",
   "description": "Session toggle for an evidence-bound output contract (Chinese/English technical writing), with an auto-start switch and an optional HTML sub-mode.",
   "author": {

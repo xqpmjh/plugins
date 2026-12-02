@@ -1,9 +1,9 @@
 #!/bin/bash
-# aof hook — single entry point for UserPromptSubmit and SessionStart.
+# agent-output-formatter hook — single entry point for UserPromptSubmit and SessionStart.
 #
 # Reads the hook JSON on stdin and, when there is something to say, prints
 # {"hookSpecificOutput":{"hookEventName":..., "additionalContext":...}}.
-# Every path exits 0: a broken aof must never block a prompt or a session.
+# Every path exits 0: a broken agent-output-formatter must never block a prompt or a session.
 #
 # State (written only by this hook; sandboxed Bash cannot write here, but the
 # Edit/Write tools can if permissions allow — forging it only toggles formatting):
@@ -47,7 +47,7 @@ SESS_FILE="${SESS_DIR}/${sid}"
 # Log the sid only once validated, so a crafted sid cannot forge log lines.
 if [ "$valid_sid" = 1 ]; then dbg "event=${event} sid=${sid}"; else dbg "event=${event} sid=<invalid>"; fi
 
-# All rule files must be present; otherwise aof stays silent (no state change).
+# All rule files must be present; otherwise agent-output-formatter stays silent (no state change).
 rules_ok=0
 [ -r "$CONTRACT" ] && [ -r "$HTML_RULES" ] && rules_ok=1
 
@@ -109,15 +109,15 @@ emit() {
 
 state_summary() {
   local html="$st_html"
-  [ "$st_state" = off ] && [ "$st_html" = on ] && html="on (inactive while aof is off)"
-  echo "[aof] Session state: ${st_state} (source: ${st_source}); HTML sub-mode: ${html}; auto-start for new sessions: $(auto_cfg). State file: ${SESS_FILE}"
+  [ "$st_state" = off ] && [ "$st_html" = on ] && html="on (inactive while agent-output-formatter is off)"
+  echo "[agent-output-formatter] Session state: ${st_state} (source: ${st_source}); HTML sub-mode: ${html}; auto-start for new sessions: $(auto_cfg). State file: ${SESS_FILE}"
 }
 
 # Contract (+ HTML rules when the sub-mode is on), framed as the content the
 # user switched on, so it reads as user configuration rather than an order.
 contract_block() {
   local out
-  out="[aof] The user enabled the aof output contract for this session. Its text follows; it applies to final replies until a later [aof] block says the session state is off.
+  out="[agent-output-formatter] The user enabled the agent-output-formatter output contract for this session. Its text follows; it applies to final replies until a later [agent-output-formatter] block says the session state is off.
 
 $(cat "$CONTRACT" 2>/dev/null)"
   if [ "$st_html" = "on" ]; then
@@ -128,9 +128,9 @@ $(html_rules)"
   printf '%s' "$out"
 }
 
-OFF_TEXT="[aof] The user switched aof off for this session. The aof output contract and aof HTML rules earlier in this conversation no longer apply; replies follow the user's normal instructions only."
+OFF_TEXT="[agent-output-formatter] The user switched agent-output-formatter off for this session. The agent-output-formatter output contract and agent-output-formatter HTML rules earlier in this conversation no longer apply; replies follow the user's normal instructions only."
 
-USAGE="[aof] Unrecognised argument; nothing was changed. Usage: /aof [on|off|status|auto on|auto off|html on|html off]."
+USAGE="[agent-output-formatter] Unrecognised argument; nothing was changed. Usage: /agent-output-formatter [on|off|status|auto on|auto off|html on|html off]."
 
 # --- SessionStart ----------------------------------------------------------
 
@@ -176,8 +176,8 @@ handle_session_start() {
 
 # --- UserPromptSubmit ------------------------------------------------------
 
-# Prints the normalised argument string ("" for bare /aof) when the whole
-# prompt is a single-line /aof command; prints NOCMD otherwise.
+# Prints the normalised argument string ("" for bare /agent-output-formatter) when the whole
+# prompt is a single-line /agent-output-formatter command; prints NOCMD otherwise.
 parse_command() {
   printf '%s' "$input" | "$JQ" -r '
     (.prompt // "")
@@ -185,7 +185,7 @@ parse_command() {
     | if length > 512 then "" else . end
     | gsub("^[\\s　]+|[\\s　]+$"; "")
     | if test("[\\n\\r]") then "NOCMD"
-      else [capture("^/(?:aof|aof:aof)(?<rest>(?:[ \\t　]+.*)?)$"; "i")]
+      else [capture("^/agent-output-formatter(?::agent-output-formatter)?(?<rest>(?:[ \\t　]+.*)?)$"; "i")]
            | if length == 0 then "NOCMD"
              else "CMD:" + (.[0].rest | gsub("^[ \\t　]+"; "") | gsub("[ \\t　]+"; " ") | ascii_downcase)
              end
@@ -207,11 +207,11 @@ handle_prompt() {
 
   arg="${parsed#CMD:}"
   if [ "$valid_sid" = 0 ]; then
-    emit "[aof] The hook received no valid session_id, so the session state was not changed."
+    emit "[agent-output-formatter] The hook received no valid session_id, so the session state was not changed."
     exit 0
   fi
   if [ "$rules_ok" = 0 ]; then
-    emit "[aof] The plugin's rule files are missing under ${ROOT}/rules, so the session state was not changed."
+    emit "[agent-output-formatter] The plugin's rule files are missing under ${ROOT}/rules, so the session state was not changed."
     exit 0
   fi
   load_state
@@ -220,9 +220,9 @@ handle_prompt() {
   case "$arg" in
     "" | on)
       st_state=on st_source=manual
-      save_state || { emit "[aof] Could not write ${SESS_FILE}; state not changed."; exit 0; }
+      save_state || { emit "[agent-output-formatter] Could not write ${SESS_FILE}; state not changed."; exit 0; }
       if [ "$was" = on ]; then
-        emit "$(state_summary) aof was already on; the contract delivered earlier still applies."
+        emit "$(state_summary) agent-output-formatter was already on; the contract delivered earlier still applies."
       else
         emit "$(state_summary)
 
@@ -231,7 +231,7 @@ $(contract_block)"
       ;;
     off)
       st_state=off
-      save_state || { emit "[aof] Could not write ${SESS_FILE}; state not changed."; exit 0; }
+      save_state || { emit "[agent-output-formatter] Could not write ${SESS_FILE}; state not changed."; exit 0; }
       emit "$(state_summary)
 
 ${OFF_TEXT}"
@@ -241,13 +241,13 @@ ${OFF_TEXT}"
       ;;
     "auto on" | "auto off")
       atomic_write "$CONFIG" "auto=${arg#auto }" ||
-        { emit "[aof] Could not write ${CONFIG}; auto-start not changed."; exit 0; }
+        { emit "[agent-output-formatter] Could not write ${CONFIG}; auto-start not changed."; exit 0; }
       emit "$(state_summary) Auto-start changes apply to sessions started or cleared from now on; this session's state is unchanged."
       ;;
     "html on")
       st_html=on
       if [ "$was" = off ]; then st_state=on st_source=manual; fi
-      save_state || { emit "[aof] Could not write ${SESS_FILE}; state not changed."; exit 0; }
+      save_state || { emit "[agent-output-formatter] Could not write ${SESS_FILE}; state not changed."; exit 0; }
       if [ "$was" = off ]; then
         emit "$(state_summary)
 
@@ -260,8 +260,8 @@ $(html_rules)"
       ;;
     "html off")
       st_html=off
-      save_state || { emit "[aof] Could not write ${SESS_FILE}; state not changed."; exit 0; }
-      emit "$(state_summary) The aof HTML rules no longer apply; do not produce aof pages."
+      save_state || { emit "[agent-output-formatter] Could not write ${SESS_FILE}; state not changed."; exit 0; }
+      emit "$(state_summary) The agent-output-formatter HTML rules no longer apply; do not produce agent-output-formatter pages."
       ;;
     *)
       emit "$(state_summary)

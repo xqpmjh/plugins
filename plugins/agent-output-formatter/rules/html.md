@@ -1,6 +1,6 @@
-## aof HTML 子模式
+## agent-output-formatter HTML 子模式
 
-本子模式由用户通过 `/aof html on` 开启。开启后，HTML 页面只作为正文的补充。
+本子模式由用户通过 `/agent-output-formatter html on` 开启。开启后，HTML 页面只作为正文的补充。
 
 **何时出页。** 只有关系用文字难以讲清时才出页：多方交互或调用流程、三个以上维度的比较、层级或依赖结构、状态转换。其他回答不出页。plan mode 下或用户要求只读时不出页，并在正文写一句原因。
 

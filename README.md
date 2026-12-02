@@ -5,7 +5,7 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 | Plugin | What it does | Status |
 | :--- | :--- | :--- |
 | [`prompt-history-bar`](plugins/prompt-history-bar/) | Right-side column of recent prompts in the Claude Code status line | Has its own installer and skill-hub package |
-| [`aof`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
+| [`agent-output-formatter`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
 
 ## Layout
 
@@ -27,7 +27,7 @@ The repository root is the marketplace (`.claude-plugin/marketplace.json`). Not 
 
 ## Local-only material
 
-`local/` is git-ignored and absent from clones: `aof` research records, third-party background material, and a stray screenshot. See the root `CLAUDE.md`.
+`local/` is git-ignored and absent from clones: `agent-output-formatter` research records, third-party background material, and a stray screenshot. See the root `CLAUDE.md`.
 
 ## Not in this repository
 
