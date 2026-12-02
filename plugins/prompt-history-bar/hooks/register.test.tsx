@@ -15,8 +15,8 @@ const PANE = {
 } as const
 
 const GROUPS = JSON.stringify([
-  { session: 'cur-session-1', start: '2026-12-01 18:23', rows: [['newest', '1m']] },
-  { session: 'old-session-2', start: '2026-11-26 18:45', rows: [['older', '5d']] },
+  { session: 'cur-session-1', start: '2026-12-01 18:23', rows: [['newest', '1m', ''], ['!make deploy', '2m', 'bash']] },
+  { session: 'old-session-2', start: '2026-11-26 18:45', rows: [['older', '5d', '']] },
 ])
 
 async function run(args: string, $: any, on: any, stdout = GROUPS, exitCode = 0, stderr = '') {
@@ -50,7 +50,20 @@ test('full lists every session, grouped under dated headers', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /2026-11-26 18:45.*old-sess/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /newest/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /older/ })).toBeTruthy()
+  // A hidden input is listed dimmed under its tag.
+  expect(await ui.find({ type: 'Text', text: /\[bash\] !make deploy/ })).toBeTruthy()
   await ui.unmount()
+})
+
+test('the command declares its argument hint', async ($, on) => {
+  const specs: { name: string; argumentHint?: string }[] = []
+  on('command.register', (_: unknown, e: { name: string; argumentHint?: string }) => {
+    specs.push(e)
+    return { value: { command: e.name } }
+  })
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(specs[0]?.argumentHint).toBe('[full]')
 })
 
 test('a failing script shows its error, not an empty pane', async ($, on) => {

@@ -111,6 +111,8 @@ UI_CMDS = {
 # Only the bare command is a UI action; with text it is user intent
 # (`/resume find that session`).
 BARE_ONLY_UI = {"/resume", "/"}
+# The plugin's own pane command: opening the list must not fill it.
+SELF_CMD = "/prompt-history"
 
 LABELS = {
     "en": {"now": "now"},
@@ -320,23 +322,23 @@ CHOICE_QUESTION_W = 16
 RECOMMENDED = re.compile(r"\s*[（(](?:推荐|recommended)[）)]\s*$", re.I)
 
 
-def choice_text(answers):
-    """`question → answer` per answered question, joined by " / ". The question
-    is cut to CHOICE_QUESTION_W cells so the answer survives a narrow column;
-    a trailing "(Recommended)" tag on the answer is dropped."""
+def choice_text(answers, cut=True):
+    """`question → answer` per answered question, joined by " / ". With `cut`
+    the question is cut to CHOICE_QUESTION_W cells so the answer survives a
+    narrow column; a trailing "(Recommended)" tag on the answer is dropped."""
     parts = []
     for question, answer in answers.items():
         answer = RECOMMENDED.sub("", clean(str(answer)))
         if not answer:
             continue
         question = clean(str(question)).rstrip("？?：: ")
-        if text_width(question) > CHOICE_QUESTION_W:
+        if cut and text_width(question) > CHOICE_QUESTION_W:
             question = fit(question, CHOICE_QUESTION_W - 1) + "…"
         parts.append(f"{question} → {answer}" if question else answer)
     return " / ".join(parts)
 
 
-def transcript_choices(path, oldest_ms, limit):
+def transcript_choices(path, oldest_ms, limit, cut=True):
     """[(time in ms, "question → answer" text)] of AskUserQuestion answers,
     newest first.
 
@@ -371,7 +373,7 @@ def transcript_choices(path, oldest_ms, limit):
                 if obj.get("type") != "user" or obj.get("isSidechain") or not isinstance(answers, dict):
                     continue
                 ms = _iso_ms(obj.get("timestamp"))
-                text = choice_text(answers)
+                text = choice_text(answers, cut)
                 if ms is None or not text:
                     continue
                 if ms < oldest_ms:
@@ -382,7 +384,7 @@ def transcript_choices(path, oldest_ms, limit):
     return out
 
 
-def with_choices(entries, count, session=None):
+def with_choices(entries, count, session=None, cut=True):
     """`entries` (newest first) with the session's choice-box answers merged in
     by time and cut back to `count`. Answers become pseudo entries flagged
     `choice`. Sessions: `session` if given, else the newest ones in `entries`."""
@@ -399,7 +401,7 @@ def with_choices(entries, count, session=None):
         path = find_transcript(sid)
         if not path:
             continue
-        for ms, text in transcript_choices(path, oldest, count):
+        for ms, text in transcript_choices(path, oldest, count, cut):
             merged.append({"display": text, "timestamp": ms, "sessionId": sid,
                            "choice": True})
     merged.sort(key=lambda o: o.get("timestamp") or 0, reverse=True)
@@ -474,9 +476,9 @@ def transcript_cancelled(path, oldest_ms):
     return out
 
 
-def drop_cancelled(entries):
+def drop_cancelled(entries, keep=False):
     """`entries` without the inputs the user cancelled with Esc right after
-    sending them. Looks at the newest CHOICE_SESSIONS sessions only; an entry
+    sending them; with `keep` they stay, tagged hidden="cancelled". Looks at the newest CHOICE_SESSIONS sessions only; an entry
     is matched to its transcript prompt by time (within PAIR_MS)."""
     if not CANCELLED_HIDDEN or not entries:
         return entries
@@ -496,6 +498,10 @@ def drop_cancelled(entries):
             ts = obj.get("timestamp")
             if obj.get("sessionId") == sid and ts and any(abs(ms - ts) <= PAIR_MS for ms in stamps):
                 gone.add(idx)
+    if keep:
+        for i in gone:
+            entries[i]["hidden"] = "cancelled"
+        return entries
     return [o for i, o in enumerate(entries) if i not in gone]
 
 
@@ -519,8 +525,15 @@ def display_text(obj, summary=""):
     return PASTED.sub(sub, raw)
 
 
-def is_noise(display):
-    """Bash-mode inputs (`!...`), UI settings commands, and exit words are not
+# Noise kinds the detailed list still shows (tagged); the rest are keystroke
+# garbage and stay out of every view.
+LISTABLE = frozenset({"image", "bash", "shell", "output", "ui"})
+
+
+def noise_reason(display):
+    """Why an input is left out of the bar, or None if it is shown.
+
+    Bash-mode inputs (`!...`), UI settings commands, and exit words are not
     conversation content and do not take a history slot. Neither does an input
     that is only image placeholders, a stray one- or two-character input with
     no letters, a bare shell command (`ls`, `git status`), or pasted
@@ -529,26 +542,34 @@ def is_noise(display):
     image placeholder is dropped in display_text()."""
     text = clean(str(display or ""))
     if not clean(drop_images(text)):
-        return True
+        return "image"
     # A display that is only a prompt line carries no intent either.
     stripped = clean(drop_images(PASTED.sub("", text)))
     match = PROMPT.match(stripped) or STARSHIP.match(stripped)
     if match and not stripped[match.end():].strip():
-        return True
+        return "prompt"
     if text.startswith("!"):
-        return True
+        return "bash"
     # A stray keystroke or cancelled input ("`", "1", "..."): at most two
     # characters and none of them a letter or CJK character.
     if "[Pasted text" not in text and len(stripped) <= 2 and not any(c.isalpha() for c in stripped):
-        return True
-    if text in META_WORDS or BARE_SHELL.match(text):
-        return True
+        return "stray"
+    if text in META_WORDS:
+        return "exit"
+    if BARE_SHELL.match(text):
+        return "shell"
     if "[Pasted text" not in text and SHELL_OUTPUT.match(text):
-        return True
+        return "output"
     words = text.split()
-    if words[0] in UI_CMDS:
-        return True
-    return words[0] in BARE_ONLY_UI and len(words) == 1
+    if words[0] == SELF_CMD or words[0].endswith(":" + SELF_CMD[1:]):
+        return "self"
+    if words[0] in UI_CMDS or (words[0] in BARE_ONLY_UI and len(words) == 1):
+        return "ui"
+    return None
+
+
+def is_noise(display):
+    return noise_reason(display) is not None
 
 
 def dedup_key(obj):
@@ -579,10 +600,12 @@ def rel_age(ts_ms):
     return "%dd" % int(d // 86400)
 
 
-def scan_back(order, count, session=None):
+def scan_back(order, count, session=None, hidden=False):
     """One backwards pass over history.jsonl, returning {project: [entries]}.
 
-    With `session`, only entries recorded by that session are kept.
+    With `session`, only entries recorded by that session are kept. With
+    `hidden`, inputs of a LISTABLE noise kind are kept too, tagged in
+    obj["hidden"].
 
     Walking newest-first, an input that repeats the entry kept just before it
     in the same directory is skipped (see dedup_key).
@@ -613,9 +636,13 @@ def scan_back(order, count, session=None):
             except ValueError:
                 return False
             proj = obj.get("project")
+            reason = noise_reason(obj.get("display")) if proj in found else None
+            if reason and hidden and reason in LISTABLE:
+                obj["hidden"] = reason
+                reason = None
             if (proj in found and len(found[proj]) < count
                     and (session is None or obj.get("sessionId") == session)
-                    and not is_noise(obj.get("display"))):
+                    and not reason):
                 key = dedup_key(obj)
                 if last.get(proj) != key:
                     last[proj] = key
@@ -667,13 +694,15 @@ def candidates(start):
     return out
 
 
-def collect(start, count, session=None):
+def collect(start, count, session=None, full=False):
+    """Entries for `start`, newest first. `full` is the detailed list: hidden
+    kinds stay (tagged) and choice-box questions are not cut."""
     cands = candidates(start)
-    found = scan_back(cands, count, session)
+    found = scan_back(cands, count, session, hidden=full)
     for cand in cands:
         if found.get(cand):
-            return with_choices(drop_cancelled(found[cand]), count, session)
-    return with_choices([], count, session) if session else []
+            return with_choices(drop_cancelled(found[cand], keep=full), count, session, cut=not full)
+    return with_choices([], count, session, cut=not full) if session else []
 
 
 def build_cells(entries):
@@ -681,8 +710,10 @@ def build_cells(entries):
     return [(text, age) for text, age, _ in _cells(entries)]
 
 
-def _cells(entries):
-    """(text, age, entry) per displayable entry, in the order given."""
+def _cells(entries, full=False):
+    """(text, age, entry) per displayable entry, in the order given. With
+    `full`, an image-only or paste-only input is kept as "[image]" / "[paste]"
+    and tagged in entry["hidden"]."""
     cells = []
     summaries = agent_summaries(entries) if PASTE_ENABLED else {}
     for obj in entries:
@@ -690,14 +721,17 @@ def _cells(entries):
             cells.append((CHOICE_MARK + clean(obj["display"]),
                           rel_age(obj.get("timestamp")), obj))
             continue
-        if is_noise(obj.get("display")):
+        if is_noise(obj.get("display")) and not obj.get("hidden"):
             continue
         summary = summaries.get((obj.get("sessionId"), obj.get("timestamp") or 0), "")
         text = clean(display_text(obj, summary))
         # A bare "[paste]" placeholder says nothing; keep only inputs with
         # typed text or a readable paste preview.
         if not text.replace(PASTE_LABEL, "").strip():
-            continue
+            if not full:
+                continue
+            obj.setdefault("hidden", "paste")
+            text = text or "[image]"
         # A transcript pasted inline (no `[Pasted text ...]` placeholder) keeps
         # its prompt line; the command is the useful part, the prompt is not.
         end = prompt_prefix_end(text)
@@ -1066,18 +1100,19 @@ def full_history(project, limit=FULL_LIMIT, session=None):
     """Session groups for the project, newest group first.
 
     Each group is {"session", "start", "rows"}: `start` is the local time of
-    the group's earliest prompt in the scanned window, `rows` are [text, age]
-    pairs newest first. With `session` only that session is listed. The same
-    filters as the bar apply; the scan is still a backwards pass over
-    history.jsonl, cut at `limit` entries."""
+    the group's earliest prompt in the scanned window, `rows` are
+    [text, age, tag] newest first; `tag` is "" or why the bar hides the input
+    (cancelled, bash, shell, output, ui, image, paste). With `session` only
+    that session is listed. Choice-box questions are not cut. The scan is
+    still a backwards pass over history.jsonl, cut at `limit` entries."""
     groups, index = [], {}
-    for text, age, obj in _cells(collect(project, limit, session)):
+    for text, age, obj in _cells(collect(project, limit, session, full=True), full=True):
         sid = obj.get("sessionId") or ""
         if sid not in index:
             index[sid] = {"session": sid, "first": None, "rows": []}
             groups.append(index[sid])
         group = index[sid]
-        group["rows"].append([text, age])
+        group["rows"].append([text, age, obj.get("hidden") or ""])
         ts = obj.get("timestamp") or 0
         if ts and (group["first"] is None or ts < group["first"]):
             group["first"] = ts

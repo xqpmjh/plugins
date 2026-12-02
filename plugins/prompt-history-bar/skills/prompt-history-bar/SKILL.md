@@ -14,7 +14,8 @@ script makes no network requests and registers no hooks. When installed as a
 plugin, `/prompt-history` also opens a pane with the current session's prompts
 (newest first, up to 200; Esc closes), and `/prompt-history full` lists every
 session of the project in segments by start time; it runs the bundled script on
-demand.
+demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
+as Esc-cancelled prompts, `!` bash inputs and `/model`-style commands.
 
 ## Install
 

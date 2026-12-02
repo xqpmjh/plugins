@@ -4,7 +4,7 @@ declare module 'claude-code' {
       view: Shaped<{
         isFull: boolean
         current: string
-        groups: { session: string; start: string; rows: (readonly [string, string])[] }[]
+        groups: { session: string; start: string; rows: (readonly [string, string, string])[] }[]
         error: string
       }>
     }

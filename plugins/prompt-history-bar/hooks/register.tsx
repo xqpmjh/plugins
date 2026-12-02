@@ -6,7 +6,7 @@ const SCRIPT = 'skills/prompt-history-bar/scripts/history_bar.py'
 const LIMIT = 200
 const FULL_ARGS = new Set(['full', 'all'])
 
-type Row = readonly [string, string]
+type Row = readonly [string, string, string]
 type Group = { session: string; start: string; rows: Row[] }
 type View = { isFull: boolean; current: string; groups: Group[]; error: string }
 
@@ -15,9 +15,22 @@ const WORDS = {
   zh: { current: '当前会话', session: '会话', count: '条' },
 } as const
 
+// Why the status line hides an input; the pane lists it dimmed with this tag.
+const TAGS = {
+  en: {
+    cancelled: 'cancelled', bash: 'bash', shell: 'shell', output: 'pasted output',
+    ui: 'ui command', image: 'image only', paste: 'paste only',
+  },
+  zh: {
+    cancelled: '已取消', bash: 'bash', shell: 'shell', output: '粘贴输出',
+    ui: 'UI 命令', image: '仅图片', paste: '仅粘贴',
+  },
+} as const
+type Tag = keyof (typeof TAGS)['en']
+
 // Change the tag when View's fields change: it declines what an earlier
 // version stored, which outlives a reload.
-const view = atom<View>(
+const view = atom(
   { plugin: 'prompt-history-bar', key: 'view' } as const,
   { isFull: false, current: '', groups: [], error: '' },
   { shape: 'view-2' },
@@ -30,6 +43,7 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'prompt-history',
+      argumentHint: '[full]',
       description:
         "This session's prompts in a pane; 'full' lists every session of the project (Esc closes)",
     })
@@ -85,20 +99,27 @@ export const register: Register = (on, options) => {
     const hint = isFull
       ? `${total} prompts in ${groups.length} sessions, newest first.`
       : `${total} prompts of this session, newest first. /prompt-history full lists every session.`
+    const note = 'Dimmed [tag] rows are hidden from the status line.'
 
     return (
       <Box flexDirection="column">
-        <Text dimColor>{hint} Scroll with the wheel or arrows; Esc closes.</Text>
+        <Text dimColor>{hint} {note} Scroll with the wheel or arrows; Esc closes.</Text>
         {groups.map(group => (
           <Box flexDirection="column" marginTop={1}>
             <Text bold>
               {group.start} · {group.rows.length} {words.count}
               {group.session === current ? ` · ${words.current}` : ` · ${words.session} ${group.session.slice(0, 8)}`}
             </Text>
-            {group.rows.map(([text, age]) => (
+            {group.rows.map(([text, age, tag]) => (
               <Box flexDirection="row">
                 <Text dimColor>{age.padEnd(5)}</Text>
-                <Text>{text}</Text>
+                {tag ? (
+                  <Text dimColor>
+                    [{TAGS[lang][tag as Tag] ?? tag}] {text}
+                  </Text>
+                ) : (
+                  <Text>{text}</Text>
+                )}
               </Box>
             ))}
           </Box>

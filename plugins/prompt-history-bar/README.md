@@ -81,7 +81,12 @@ of the project instead, in segments under a header with the session's start
 time (its earliest prompt among the 200 scanned; the current session is
 marked). Wheel or arrow keys scroll the pane; Esc closes it. It runs
 `history_bar.py --full <dir> [--session ID]` from the plugin folder and applies
-the same filters as the bar (noise, cancelled prompts, choice-box answers). A pane waits below about 110
+the same noise filters as the bar, with two differences: inputs the bar hides
+are listed dimmed under a tag (`[cancelled]` Esc-cancelled prompts, `[bash]`
+`!...` inputs, `[shell]` bare commands such as `ls`, `[pasted output]`, `[ui
+command]` such as `/model`, `[image only]`, `[paste only]`; keystroke garbage
+and exit words stay out), and choice-box questions are shown whole instead of
+cut. The command declares `[full]` as its argument hint, which the input box draws dim after the name. A pane waits below about 110
 columns only when a plugin opens it unasked; the command is always placed.
 
 The command runs in Claude Code, not under the status line's environment, so
