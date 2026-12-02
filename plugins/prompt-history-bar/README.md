@@ -90,9 +90,11 @@ cut. The command declares `[full]` as its argument hint, which the input box dra
 columns only when a plugin opens it unasked; the command is always placed.
 
 The command runs in Claude Code, not under the status line's environment, so
-set its two options in the plugin's config: `lang` (`en` or `zh`, the age
-labels) and `paste` (the paste preview, like `CLAUDE_HISTORY_PASTE=1`). A
-skill-only install (copied into `~/.claude/skills/`) has no command.
+set its options in the plugin's config: `lang` (`en` or `zh`, the age
+labels), `paste` (the paste preview, like `CLAUDE_HISTORY_PASTE=1`), `color`
+(a color name or hex for the prompts, default `#87afff`, the status line's
+default blue) and `italic` (default on). Rows tagged as hidden from the status
+line stay dimmed whatever `color` is. A skill-only install (copied into `~/.claude/skills/`) has no command.
 
 ## Requirements
 
@@ -295,4 +297,4 @@ bash ~/.claude/skills/prompt-history-bar/scripts/install.sh --lang zh
 
 安装脚本会先备份 `~/.claude/settings.json`，只改 `statusLine` 一个键。
 默认不读粘贴内容；需要显示粘贴首行时加 `--paste`。装完开新会话生效。
-不联网、不收集遥测；状态栏本身不加 hook。装成插件后多一个 `/prompt-history` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste` 在插件配置里设）。
+不联网、不收集遥测；状态栏本身不加 hook。装成插件后多一个 `/prompt-history` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。

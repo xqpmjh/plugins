@@ -39,6 +39,9 @@ const view = atom(
 export const register: Register = (on, options) => {
   const lang = options.lang === 'zh' ? 'zh' : 'en'
   const words = WORDS[lang]
+  // Same look as the status line's history cells (italic, xterm color 111).
+  const color = String(options.color || '#87afff')
+  const isItalic = options.italic !== false
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -112,13 +115,17 @@ export const register: Register = (on, options) => {
             </Text>
             {group.rows.map(([text, age, tag]) => (
               <Box flexDirection="row">
-                <Text dimColor>{age.padEnd(5)}</Text>
+                {tag ? (
+                  <Text dimColor>{age.padEnd(5)}</Text>
+                ) : (
+                  <Text color={color} italic={isItalic}>{age.padEnd(5)}</Text>
+                )}
                 {tag ? (
                   <Text dimColor>
                     [{TAGS[lang][tag as Tag] ?? tag}] {text}
                   </Text>
                 ) : (
-                  <Text>{text}</Text>
+                  <Text color={color} italic={isItalic}>{text}</Text>
                 )}
               </Box>
             ))}

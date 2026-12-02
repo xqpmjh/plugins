@@ -1,7 +1,7 @@
 {
   "name": "prompt-history-bar",
   "description": "Show recent prompts for the current project in a right-side column of the Claude Code status line. Reads local files only (prompt history and optional paste preview); no network or telemetry. /prompt-history shows the session or project prompt history in a pane.",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "author": {
     "name": "xqpmjh",
     "url": "https://github.com/xqpmjh"
@@ -32,6 +32,18 @@
       "title": "Paste preview",
       "description": "Show paste previews like the status line's CLAUDE_HISTORY_PASTE=1.",
       "default": false
+    },
+    "color": {
+      "type": "string",
+      "title": "Entry color",
+      "description": "Color of the prompts in /prompt-history: a color name or hex. The default matches the status line's history cells.",
+      "default": "#87afff"
+    },
+    "italic": {
+      "type": "boolean",
+      "title": "Italic entries",
+      "description": "Draw the prompts in /prompt-history in italics, like the status line's history cells.",
+      "default": true
     }
   }
 }
