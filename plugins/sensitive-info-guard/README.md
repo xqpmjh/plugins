@@ -29,7 +29,7 @@ The denylist is `<label><TAB><literal>`, one per line. Edit or delete any line. 
 `hooks/hooks.json` runs `scripts/scan.sh` as a `PostToolUse` hook on `Bash`, filtered by `if: Bash(git*commit*)` and `Bash(git*push*)`, with `asyncRewake: true`. On matches the script prints file and rule label and exits 2, which wakes the session with the findings attached.
 
 - **commit** scans what `HEAD` introduces (`git show --diff-filter=ACMR`).
-- **push** scans `@{u}..HEAD`, falling back to `HEAD` when there is no upstream, so commits made earlier in the session are covered.
+- **push** scans `@{u}@{1}..@{u}` — the commits the push just sent — falling back to `HEAD` when the upstream has no earlier reflog entry (first push, or a branch with no upstream).
 - Removed lines are not scanned; the concern is what goes out, not what goes away.
 - Unstaged and untracked files are not scanned, because a commit or push is not sending them.
 
@@ -52,8 +52,10 @@ Three cases stop and hand the decision back: sensitive personal information (PIP
 - **betterleaks suppresses synthetic values.** A fabricated token with low entropy is reported as "no leaks found". Tests use a random 36-character GitHub-token shape for this reason.
 - **Only commands run through the `Bash` tool are seen.** A commit typed with the `!` prefix, or run in another terminal, bypasses the hook.
 - **The model already has the content.** Anything read into the session has left the machine. This plugin checks what is written out, not what was read in.
-- **The denylist matches substrings, case-insensitively.** A common literal will over-match. Keep entries specific.
-- **Verified in a live session on 2026-12-09**, installed as a skills-dir plugin: a commit adding a `ghp_` token woke the session with `sig-wake-test.txt  github-pat`; a push-shaped command woke with the unpushed range; `git status` and `ls` woke nothing; a compound command (`tok=… && git add … && git commit …`) also matched. Wake delivery is asynchronous and can lag by seconds to a couple of minutes.
+- **At most 200 changed files per commit are scanned.** Beyond that the scan stops silently; split very large commits if that matters.
+- **The hook filter is textual.** Any command containing `commit` or `push` runs the matching handler, so `git stash push` or `git config commit.gpgsign false` can re-scan `HEAD` and re-report a match that is already committed. The report names the commit, so an old hash means nothing new went out.
+- **Verified in a live session on 2026-12-09**, installed as a skills-dir plugin: a commit adding a `ghp_` token woke the session with `sig-wake-test.txt  github-pat`; a commit made from a subdirectory woke with the file; `git status` and `ls` woke nothing; a compound command (`tok=… && git add … && git commit …`) also matched. Wake delivery is asynchronous and can lag by seconds to a couple of minutes.
+- **Push mode was not covered by that live run.** The push-shaped command that woke it did not complete, so the old `@{u}..HEAD` range was still non-empty; a completed push empties it. Push mode is now covered by `tests/run.sh` section 12 against a local bare remote.
 - **Not yet exercised:** installing from the marketplace. The run above used a symlink in `~/.claude/skills/`.
 
 ## Tests

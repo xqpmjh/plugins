@@ -25,8 +25,8 @@ CMD=$(printf '%s' "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null) |
 CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
 
 case "$CMD" in
-  *push*) MODE=push ;;
   *commit*) MODE=commit ;;
+  *push*) MODE=push ;;
   *) exit 0 ;;
 esac
 
@@ -38,16 +38,18 @@ DATA=${CLAUDE_PLUGIN_DATA:-${HOME:-}/.claude/plugins/data/sensitive-info-guard}
 DENYLIST=${SIG_DENYLIST:-$DATA/denylist.txt}
 
 if [ "$MODE" = push ]; then
-  if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
-    RANGE='@{u}..HEAD'
-    FILES=$(git diff --name-only --diff-filter=ACMR "$RANGE" 2>/dev/null)
+  # PostToolUse runs after the push, so @{u} already equals the pushed tip; the
+  # commits this push sent are the ones its upstream reflog most recently added.
+  if git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
+    RANGE='@{u}@{1}..@{u}'
+    FILES=$(git -c core.quotepath=false diff --name-only --diff-filter=ACMR "$RANGE" 2>/dev/null)
   else
     RANGE=""
-    FILES=$(git show --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
+    FILES=$(git -c core.quotepath=false show --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
   fi
 else
   RANGE=""
-  FILES=$(git show --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
+  FILES=$(git -c core.quotepath=false show --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
 fi
 
 [ -n "$FILES" ] || exit 0
@@ -60,10 +62,10 @@ mkdir -p "$TMP/a" || exit 0
 # added_lines PATH — the lines this commit or push introduces, without the diff markers.
 added_lines() {
   if [ "$MODE" = push ] && [ -n "$RANGE" ]; then
-    git diff --no-color --unified=0 "$RANGE" -- "$1" 2>/dev/null
+    git diff --no-color --unified=0 "$RANGE" -- ":/$1" 2>/dev/null
   else
-    git show --no-color --unified=0 --pretty=format: HEAD -- "$1" 2>/dev/null
-  fi | grep -E '^\+' | grep -v '^+++' | sed 's/^+//'
+    git show --no-color --unified=0 --pretty=format: HEAD -- ":/$1" 2>/dev/null
+  fi | sed -n '/^@@/,$p' | grep '^\+' | sed 's/^+//'
 }
 
 n=0

@@ -159,5 +159,37 @@ expect_eq "init refuses to overwrite" "$rc" 1
 out=$(SIG_DENYLIST="$ideny" bash "$init" --force 2>&1); rc=$?
 expect_eq "init --force rc" "$rc" 0
 
+# --- 11. commit scanned from a subdirectory ---------------------------------
+r=$(newrepo subdir)
+mkdir -p "$r/pkg"
+printf 'x %s y\n' "$LITERAL" >"$r/pkg/s.md"
+(cd "$r" && git add pkg/s.md && git commit -q -m add-sub)
+out=$(run_hook "$r"); rc=$?
+expect_eq "subdir root rc" "$rc" 2
+out=$(run_hook "$r/pkg"); rc=$?
+expect_eq "subdir cwd rc" "$rc" 2
+expect_contains "subdir names file" "$out" "pkg/s.md"
+expect_absent "subdir value not printed" "$out" "$LITERAL"
+
+# --- 12. push scanned after the push completed ------------------------------
+r=$(newrepo pushdone)
+bare="${TOP}/origin.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+printf 'x %s y\n' "$LITERAL" >"$r/leak.md"
+(cd "$r" && git add leak.md && git commit -q -m leak && git push -q 2>/dev/null)
+out=$(run_hook "$r" "git push"); rc=$?
+expect_eq "push-after-push rc" "$rc" 2
+expect_contains "push-after-push names file" "$out" "leak.md"
+expect_absent "push-after-push value not printed" "$out" "$LITERAL"
+
+# --- 13. non-ASCII filename -------------------------------------------------
+r=$(newrepo unicode)
+printf 'x %s y\n' "$LITERAL" >"$r/café.md"
+(cd "$r" && git add "café.md" && git commit -q -m add-unicode)
+out=$(run_hook "$r"); rc=$?
+expect_eq "unicode filename rc" "$rc" 2
+expect_contains "unicode filename named" "$out" "café.md"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

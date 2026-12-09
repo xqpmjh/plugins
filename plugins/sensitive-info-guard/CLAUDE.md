@@ -20,7 +20,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 
 ## Architecture
 
-- `scripts/scan.sh` — the whole deterministic layer. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr; exits 0 on every other path.
+- `scripts/scan.sh` — the whole deterministic layer. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr to wake the session; exits 0 on every other path.
 - `scripts/init-denylist.sh` — writes a starter denylist from local identity. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
 - `hooks/hooks.json` — two PostToolUse handlers on `Bash`, `if: Bash(git*commit*)` and `Bash(git*push*)`, both `asyncRewake: true`, timeout 120.
 - `skills/review/SKILL.md` — `disable-model-invocation: true`. The semantic layer: three-question triage, PIPL as stop criteria only.
@@ -28,9 +28,9 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 ## Invariants
 
 - **Never print a matched value.** The report carries a path and a rule label. `tests/run.sh` asserts each finding's value is absent from the output; keep that assertion when adding a finding type.
-- **Never block.** Every failure path — no repository, missing `jq`, missing `git`, missing denylist, malformed payload, missing `betterleaks` — exits 0. A scanner that fails must be silent, not obstructive.
+- **Never block.** Every failure path — no repository, missing `jq`, missing `git`, missing denylist, malformed payload, missing `betterleaks` — exits 0. A scanner that fails must be silent, not obstructive. Exit 2 on findings only wakes the session (`asyncRewake`); it does not veto the commit or push.
 - **A denylist line without a tab is skipped.** The label is what gets printed; a malformed line would otherwise print the literal itself.
-- **Scan added lines only.** `git show`/`git diff` through `grep -E '^\+' | grep -v '^+++'`. Removed lines are out of scope: the risk is what goes out.
+- **Scan added lines only.** The diff is cut at the first `@@` hunk header so file headers (`+++ b/…`) never reach the `^\+` filter, then the leading `+` is stripped. Removed lines are out of scope: the risk is what goes out.
 - **No network, no model call in the scripts.** Both run on every commit; they must stay fast and offline.
 - **Do not wire this to the Stop hook.** Stop fires every turn and the `if` filter is not evaluated there, so it would rescan unrelated turns and cannot target commits.
 
@@ -38,6 +38,10 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 
 - **Wake delivery is asynchronous.** A scan started by a commit can reach the session seconds to a couple of minutes later. Tests that wait a few seconds and see nothing prove nothing; confirm with a marking log or wait longer.
 - One commit in the first live run produced two wakes, one under each handler. It did not reproduce in later controlled runs (`git status`, `ls`, commit-only, push-only, compound commands each behaved correctly) and the cause is unknown. Treat duplicate wakes as a known-unknown, not a feature.
+- **Paths are root-relative.** `git show --name-only` prints paths from the repository root, so `added_lines` must pass `":/$1"` as the pathspec; a bare `"$1"` is resolved against the current directory and silently matches nothing when the commit was made from a subdirectory.
+- **Push mode scans after the push.** PostToolUse runs once the push is done, so `@{u}..HEAD` is empty. The range is `@{u}@{1}..@{u}`, read from the upstream reflog; with no earlier reflog entry it falls back to `HEAD`. A push of a different branch (`git push origin other`) moves no upstream and is not scanned.
+- **At most 200 changed files are scanned.** `n -gt 200` breaks the loop silently; a larger commit is only partly covered.
+- **The `if` filter is textual.** `git stash push` and `git config commit.gpgsign false` both match and re-scan `HEAD`, so an old commit hash in the report can mean a re-report rather than a new leak.
 - `betterleaks` suppresses low-entropy values: a fabricated `ghp_` plus repeated characters reports "no leaks found". The secret test uses a random 36-character token for that reason.
 - Run through the `Bash` tool, a commit inside a compound command still matches `Bash(git*commit*)` (verified: `tok=… && git add … && git commit …` fired the hook); a commit typed with the `!` prefix does not reach the hook at all.
 - `CLAUDE_PLUGIN_ROOT` is version-specific (it changes when the plugin updates) and `${CLAUDE_PLUGIN_DATA}` is `~/.claude/plugins/data/<id>/`, which survives updates. Never persist a denylist under the plugin root.

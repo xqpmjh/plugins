@@ -33,7 +33,7 @@
       "name": "sensitive-info-guard",
       "source": "./plugins/sensitive-info-guard",
       "description": "PostToolUse scan of what a git commit or push is about to send out: credential shapes via betterleaks and personal literals via a local denylist. Findings wake the session for triage; nothing is blocked and no matched value is printed.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "xqpmjh",
         "url": "https://github.com/xqpmjh"
