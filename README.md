@@ -6,13 +6,13 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 | :--- | :--- | :--- |
 | [`prompt-history-bar`](plugins/prompt-history-bar/) | Right-side column of recent prompts in the Claude Code status line | Has its own installer and skill-hub package |
 | [`agent-output-formatter`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
-| [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | New, verified live on commit/push via a skills-dir symlink |
+| [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | New; commits live-verified, subdirectory and push cases covered by tests |
 
 ## Layout
 
 ```
 .claude-plugin/marketplace.json   marketplace listing every plugin below
-plugins/<dir>/                    one plugin: .claude-plugin/plugin.json, its own README.md and CLAUDE.md, tests (directory name may differ from the plugin name)
+plugins/<dir>/                    one plugin: .claude-plugin/plugin.json, its own README.md and CLAUDE.md, tests
 ```
 
 Each plugin directory is self-contained. Read its `README.md` for install and use, and its `CLAUDE.md` for development rules and test commands. Run its tests from inside that directory.
@@ -28,7 +28,7 @@ The repository root is the marketplace (`.claude-plugin/marketplace.json`). Not 
 
 ## Local-only material
 
-`local/` is git-ignored and absent from clones: `agent-output-formatter` research records, third-party background material, and a stray screenshot. See the root `CLAUDE.md`.
+`local/` is git-ignored and absent from clones: `agent-output-formatter` research records, `sensitive-info-guard/research-report.md`, third-party background material, and a stray screenshot. See the root `CLAUDE.md`.
 
 ## Not in this repository
 
