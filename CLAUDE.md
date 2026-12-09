@@ -16,4 +16,5 @@ A monorepo of independent Claude Code plugins. Each plugin under `plugins/<name>
 ## Git
 
 - Commit identity is the GitHub noreply one (`xqpmjh`), never a company identity.
-- Do not push, create remote repositories, or archive other repositories without the user's explicit instruction.
+- After a finished change (checks passing, versions bumped), commit and `git push` to `origin main` without asking: the marketplace installs from GitHub, so an unpushed change cannot be installed. Send `git push` as a bare command, then give the user the update commands.
+- Do not create remote repositories or archive other repositories without the user's explicit instruction.
