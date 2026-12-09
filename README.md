@@ -6,6 +6,7 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 | :--- | :--- | :--- |
 | [`prompt-history-bar`](plugins/prompt-history-bar/) | Right-side column of recent prompts in the Claude Code status line | Has its own installer and skill-hub package |
 | [`agent-output-formatter`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
+| [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | New, verified live on commit/push via a skills-dir symlink |
 
 ## Layout
 

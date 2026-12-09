@@ -1,0 +1,44 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+One Claude Code plugin, **sensitive-info-guard** (this directory, `plugins/sensitive-info-guard/` in the `xqpmjh/plugins` monorepo). It scans the diff a `git commit` or `git push` is about to send out and wakes the session when it finds personal literals or credential shapes. Repository-level rules are in the root `CLAUDE.md`.
+
+It is independent of the official `security-guidance` plugin on purpose: no shared files, no shared state directory, no writes to `~/.claude/claude-security-guidance.md`. The two plugins never read each other, so upgrading one cannot change the other's behaviour.
+
+## Commands
+
+```
+bash tests/run.sh                                          # prints "N passed, M failed"; exit 1 on failure
+shellcheck -S warning scripts/scan.sh scripts/init-denylist.sh tests/run.sh
+claude plugin validate .
+```
+
+There is no single-test runner; `tests/run.sh` is linear, each numbered section independent. All repositories, denylists and payloads are created under a `mktemp -d` directory and removed on exit, so the suite never touches a real repository or the real denylist.
+
+## Architecture
+
+- `scripts/scan.sh` — the whole deterministic layer. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr; exits 0 on every other path.
+- `scripts/init-denylist.sh` — writes a starter denylist from local identity. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
+- `hooks/hooks.json` — two PostToolUse handlers on `Bash`, `if: Bash(git*commit*)` and `Bash(git*push*)`, both `asyncRewake: true`, timeout 120.
+- `skills/review/SKILL.md` — `disable-model-invocation: true`. The semantic layer: three-question triage, PIPL as stop criteria only.
+
+## Invariants
+
+- **Never print a matched value.** The report carries a path and a rule label. `tests/run.sh` asserts each finding's value is absent from the output; keep that assertion when adding a finding type.
+- **Never block.** Every failure path — no repository, missing `jq`, missing `git`, missing denylist, malformed payload, missing `betterleaks` — exits 0. A scanner that fails must be silent, not obstructive.
+- **A denylist line without a tab is skipped.** The label is what gets printed; a malformed line would otherwise print the literal itself.
+- **Scan added lines only.** `git show`/`git diff` through `grep -E '^\+' | grep -v '^+++'`. Removed lines are out of scope: the risk is what goes out.
+- **No network, no model call in the scripts.** Both run on every commit; they must stay fast and offline.
+- **Do not wire this to the Stop hook.** Stop fires every turn and the `if` filter is not evaluated there, so it would rescan unrelated turns and cannot target commits.
+
+## Things that will trip you up
+
+- **Wake delivery is asynchronous.** A scan started by a commit can reach the session seconds to a couple of minutes later. Tests that wait a few seconds and see nothing prove nothing; confirm with a marking log or wait longer.
+- One commit in the first live run produced two wakes, one under each handler. It did not reproduce in later controlled runs (`git status`, `ls`, commit-only, push-only, compound commands each behaved correctly) and the cause is unknown. Treat duplicate wakes as a known-unknown, not a feature.
+- `betterleaks` suppresses low-entropy values: a fabricated `ghp_` plus repeated characters reports "no leaks found". The secret test uses a random 36-character token for that reason.
+- Run through the `Bash` tool, a commit inside a compound command still matches `Bash(git*commit*)` (verified: `tok=… && git add … && git commit …` fired the hook); a commit typed with the `!` prefix does not reach the hook at all.
+- `CLAUDE_PLUGIN_ROOT` is version-specific (it changes when the plugin updates) and `${CLAUDE_PLUGIN_DATA}` is `~/.claude/plugins/data/<id>/`, which survives updates. Never persist a denylist under the plugin root.
+- The macOS `/bin/bash` 3.2 constraint applies: no associative arrays, no `mapfile`, no `${var,,}`.

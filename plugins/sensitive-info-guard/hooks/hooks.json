@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/scan.sh\"",
+            "if": "Bash(git*commit*)",
+            "asyncRewake": true,
+            "rewakeMessage": "Background sensitive-info scan of the commit you just made — triage the findings below, then continue with the user's original request. This is supplementary, not a replacement for your previous response.",
+            "rewakeSummary": "Sensitive-info scan found matches",
+            "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/scan.sh\"",
+            "if": "Bash(git*push*)",
+            "asyncRewake": true,
+            "rewakeMessage": "Background sensitive-info scan of what the push is about to send — triage the findings below, then continue with the user's original request. Anything already on the remote needs history handling, not a file edit.",
+            "rewakeSummary": "Sensitive-info scan found matches",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

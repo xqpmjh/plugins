@@ -1,0 +1,69 @@
+# sensitive-info-guard
+
+One Claude Code plugin, **sensitive-info-guard**. It scans what a `git commit` or `git push` is about to send out, and wakes the session when something looks like personal or credential data. Nothing is blocked, nothing is rewritten, and the report never prints a matched value.
+
+Two layers, deliberately different in nature:
+
+- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals, plus credential shapes from `betterleaks` if it is installed (`brew install betterleaks`; used at 1.10.1).
+- **Semantic** (`skills/review`): a three-question triage for what regex cannot see — whose information it is, where it is going, which category it falls in. PIPL appears only as stop criteria.
+
+## Install
+
+```
+/plugin marketplace add xqpmjh/plugins
+/plugin install sensitive-info-guard@xqpmjh-plugins
+```
+
+Then write a starter denylist. It collects this machine's login name, real name, home path, host name and global git identity, and prints only the path and the entry count:
+
+```
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-denylist.sh"
+```
+
+`${CLAUDE_PLUGIN_ROOT}` is substituted in skill content, not in a terminal. From a terminal, use the installed path instead, for example `bash ~/.claude/plugins/marketplaces/xqpmjh-plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh`. The file is written to `~/.claude/plugins/data/sensitive-info-guard/denylist.txt` unless `SIG_DENYLIST` points elsewhere.
+
+The denylist is `<label><TAB><literal>`, one per line. Edit or delete any line. A line without a tab is skipped, so it can never print a value.
+
+## What happens on a commit
+
+`hooks/hooks.json` runs `scripts/scan.sh` as a `PostToolUse` hook on `Bash`, filtered by `if: Bash(git*commit*)` and `Bash(git*push*)`, with `asyncRewake: true`. On matches the script prints file and rule label and exits 2, which wakes the session with the findings attached.
+
+- **commit** scans what `HEAD` introduces (`git show --diff-filter=ACMR`).
+- **push** scans `@{u}..HEAD`, falling back to `HEAD` when there is no upstream, so commits made earlier in the session are covered.
+- Removed lines are not scanned; the concern is what goes out, not what goes away.
+- Unstaged and untracked files are not scanned, because a commit or push is not sending them.
+
+Every path other than "found matches" exits 0: no repository, missing `jq`, missing `git`, missing denylist, malformed payload, unreadable tool. A broken scanner cannot block a commit.
+
+## The skill
+
+`/sensitive-info-guard:review` is `disable-model-invocation: true` — it runs on the hook's wake message or when you ask. It re-runs the deterministic scan when needed, then triages each hit:
+
+| Question | Answers |
+| :--- | :--- |
+| Whose information? | you / someone else / an employer |
+| Where is it going? | private repo / public repo / outside or abroad |
+| Which category? | credential / your literal / others' personal data / employer-internal / semantic trace |
+
+Three cases stop and hand the decision back: sensitive personal information (PIPL Art. 28), others' personal data going to an overseas recipient (Art. 38–40), and provenance that cannot be determined. Your own information in a private repo produces no prompt — that is hygiene, not law.
+
+## Limits
+
+- **betterleaks suppresses synthetic values.** A fabricated token with low entropy is reported as "no leaks found". Tests use a random 36-character GitHub-token shape for this reason.
+- **Only commands run through the `Bash` tool are seen.** A commit typed with the `!` prefix, or run in another terminal, bypasses the hook.
+- **The model already has the content.** Anything read into the session has left the machine. This plugin checks what is written out, not what was read in.
+- **The denylist matches substrings, case-insensitively.** A common literal will over-match. Keep entries specific.
+- **Verified in a live session on 2026-12-09**, installed as a skills-dir plugin: a commit adding a `ghp_` token woke the session with `sig-wake-test.txt  github-pat`; a push-shaped command woke with the unpushed range; `git status` and `ls` woke nothing; a compound command (`tok=… && git add … && git commit …`) also matched. Wake delivery is asynchronous and can lag by seconds to a couple of minutes.
+- **Not yet exercised:** installing from the marketplace. The run above used a symlink in `~/.claude/skills/`.
+
+## Tests
+
+```
+bash tests/run.sh
+shellcheck -S warning scripts/scan.sh scripts/init-denylist.sh tests/run.sh
+claude plugin validate .
+```
+
+`tests/run.sh` builds throwaway repositories under `$TMPDIR`, uses its own denylist, and asserts that a matched value never appears in the output. The betterleaks case is skipped when that binary is absent.
+
+Environment variables: `SIG_DENYLIST` (denylist path), `CLAUDE_PLUGIN_DATA` (data directory), `CLAUDE_PLUGIN_ROOT` (plugin directory, set by the harness).
