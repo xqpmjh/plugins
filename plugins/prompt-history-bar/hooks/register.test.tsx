@@ -78,3 +78,40 @@ test('a failing script shows its error, not an empty pane', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /boom/ })).toBeTruthy()
   await ui.unmount()
 })
+
+test('the skill command with no argument opens the pane', async ($: any, on: any) => {
+  const argvs: (readonly string[])[] = []
+  on('command.register', () => ({ value: { command: 'prompt-history' } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'cur-session-1' }))
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    argvs.push(e.argv)
+    return { value: { exitCode: 0, stdout: GROUPS, stderr: '' } }
+  })
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'prompt-history-bar:prompt-history-bar', args: '' } as any)
+  expect(argvs.length).toBe(1)
+  expect((argvs[0] ?? []).join(' ')).toContain('--session cur-session-1')
+})
+
+test('the skill command passes --install and --uninstall on to the skill', async ($: any, on: any) => {
+  const argvs: (readonly string[])[] = []
+  on('command.register', () => ({ value: { command: 'prompt-history' } }))
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    argvs.push(e.argv)
+    return { value: { exitCode: 0, stdout: GROUPS, stderr: '' } }
+  })
+  const reached: string[] = []
+  on('command.run', (_: unknown, e: { args: string }) => {
+    reached.push(e.args)
+    return { text: 'skill' }
+  })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  for (const args of ['--install', '--uninstall']) {
+    await $.command.run({ command: 'prompt-history-bar:prompt-history-bar', args } as any)
+  }
+  expect(argvs.length).toBe(0)
+  expect(reached).toEqual(['--install', '--uninstall'])
+})

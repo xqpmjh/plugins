@@ -35,8 +35,20 @@ Or add the marketplace once, then install from `/plugin`:
 /plugin install prompt-history-bar@xqpmjh-plugins
 ```
 
-Start a new Claude Code session, then run `/prompt-history-bar`. The skill
-locates its own installer and asks for confirmation before editing settings.
+Start a new Claude Code session, then run
+`/prompt-history-bar:prompt-history-bar --install`. The skill locates its own
+installer and asks for confirmation before editing settings.
+
+The same command takes three forms:
+
+| Command | Effect |
+|---|---|
+| `/prompt-history-bar:prompt-history-bar` | Open the prompt history pane (same as `/prompt-history`) |
+| `/prompt-history-bar:prompt-history-bar --install` | Install the status line, or report that it is already installed |
+| `/prompt-history-bar:prompt-history-bar --uninstall` | Remove the status line entry (asks whether to also delete the runtime copy) |
+
+Uninstalling the plugin from `/plugin` does not remove the status line: it lives
+in `settings.json`. Run `--uninstall` first, then remove the plugin.
 
 ### As a personal skill
 
@@ -282,7 +294,7 @@ MIT. See [LICENSE](LICENSE).
 /plugin install prompt-history-bar --marketplace xqpmjh/plugins
 ```
 
-装完开新会话，运行 `/prompt-history-bar`，技能会帮你装状态栏。想手动复制技能：
+装完开新会话，运行 `/prompt-history-bar:prompt-history-bar --install`，技能会帮你装状态栏；`--uninstall` 卸载状态栏，不带参数打开历史面板。从 `/plugin` 卸载插件不会去掉状态栏，要先运行 `--uninstall`。想手动复制技能：
 
 ```bash
 git clone https://github.com/xqpmjh/plugins.git

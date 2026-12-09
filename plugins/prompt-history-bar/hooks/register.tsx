@@ -4,6 +4,7 @@ import type { Register } from 'claude-code'
 const PANE = 'prompt-history'
 const SCRIPT = 'skills/prompt-history-bar/scripts/history_bar.py'
 const LIMIT = 200
+const SKILL_COMMAND = 'prompt-history-bar:prompt-history-bar'
 const FULL_ARGS = new Set(['full', 'all', '--full'])
 
 type Row = readonly [string, string, string]
@@ -36,6 +37,38 @@ const view = atom(
   { shape: 'view-2' },
 )
 
+async function showPane($: any, isFull: boolean, lang: string, paste: unknown) {
+  const current = await $.session.id()
+
+  const argv = ['python3', `${$.plugin.root}/${SCRIPT}`, '--full', '.', String(LIMIT)]
+  if (!isFull) argv.push('--session', current)
+  const env: Record<string, string> = { CLAUDE_HISTORY_LANG: lang }
+  if (paste) env.CLAUDE_HISTORY_PASTE = '1'
+
+  const ran = await $.process.run(argv, { env, timeoutMs: 15000 })
+  let next: View
+  try {
+    if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `exit ${ran.exitCode}`)
+    next = { isFull, current, groups: JSON.parse(ran.stdout) as Group[], error: '' }
+  } catch (err) {
+    const error = String(err instanceof Error ? err.message : err)
+    next = { isFull, current, groups: [], error }
+  }
+  await update($, view, () => next)
+
+  const opened = await $.ui.open({
+    id: PANE,
+    title: isFull ? 'Prompt history (all sessions)' : 'Prompt history',
+    focus: true,
+    closeOnEscape: true,
+  })
+
+  return {
+    text: opened.isPlaced ? undefined : 'Prompt history pane could not be placed.',
+    isTextDisplayOnly: true as const,
+  }
+}
+
 export const register: Register = (on, options) => {
   const lang = options.lang === 'zh' ? 'zh' : 'en'
   const words = WORDS[lang]
@@ -59,36 +92,15 @@ export const register: Register = (on, options) => {
     if (arg && !FULL_ARGS.has(arg)) {
       return { text: 'Usage: /prompt-history [full]', isTextDisplayOnly: true }
     }
-    const isFull = FULL_ARGS.has(arg)
-    const current = await $.session.id()
+    return showPane($, FULL_ARGS.has(arg), lang, options.paste)
+  })
 
-    const argv = ['python3', `${$.plugin.root}/${SCRIPT}`, '--full', '.', String(LIMIT)]
-    if (!isFull) argv.push('--session', current)
-    const env: Record<string, string> = { CLAUDE_HISTORY_LANG: lang }
-    if (options.paste) env.CLAUDE_HISTORY_PASTE = '1'
-
-    const ran = await $.process.run(argv, { env, timeoutMs: 15000 })
-    let next: View
-    try {
-      if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `exit ${ran.exitCode}`)
-      next = { isFull, current, groups: JSON.parse(ran.stdout) as Group[], error: '' }
-    } catch (err) {
-      const error = String(err instanceof Error ? err.message : err)
-      next = { isFull, current, groups: [], error }
-    }
-    await update($, view, () => next)
-
-    const opened = await $.ui.open({
-      id: PANE,
-      title: isFull ? 'Prompt history (all sessions)' : 'Prompt history',
-      focus: true,
-      closeOnEscape: true,
-    })
-
-    return {
-      text: opened.isPlaced ? undefined : 'Prompt history pane could not be placed.',
-      isTextDisplayOnly: true,
-    }
+  // The skill command: no arguments (or full) opens the pane; anything else,
+  // such as --install or --uninstall, goes on to the skill.
+  on('command.run', { command: SKILL_COMMAND }, async ($, e, next) => {
+    const arg = e.args.trim().toLowerCase()
+    if (arg && !FULL_ARGS.has(arg)) return next(e)
+    return showPane($, FULL_ARGS.has(arg), lang, options.paste)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

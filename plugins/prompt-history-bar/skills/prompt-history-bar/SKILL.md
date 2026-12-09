@@ -1,9 +1,27 @@
 ---
 name: prompt-history-bar
 description: Install, configure, or troubleshoot a Claude Code status line that shows recent prompts for the current project in a right-side column. Use when the user asks about prompt history in the status bar, a history sidebar, recent inputs shown in the status line, or wants to install, customize, or share this statusline setup.
+argument-hint: "[--install | --uninstall | full]"
 ---
 
 # Prompt History Bar
+
+## Arguments
+
+When run as `/prompt-history-bar:prompt-history-bar`:
+
+- No argument, or `full`: the plugin opens the history pane before this skill
+  loads, so this skill is not reached.
+- `--install`: install or check the status line. First look for a `statusLine`
+  entry in `~/.claude/settings.json` that points at
+  `statusline/prompt-history-bar/`. If it is there, report that it is installed
+  and run the `--dry-run` form to show whether anything would change. If not,
+  follow "Install" below, including its ask-first rule.
+- `--uninstall`: remove the status line. Typing the flag is the request, so run
+  `install.py --uninstall` from the plugin without a second confirmation, then
+  report the result and the settings backup path. Ask once whether to add
+  `--purge` (also deletes the runtime copy).
+- Anything else: say what the accepted arguments are.
 
 Adds a right-side column to the Claude Code status line: the most recent prompts
 entered in the current project, newest at the bottom, each with an age. The left
@@ -11,7 +29,7 @@ side keeps the usual project, model, effort, and context information.
 
 Data comes from `<config>/history.jsonl`, which Claude Code writes locally. The
 script makes no network requests and registers no hooks. When installed as a
-plugin, `/prompt-history` also opens a pane with the current session's prompts
+plugin, `/prompt-history` (or `/prompt-history-bar:prompt-history-bar` with no argument) also opens a pane with the current session's prompts
 (newest first, up to 200; Esc closes), and `/prompt-history full` lists every
 session of the project in segments by start time; it runs the bundled script on
 demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
