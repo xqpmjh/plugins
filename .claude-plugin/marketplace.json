@@ -10,7 +10,7 @@
       "name": "prompt-history-bar",
       "source": "./plugins/prompt-history-bar",
       "description": "Show recent prompts for the current project in a right-side column of the Claude Code status line. Reads local files only (prompt history and optional paste preview); no network or telemetry. /prompt-history shows the session or project prompt history in a pane.",
-      "version": "0.4.5",
+      "version": "0.4.6",
       "author": {
         "name": "xqpmjh",
         "url": "https://github.com/xqpmjh"
@@ -22,7 +22,7 @@
       "name": "agent-output-formatter",
       "source": "./plugins/agent-output-formatter",
       "description": "Session toggle for an evidence-bound output contract (Chinese/English technical writing), with an auto-start switch and an optional HTML sub-mode.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "author": {
         "name": "xqpmjh",
         "url": "https://github.com/xqpmjh"

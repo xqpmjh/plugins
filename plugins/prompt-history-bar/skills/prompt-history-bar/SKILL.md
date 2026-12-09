@@ -26,7 +26,8 @@ When run as `/prompt-history-bar:prompt-history-bar`:
   in their own terminal:
   `python3 ~/.claude/statusline/prompt-history-bar/install.py --uninstall`.
   Do not retry another way around the restriction.
-- Anything else: say what the accepted arguments are.
+- Anything else, apart from the install options listed under "Install" (for
+  example `--install --lang zh`): say what the accepted arguments are.
 
 Adds a right-side column to the Claude Code status line: the most recent prompts
 entered in the current project, newest at the bottom, each with an age. The left
