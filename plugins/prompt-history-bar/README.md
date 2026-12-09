@@ -45,7 +45,7 @@ The same command takes three forms:
 |---|---|
 | `/prompt-history-bar:prompt-history-bar` | Open the prompt history pane (same as `/prompt-history`) |
 | `/prompt-history-bar:prompt-history-bar --install` | Install the status line, or report that it is already installed |
-| `/prompt-history-bar:prompt-history-bar --uninstall` | Remove the status line entry (asks whether to also delete the runtime copy) |
+| `/prompt-history-bar:prompt-history-bar --uninstall` | Remove the status line entry (asks whether to also delete the runtime copy). If a sandbox blocks the settings backup, it prints the command to run in your own terminal |
 
 Uninstalling the plugin from `/plugin` does not remove the status line: it lives
 in `settings.json`. Run `--uninstall` first, then remove the plugin.

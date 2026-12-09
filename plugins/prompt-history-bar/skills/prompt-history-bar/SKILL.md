@@ -20,7 +20,12 @@ When run as `/prompt-history-bar:prompt-history-bar`:
 - `--uninstall`: remove the status line. Typing the flag is the request, so run
   `install.py --uninstall` from the plugin without a second confirmation, then
   report the result and the settings backup path. Ask once whether to add
-  `--purge` (also deletes the runtime copy).
+  `--purge` (also deletes the runtime copy). If the command fails (a sandbox
+  can refuse the settings backup under `~/.claude/`), say what failed and that
+  nothing was changed, then give the user this command in a code block to run
+  in their own terminal:
+  `python3 ~/.claude/statusline/prompt-history-bar/install.py --uninstall`.
+  Do not retry another way around the restriction.
 - Anything else: say what the accepted arguments are.
 
 Adds a right-side column to the Claude Code status line: the most recent prompts
