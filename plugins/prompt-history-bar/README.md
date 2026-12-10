@@ -111,7 +111,7 @@ line stay dimmed whatever `color` is. A skill-only install (copied into `~/.clau
 ## Requirements
 
 - Claude Code with status line support.
-- Python 3.8 or newer (`python3` on `PATH`).
+- Python 3.8+ (`python3` on `PATH`).
 - macOS or Linux. Windows is not tested.
 - tmux is optional but recommended: it gives the exact pane width. Claude Code
   also sets `COLUMNS` for status line commands; the script prefers tmux, then

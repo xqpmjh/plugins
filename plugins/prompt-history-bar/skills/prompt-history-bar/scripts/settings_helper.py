@@ -5,7 +5,8 @@ The installer uses this instead of rewriting the whole file: existing bytes and
 formatting stay intact, and only the statusLine value is touched. Every write
 is validated and backed up first.
 
-Exit codes: 0 changed or already correct, 2 usage, 3 conflict, 4 invalid settings.
+Exit codes: 0 changed or already correct, 2 usage, 3 conflict, 4 invalid settings,
+5 settings file could not be read or written.
 """
 
 import json
@@ -233,8 +234,11 @@ def main():
 
     raw = ""
     if os.path.exists(settings):
-        with open(settings, encoding="utf-8") as fh:
-            raw = fh.read()
+        try:
+            with open(settings, encoding="utf-8") as fh:
+                raw = fh.read()
+        except OSError as exc:
+            die("could not read %s: %s" % (settings, exc), 5)
     data = load(raw)
     old = data.get("statusLine")
     old_cmd = old.get("command") if isinstance(old, dict) else None
@@ -258,8 +262,12 @@ def main():
         if not os.path.exists(settings):
             print("settings.json does not exist; nothing to do")
             return
-        dest = backup(settings)
-        write_atomic(settings, new)
+        try:
+            dest = backup(settings)
+            write_atomic(settings, new)
+        except OSError as exc:
+            die("could not write %s: %s; settings.json was not modified"
+                % (settings, exc), 5)
         print("removed statusLine; backup at %s" % dest)
         return
 
@@ -295,12 +303,16 @@ def main():
         print("would set statusLine in %s:\n  %s%s" % (
             settings, command, "\n  refreshInterval: %d" % refresh if refresh else ""))
         return
-    if os.path.exists(settings):
-        dest = backup(settings)
-    else:
-        os.makedirs(os.path.dirname(settings), exist_ok=True)
-        dest = None
-    write_atomic(settings, new)
+    try:
+        if os.path.exists(settings):
+            dest = backup(settings)
+        else:
+            os.makedirs(os.path.dirname(settings), exist_ok=True)
+            dest = None
+        write_atomic(settings, new)
+    except OSError as exc:
+        die("could not write %s: %s; settings.json was not modified"
+            % (settings, exc), 5)
     print("statusLine set to:\n  %s" % command)
     if dest:
         print("backup at %s" % dest)

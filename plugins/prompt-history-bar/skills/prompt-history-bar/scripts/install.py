@@ -216,7 +216,10 @@ def main(argv: list[str]) -> int:
         print("would install runtime to: %s" % runtime_dir, flush=True)
         return run_helper(helper, settings, opts, extra)
 
-    copy_runtime(script_dir, runtime_dir)
+    try:
+        copy_runtime(script_dir, runtime_dir)
+    except OSError as exc:
+        fail("could not copy the runtime to %s: %s" % (runtime_dir, exc))
     code = run_helper(helper, settings, opts, extra)
     if code != 0:
         return code

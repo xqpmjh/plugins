@@ -696,6 +696,26 @@ assert \"statusLine\" not in d
 assert d[\"model\"]==\"sonnet\"
 " "$CONFIG/settings.json"'
 
+# A settings directory the installer cannot write (a sandbox, for example):
+# exit 5 with a readable message instead of a traceback.
+RO="$WORK/readonly"
+mkdir -p "$RO"
+printf '{"model": "sonnet", "statusLine": {"type": "command", "command": "/x/prompt-history-bar/statusline.py"}}\n' > "$RO/settings.json"
+chmod 500 "$RO"
+set +e
+RO_ERR="$(CLAUDE_CONFIG_DIR="$RO" python3 "$SCRIPTS/install.py" --uninstall 2>&1)"
+RO_CODE=$?
+set -e
+chmod 700 "$RO"
+check "a denied settings write exits 5" '[ "$RO_CODE" = 5 ]'
+check "a denied settings write prints no traceback" '! printf "%s" "$RO_ERR" | grep -q Traceback'
+check "a denied settings write says settings were not modified" 'printf "%s" "$RO_ERR" | grep -q "not modified"'
+check "a denied settings write leaves the file alone" 'python3 -c "
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert \"statusLine\" in d
+" "$RO/settings.json"'
+
 # --- /prompt-history: --full ------------------------------------------------
 FULL_JSON="$(python3 "$SCRIPTS/history_bar.py" --full "$PROJ")"
 fullrows() { python3 -c "import json,sys; print(sum(len(g['rows']) for g in json.load(sys.stdin)))"; }
