@@ -22,7 +22,7 @@
       "name": "agent-output-formatter",
       "source": "./plugins/agent-output-formatter",
       "description": "Session toggle for an evidence-bound output contract (Chinese/English technical writing), with an auto-start switch and an optional HTML sub-mode.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "author": {
         "name": "xqpmjh",
         "url": "https://github.com/xqpmjh"
@@ -32,8 +32,8 @@
     {
       "name": "sensitive-info-guard",
       "source": "./plugins/sensitive-info-guard",
-      "description": "PostToolUse scan of what a git commit or push is about to send out: credential shapes via betterleaks and personal literals via a local denylist. Findings wake the session for triage; nothing is blocked and no matched value is printed.",
-      "version": "0.1.1",
+      "description": "Deterministic scan of what a commit or push is about to send out: credential-shaped secrets via betterleaks, personal literals via a local denylist. Findings wake the session for triage; nothing is blocked and no value is printed.",
+      "version": "0.1.2",
       "author": {
         "name": "xqpmjh",
         "url": "https://github.com/xqpmjh"

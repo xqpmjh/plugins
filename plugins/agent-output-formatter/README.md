@@ -11,7 +11,7 @@ The contract is an untested rule draft until the comparison evaluation below has
 agent-output-formatter is a skills-directory plugin: any folder under `~/.claude/skills/` with a `.claude-plugin/plugin.json` loads as a plugin in every session, with no install step. Link it in:
 
 ```
-ln -s ~/Codes/xqpmjh/plugins/plugins/agent-output-formatter ~/.claude/skills/agent-output-formatter
+ln -s <clone>/plugins/agent-output-formatter ~/.claude/skills/agent-output-formatter
 ```
 
 Start a new session (or run `/reload-plugins`) so the hooks load. `claude plugin list` should show `agent-output-formatter@skills-dir` as loaded. Edits to this directory take effect at the next session start or `/reload-plugins`.
