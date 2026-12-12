@@ -4,7 +4,7 @@ One Claude Code plugin, **sensitive-info-guard**. It scans what a `git commit` o
 
 Two layers, deliberately different in nature:
 
-- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals, plus credential shapes from `betterleaks` if it is installed (`brew install betterleaks`; 1.x).
+- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals; credential shapes from `betterleaks` if it is installed (`brew install betterleaks`; 1.x); and built-in personal-data shapes (`scripts/shapes.awk`, see below).
 - **Semantic** (`skills/review`): a three-question triage for what regex cannot see — whose information it is, where it is going, which category it falls in. PIPL appears only as stop criteria.
 
 ## Install
@@ -35,6 +35,23 @@ The denylist is `<label><TAB><literal>`, one per line. Edit or delete any line. 
 
 Every path other than "found matches" exits 0: no repository, missing `jq`, missing `git`, missing denylist, malformed payload, unreadable tool. A broken scanner cannot block a commit.
 
+## Built-in personal-data shapes
+
+`scripts/shapes.awk` flags six shapes in added lines. It uses no external tool, and the report carries only the file and the label:
+
+| Label | Matches | Tightening against false positives |
+| :--- | :--- | :--- |
+| `cn-mobile` | 11 digits with an assigned mainland prefix | whole alphanumeric token only, so hex hashes and longer numbers do not match |
+| `cn-id-card` | 18-character resident ID | valid birth date and the mod 11-2 check character |
+| `bank-card` | 16 or 19 digits starting 3-6 | Luhn check; one repeated digit is skipped; the leading-digit limit keeps 19-digit snowflake ids out |
+| `email` | `local@domain.tld` | skips `git@...`, `noreply`/`no-reply`, `example.com`/`.org`/`.net`, `.test`/`.invalid`/`.localhost` |
+| `ipv4` | dotted quad, octets 0-255, no leading zeros | skips loopback, `0.x`, 224 and above, documentation ranges, and quads inside a longer token (`v1.2.3.4`, `1.2.3.4.5`) |
+| `mac-address` | six colon-separated hex pairs | skips all-`00` and all-`ff` |
+
+Private-range IPv4 addresses are reported on purpose: an employer's internal address in a public repository is a case the semantic pass triages. Set `SIG_SHAPES_OFF` to a space-separated label list (for example `SIG_SHAPES_OFF="email ipv4"`) to silence a shape that is noisy in your repositories.
+
+Rules from a WAF response-body ruleset that only make sense on a whole JSON value were not carried over (passport, social credit code, car plate, `H`/`M` pass numbers, street address): in free text they match ordinary words and hashes.
+
 ## The skill
 
 `/sensitive-info-guard:review` is `disable-model-invocation: true` — it runs on the hook's wake message or when you ask. It re-runs the deterministic scan when needed, then triages each hit:
@@ -52,6 +69,7 @@ Three cases stop and hand the decision back: sensitive personal information (PIP
 - **betterleaks suppresses synthetic values.** A fabricated token with low entropy is reported as "no leaks found". Tests use a random 36-character GitHub-token shape for this reason.
 - **Only commands run through the `Bash` tool are seen.** A commit typed with the `!` prefix, or run in another terminal, bypasses the hook.
 - **The model already has the content.** Anything read into the session has left the machine. This plugin checks what is written out, not what was read in.
+- **Shapes are regex plus checksum, not proof.** A test fixture with a valid-looking number is reported like a real one; the semantic pass decides. Dashed phone numbers and 15-digit legacy IDs are not matched.
 - **At most 200 changed files per commit are scanned.** Beyond that the scan stops silently; split very large commits if that matters.
 - **The hook filter is textual.** Any command containing `commit` or `push` runs the matching handler, so `git stash push` or `git config commit.gpgsign false` can re-scan `HEAD` and re-report a match that is already committed. The report names the commit, so an old hash means nothing new went out.
 - **Verified in a live session on 2026-12-09**, installed as a skills-dir plugin: a commit adding a `ghp_` token woke the session with `sig-wake-test.txt  github-pat`; a commit made from a subdirectory woke with the file; `git status` and `ls` woke nothing; a compound command (`tok=… && git add … && git commit …`) also matched. Wake delivery is asynchronous and can lag by seconds to a couple of minutes.

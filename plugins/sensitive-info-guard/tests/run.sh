@@ -191,5 +191,61 @@ out=$(run_hook "$r"); rc=$?
 expect_eq "unicode filename rc" "$rc" 2
 expect_contains "unicode filename named" "$out" "café.md"
 
+# --- 14. personal-data shapes ------------------------------------------------
+# Values are assembled at run time so this file itself holds no complete match.
+mob="138""12345678"
+idp="1101051949123100"
+id="${idp}2$(awk -v p="${idp}2" 'BEGIN { split("7 9 10 5 8 4 2 1 6 3 7 9 10 5 8 4 2", w, " "); for (i = 1; i <= 17; i++) s += substr(p, i, 1) * w[i]; print substr("10X98765432", s % 11 + 1, 1) }')"
+badid="${idp}2$(awk -v p="${idp}2" 'BEGIN { split("7 9 10 5 8 4 2 1 6 3 7 9 10 5 8 4 2", w, " "); for (i = 1; i <= 17; i++) s += substr(p, i, 1) * w[i]; print (substr("10X98765432", s % 11 + 1, 1) == "5" ? 6 : 5) }')"
+cp15="622202000000123"
+card="${cp15}$(awk -v p="$cp15" 'BEGIN { for (i = 15; i >= 1; i--) { d = substr(p, i, 1); if ((15 - i) % 2 == 0) { d *= 2; if (d > 9) d -= 9 } s += d } print (10 - s % 10) % 10 }')"
+mail="alice@corp-mail""-demo.cn"
+ip="172.16.""9.9"
+mac="3c:22:fb:""1a:2b:3c"
+
+r=$(newrepo shapes)
+printf 'call %s now\n' "$mob" >"$r/mobile.md"
+printf 'id %s ok\n' "$id" >"$r/idcard.md"
+printf 'card=%s\n' "$card" >"$r/card.md"
+printf 'contact %s\n' "$mail" >"$r/email.md"
+printf 'host %s\n' "$ip" >"$r/ip.md"
+printf 'nic %s\n' "$mac" >"$r/mac.md"
+(cd "$r" && git add . && git commit -q -m shapes)
+out=$(run_hook "$r"); rc=$?
+expect_eq "shapes rc" "$rc" 2
+for pair in mobile.md:cn-mobile idcard.md:cn-id-card card.md:bank-card email.md:email ip.md:ipv4 mac.md:mac-address; do
+  expect_contains "shape ${pair%%:*}" "$out" "${pair%%:*}  ${pair##*:}"
+done
+for v in "$mob" "$id" "$card" "$mail" "$ip" "$mac"; do
+  expect_absent "shape value not printed" "$out" "$v"
+done
+
+# Near-misses that must stay silent.
+r=$(newrepo shapes-clean)
+{
+  printf 'bad checksum %s\n' "$badid"
+  printf 'snowflake 1234567890123456789 and ts 1733900000123\n'
+  printf 'sha 3f9a1b2c4d5e6f708192a3b4c5d6e7f801234567\n'
+  printf 'luhn-fail %s%s\n' "$cp15" "$(( ( ${card#"$cp15"} + 1 ) % 10 ))"
+  printf 'version v1.2.3.4 and 1.2.3.4.5 and 2024.01.02.03\n'
+  printf 'loopback 127.0.0.1 doc 192.0.2.7 any 0.0.0.0\n'
+  printf 'ssh git@github.com:org/repo.git, noreply@anthropic.com, a@example.com\n'
+  printf 'zero mac 00:00:00:00:00:00 ipv6 fe80:0:0:0:1:2:3:4\n'
+} >"$r/clean.md"
+(cd "$r" && git add . && git commit -q -m clean-shapes)
+out=$(run_hook "$r"); rc=$?
+expect_eq "shape near-misses rc" "$rc" 0
+expect_empty "shape near-misses output" "$out"
+
+# SIG_SHAPES_OFF drops the named labels only.
+r=$(newrepo shapes-off)
+printf 'a %s b %s\n' "$mail" "$ip" >"$r/mix.md"
+(cd "$r" && git add . && git commit -q -m mix)
+out=$(printf '{"tool_input":{"command":"git commit -m x"},"cwd":"%s"}' "$r" | SIG_DENYLIST="$DENY" SIG_SHAPES_OFF="email" "$HOOK" 2>&1)
+rc=$?
+expect_eq "shapes-off rc" "$rc" 2
+expect_contains "shapes-off keeps ipv4" "$out" "mix.md  ipv4"
+expect_absent "shapes-off drops email" "$out" "mix.md  email"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -114,7 +114,19 @@ if command -v betterleaks >/dev/null 2>&1; then
   fi
 fi
 
-[ -n "$LITERALS$SECRETS" ] || exit 0
+# --- deterministic layer 3: personal-data shapes ----------------------------
+# scripts/shapes.awk; SIG_SHAPES_OFF is a space-separated list of labels to skip.
+SHAPES=""
+if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
+  SHAPES=$(awk -v off="${SIG_SHAPES_OFF:-}" -f "$ROOT/scripts/shapes.awk" "$TMP"/a/* 2>/dev/null |
+    while IFS=$'\t' read -r idx label; do
+      [ -n "$idx" ] || continue
+      path=$(awk -F'\t' -v k="$idx" '$1 == k { print $2; exit }' "$TMP/map")
+      [ -n "$path" ] && printf '%s  %s\n' "$path" "$label"
+    done | sort -u)
+fi
+
+[ -n "$LITERALS$SECRETS$SHAPES" ] || exit 0
 
 SHORT=$(git rev-parse --short HEAD 2>/dev/null)
 {
@@ -128,6 +140,11 @@ SHORT=$(git rev-parse --short HEAD 2>/dev/null)
   if [ -n "$SECRETS" ]; then
     echo "Credential-shaped (betterleaks):"
     printf '%s\n' "$SECRETS" | sed 's/^/  /'
+    echo
+  fi
+  if [ -n "$SHAPES" ]; then
+    echo "Personal-data shapes (built-in):"
+    printf '%s\n' "$SHAPES" | sed 's/^/  /'
     echo
   fi
   echo "Each line is a file and the rule it matched; decide per line whether to keep it."

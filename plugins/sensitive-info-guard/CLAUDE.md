@@ -21,6 +21,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 ## Architecture
 
 - `scripts/scan.sh` — the whole deterministic layer. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr to wake the session; exits 0 on every other path.
+- `scripts/shapes.awk` — third deterministic layer: mobile, resident ID (date + check character), bank card (Luhn), email, IPv4, MAC, run over the added-line files. Prints `<file index><TAB><label>`; `scan.sh` maps the index back to a path. `SIG_SHAPES_OFF` skips labels.
 - `scripts/init-denylist.sh` — writes a starter denylist from local identity. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
 - `hooks/hooks.json` — two PostToolUse handlers on `Bash`, `if: Bash(git*commit*)` and `Bash(git*push*)`, both `asyncRewake: true`, timeout 120.
 - `skills/review/SKILL.md` — `disable-model-invocation: true`. The semantic layer: three-question triage, PIPL as stop criteria only.
@@ -31,8 +32,9 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 - **Never block.** Every failure path — no repository, missing `jq`, missing `git`, missing denylist, malformed payload, missing `betterleaks` — exits 0. A scanner that fails must be silent, not obstructive. Exit 2 on findings only wakes the session (`asyncRewake`); it does not veto the commit or push.
 - **A denylist line without a tab is skipped.** The label is what gets printed; a malformed line would otherwise print the literal itself.
 - **Scan added lines only.** The diff is cut at the first `@@` hunk header so file headers (`+++ b/…`) never reach the `^\+` filter, then the leading `+` is stripped. Removed lines are out of scope: the risk is what goes out.
-- **No network, no model call in the scripts.** Both run on every commit; they must stay fast and offline.
+- **No network, no model call in the scripts.** The scripts run on every commit; they must stay fast and offline.
 - **Do not wire this to the Stop hook.** Stop fires every turn and the `if` filter is not evaluated there, so it would rescan unrelated turns and cannot target commits.
+- **`shapes.awk` must run on the macOS BWK awk.** No regex intervals (`{n}`), no backreferences, no gawk-only functions; length and character checks are done by hand. Test values are assembled at run time so `tests/run.sh` holds no complete match for the scanner to flag on this repository's own commits.
 
 ## Things that will trip you up
 
