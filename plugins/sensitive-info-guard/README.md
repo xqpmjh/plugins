@@ -41,14 +41,14 @@ Every path other than "found matches" exits 0: no repository, missing `jq`, miss
 
 | Label | Matches | Tightening against false positives |
 | :--- | :--- | :--- |
-| `cn-mobile` | 11 digits with an assigned mainland prefix | whole alphanumeric token only, so hex hashes and longer numbers do not match |
+| `cn-mobile` | 11 digits with an assigned mainland prefix | whole alphanumeric token only, so hex hashes and longer numbers do not match; 140-144 are 13-digit IoT prefixes and are not matched |
 | `cn-id-card` | 18-character resident ID | valid birth date and the mod 11-2 check character |
 | `bank-card` | 16 or 19 digits starting 3-6 | Luhn check; one repeated digit is skipped; the leading-digit limit keeps 19-digit snowflake ids out |
-| `email` | `local@domain.tld` | skips `git@...`, `noreply`/`no-reply`, `example.com`/`.org`/`.net`, `.test`/`.invalid`/`.localhost` |
+| `email` | `name@corp-mail.cn` | skips `git@...`, `noreply`/`no-reply`, `example.com`/`.org`/`.net`, `.test`/`.invalid`/`.localhost`, and placeholders (`.tld`, `.local`, `.lan`, `domain.*`, `your-domain.*`, `yourdomain.*`) |
 | `ipv4` | dotted quad, octets 0-255, no leading zeros | skips loopback, `0.x`, 224 and above, documentation ranges, and quads inside a longer token (`v1.2.3.4`, `1.2.3.4.5`) |
 | `mac-address` | six colon-separated hex pairs | skips all-`00` and all-`ff` |
 
-Private-range IPv4 addresses are reported on purpose: an employer's internal address in a public repository is a case the semantic pass triages. Set `SIG_SHAPES_OFF` to a space-separated label list (for example `SIG_SHAPES_OFF="email ipv4"`) to silence a shape that is noisy in your repositories.
+Private-range IPv4 addresses are reported on purpose: an employer's internal address in a public repository is a case the semantic pass triages. To silence a shape, set `SIG_SHAPES_OFF` to a space-separated label list (for example `SIG_SHAPES_OFF="email ipv4"`), which applies to every repository in the session; or add a `.sensitive-info-guard-ignore` file at a repository's root with one label per line (for example `ipv4`), which applies to that repository only. Unknown lines in the ignore file are ignored, and the file is never printed.
 
 Rules from a WAF response-body ruleset that only make sense on a whole JSON value were not carried over (passport, social credit code, car plate, `H`/`M` pass numbers, street address): in free text they match ordinary words and hashes.
 

@@ -2,6 +2,7 @@
 # email, IPv4, MAC). Run as: awk -v off="<labels to skip>" -f shapes.awk FILE...
 # Prints "<basename of FILE><TAB><label>" once per file and label. A matched value is
 # never printed. No regex intervals, so it also runs on the macOS BWK awk.
+# -v ignore=<file> adds labels to skip, one per line; text after "#" is ignored.
 
 function hit(label,    k, n, p) {
   if (index(" " off " ", " " label " ") > 0) return
@@ -15,7 +16,7 @@ function hit(label,    k, n, p) {
 # 11 digits with an assigned mobile prefix.
 function is_mobile(t) {
   return length(t) == 11 && t ~ /^[0-9]+$/ &&
-    substr(t, 1, 3) ~ /^(13[0-9]|14[01456879]|15[0-35-9]|16[2567]|17[0-8]|18[0-9]|19[0-35-9])$/
+    substr(t, 1, 3) ~ /^(13[0-9]|14[5-9]|15[0-35-9]|16[2567]|17[0-8]|18[0-9]|19[0-35-9])$/
 }
 
 # 18 characters: valid birth date and the ISO 7064 mod 11-2 check character.
@@ -59,6 +60,8 @@ function benign_email(m,    l, at, user, dom) {
   if (user == "git" || user ~ /^(no-?reply|donotreply|do-not-reply)$/) return 1
   if (dom ~ /(^|\.)example\.(com|org|net)$/ || dom ~ /\.(test|invalid|localhost|example)$/) return 1
   if (dom ~ /(^|\.)noreply\./ || dom == "localhost") return 1
+  if (dom ~ /\.(tld|local|lan)$/) return 1
+  if (dom ~ /(^|\.)(domain|your-domain|yourdomain)\./) return 1
   return 0
 }
 
@@ -118,6 +121,17 @@ function scan_mac(s,    pos, abs, m, pre, post, l) {
     return 1
   }
   return 0
+}
+
+BEGIN {
+  if (ignore != "") {
+    while ((getline line < ignore) > 0) {
+      sub(/#.*/, "", line)
+      k = split(line, parts, /[ \t\r]+/)
+      for (i = 1; i <= k; i++) if (parts[i] != "") off = off " " parts[i]
+    }
+    close(ignore)
+  }
 }
 
 {

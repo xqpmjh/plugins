@@ -202,6 +202,7 @@ card="${cp15}$(awk -v p="$cp15" 'BEGIN { for (i = 15; i >= 1; i--) { d = substr(
 mail="alice@corp-mail""-demo.cn"
 ip="172.16.""9.9"
 mac="3c:22:fb:""1a:2b:3c"
+m140="140""12345678"
 
 r=$(newrepo shapes)
 printf 'call %s now\n' "$mob" >"$r/mobile.md"
@@ -229,6 +230,7 @@ r=$(newrepo shapes-clean)
   printf 'luhn-fail %s%s\n' "$cp15" "$(( ( ${card#"$cp15"} + 1 ) % 10 ))"
   printf 'version v1.2.3.4 and 1.2.3.4.5 and 2024.01.02.03\n'
   printf 'loopback 127.0.0.1 doc 192.0.2.7 any 0.0.0.0\n'
+  printf 'iot prefix %s and placeholder local@domain.tld\n' "$m140"
   printf 'ssh git@github.com:org/repo.git, noreply@anthropic.com, a@example.com\n'
   printf 'zero mac 00:00:00:00:00:00 ipv6 fe80:0:0:0:1:2:3:4\n'
 } >"$r/clean.md"
@@ -246,6 +248,33 @@ rc=$?
 expect_eq "shapes-off rc" "$rc" 2
 expect_contains "shapes-off keeps ipv4" "$out" "mix.md  ipv4"
 expect_absent "shapes-off drops email" "$out" "mix.md  email"
+
+# --- 15. repository-level ignore file ---------------------------------------
+r=$(newrepo ignore-file)
+printf 'email\n' >"$r/.sensitive-info-guard-ignore"
+printf 'a %s b %s\n' "$mail" "$ip" >"$r/mix.md"
+(cd "$r" && git add . && git commit -q -m mix)
+out=$(run_hook "$r"); rc=$?
+expect_eq "repo ignore rc" "$rc" 2
+expect_contains "repo ignore keeps ipv4" "$out" "mix.md  ipv4"
+expect_absent "repo ignore drops email" "$out" "mix.md  email"
+expect_absent "repo ignore leaks nothing" "$out" "$mail"
+
+r=$(newrepo ignore-all)
+printf '# comment\nemail ipv4\n' >"$r/.sensitive-info-guard-ignore"
+printf 'a %s b %s\n' "$mail" "$ip" >"$r/mix.md"
+(cd "$r" && git add . && git commit -q -m mix)
+out=$(run_hook "$r"); rc=$?
+expect_eq "repo ignore all rc" "$rc" 0
+expect_empty "repo ignore all output" "$out"
+
+r=$(newrepo ignore-unknown)
+printf 'bogus-label\n' >"$r/.sensitive-info-guard-ignore"
+printf 'a %s b %s\n' "$mail" "$ip" >"$r/mix.md"
+(cd "$r" && git add . && git commit -q -m mix)
+out=$(run_hook "$r"); rc=$?
+expect_eq "repo ignore unknown rc" "$rc" 2
+expect_contains "repo ignore unknown keeps email" "$out" "mix.md  email"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

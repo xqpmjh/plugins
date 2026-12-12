@@ -115,10 +115,14 @@ if command -v betterleaks >/dev/null 2>&1; then
 fi
 
 # --- deterministic layer 3: personal-data shapes ----------------------------
-# scripts/shapes.awk; SIG_SHAPES_OFF is a space-separated list of labels to skip.
+# scripts/shapes.awk. Labels are skipped via SIG_SHAPES_OFF (session-wide) and
+# .sensitive-info-guard-ignore at the repository root (one label per line).
 SHAPES=""
 if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
-  SHAPES=$(awk -v off="${SIG_SHAPES_OFF:-}" -f "$ROOT/scripts/shapes.awk" "$TMP"/a/* 2>/dev/null |
+  IGNORE=""
+  TOPDIR=$(git rev-parse --show-toplevel 2>/dev/null)
+  [ -n "$TOPDIR" ] && [ -f "$TOPDIR/.sensitive-info-guard-ignore" ] && IGNORE=$TOPDIR/.sensitive-info-guard-ignore
+  SHAPES=$(awk -v off="${SIG_SHAPES_OFF:-}" -v ignore="$IGNORE" -f "$ROOT/scripts/shapes.awk" "$TMP"/a/* 2>/dev/null |
     while IFS=$'\t' read -r idx label; do
       [ -n "$idx" ] || continue
       path=$(awk -F'\t' -v k="$idx" '$1 == k { print $2; exit }' "$TMP/map")

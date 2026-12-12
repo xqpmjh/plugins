@@ -21,7 +21,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 ## Architecture
 
 - `scripts/scan.sh` — the whole deterministic layer. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr to wake the session; exits 0 on every other path.
-- `scripts/shapes.awk` — third deterministic layer: mobile, resident ID (date + check character), bank card (Luhn), email, IPv4, MAC, run over the added-line files. Prints `<file index><TAB><label>`; `scan.sh` maps the index back to a path. `SIG_SHAPES_OFF` skips labels.
+- `scripts/shapes.awk` — third deterministic layer: mobile, resident ID (date + check character), bank card (Luhn), email, IPv4, MAC, run over the added-line files. Prints `<file index><TAB><label>`; `scan.sh` maps the index back to a path. Labels are skipped via `SIG_SHAPES_OFF` (session-wide) or a `.sensitive-info-guard-ignore` file at the repository root, one label per line.
 - `scripts/init-denylist.sh` — writes a starter denylist from local identity. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
 - `hooks/hooks.json` — two PostToolUse handlers on `Bash`, `if: Bash(git*commit*)` and `Bash(git*push*)`, both `asyncRewake: true`, timeout 120.
 - `skills/review/SKILL.md` — `disable-model-invocation: true`. The semantic layer: three-question triage, PIPL as stop criteria only.
@@ -35,6 +35,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 - **No network, no model call in the scripts.** The scripts run on every commit; they must stay fast and offline.
 - **Do not wire this to the Stop hook.** Stop fires every turn and the `if` filter is not evaluated there, so it would rescan unrelated turns and cannot target commits.
 - **`shapes.awk` must run on the macOS BWK awk.** No regex intervals (`{n}`), no backreferences, no gawk-only functions; length and character checks are done by hand. Test values are assembled at run time so `tests/run.sh` holds no complete match for the scanner to flag on this repository's own commits.
+- **The ignore file only filters labels.** A line that names no known label matches nothing; it is never printed or used as a pattern.
 
 ## Things that will trip you up
 
