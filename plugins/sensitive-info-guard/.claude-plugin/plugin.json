@@ -1,6 +1,6 @@
 {
   "name": "sensitive-info-guard",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Deterministic scan of what a commit or push is about to send out: credential-shaped secrets via betterleaks, personal literals via a local denylist, personal-data shapes (CN mobile, ID, bank card, email, IPv4, MAC) via built-in rules. Findings wake the session for triage; nothing is blocked and no value is printed.",
   "author": {
     "name": "xqpmjh",

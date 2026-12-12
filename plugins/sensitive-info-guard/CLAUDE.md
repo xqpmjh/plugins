@@ -40,7 +40,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 ## Things that will trip you up
 
 - **Wake delivery is asynchronous.** A scan started by a commit can reach the session seconds to a couple of minutes later. Tests that wait a few seconds and see nothing prove nothing; confirm with a marking log or wait longer.
-- One commit in the first live run produced two wakes, one under each handler. It did not reproduce in later controlled runs (`git status`, `ls`, commit-only, push-only, compound commands each behaved correctly) and the cause is unknown. Treat duplicate wakes as a known-unknown, not a feature.
+- **A wake can come from a command that never pushed.** The `if` filter is textual, so one command string containing `git` and `push` (for example `git log … "--- unpushed:"`) starts a push-mode scan whose report names the current `HEAD`, not a new push. Check the triggering command before concluding that two handlers fired.
 - **Paths are root-relative.** `git show --name-only` prints paths from the repository root, so `added_lines` must pass `":/$1"` as the pathspec; a bare `"$1"` is resolved against the current directory and silently matches nothing when the commit was made from a subdirectory.
 - **Push mode scans after the push.** PostToolUse runs once the push is done, so `@{u}..HEAD` is empty. The range is `@{u}@{1}..@{u}`, read from the upstream reflog; with no earlier reflog entry it falls back to `HEAD`. A push of a different branch (`git push origin other`) moves no upstream and is not scanned.
 - **At most 200 changed files are scanned.** `n -gt 200` breaks the loop silently; a larger commit is only partly covered.
