@@ -44,7 +44,7 @@ Every path other than "found matches" exits 0: no repository, missing `jq`, miss
 | `cn-mobile` | 11 digits with an assigned mainland prefix | whole alphanumeric token only, so hex hashes and longer numbers do not match; 140-144 are 13-digit IoT prefixes and are not matched |
 | `cn-id-card` | 18-character resident ID | valid birth date and the mod 11-2 check character |
 | `bank-card` | 16 or 19 digits starting 3-6 | Luhn check; one repeated digit is skipped; the leading-digit limit keeps 19-digit snowflake ids out |
-| `email` | `name@corp-mail.cn` | skips `git@...`, `noreply`/`no-reply`, `example.com`/`.org`/`.net`, `.test`/`.invalid`/`.localhost`, and placeholders (`.tld`, `.local`, `.lan`, `domain.*`, `your-domain.*`, `yourdomain.*`) |
+| `email` | `local@domain` with a real TLD | skips `git@...`, `noreply`/`no-reply`, `example.com`/`.org`/`.net`, `.test`/`.invalid`/`.localhost`, and placeholders (`.tld`, `.local`, `.lan`, `domain.*`, `your-domain.*`, `yourdomain.*`) |
 | `ipv4` | dotted quad, octets 0-255, no leading zeros | skips loopback, `0.x`, 224 and above, documentation ranges, and quads inside a longer token (`v1.2.3.4`, `1.2.3.4.5`) |
 | `mac-address` | six colon-separated hex pairs | skips all-`00` and all-`ff` |
 
