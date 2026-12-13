@@ -39,6 +39,7 @@ Env flags: `AOF_DISABLE=1` (silent no-op, for `claude -p` evals), `AOF_DEBUG=1` 
 
 - Every path exits 0, and a missing `jq`, a missing `HOME`, missing rule files or garbage stdin produce no output. agent-output-formatter must never block a prompt or a session.
 - The script runs under macOS `/bin/bash` 3.2: no associative arrays, no `${var,,}`, no `mapfile`. Bash pattern substitution keeps quotes literally there, so `{{TEMPLATE}}` is substituted with awk `index()` instead of sed or `${//}`. This keeps `|`, `&` and `\` in paths literal.
+- The bash 3.2 target above covers the existing plugin scripts; new one-off shell commands follow the global zsh preference.
 - `additionalContext` over 10,000 chars is spilled to a file and only a 2,000-char preview reaches the model. Tests assert `contract.md` is under 9,000 chars and the largest injection is under 9,500; keep the core rules within the first 2,000 chars.
 - `parse_command` skips prompts over 512 chars, because the trim regex is quadratic. A test asserts that an 80 KB prompt finishes in under 3 s.
 - Injected text is phrased as user-enabled configuration ("[agent-output-formatter] The user enabled…"), not as orders, so the model does not read it as prompt injection.
@@ -51,4 +52,4 @@ Env flags: `AOF_DISABLE=1` (silent no-op, for `claude -p` evals), `AOF_DEBUG=1` 
 
 ## Evaluation gate for the strict layer
 
-The contract is an untested draft. Earlier evidence: the ASD test showed 1 clear win out of 8, with output 28% longer. Before expanding the contract, compare the current global CLAUDE.md with and without the contract added through `--append-system-prompt-file`, using `claude -p` serially 1–2 s apart with `AOF_DISABLE=1`. Use the 8 exercises from spec §26 plus the 8 ASD report tasks, scored blind. Headless `claude -p` cannot reach the API from inside the sandbox, so the user must run it from an unsandboxed shell. If the contract arm does not beat the baseline, cut the contract.
+The contract is an untested draft. Earlier evidence: the ASD test showed 1 clear win out of 8, with output 28% longer. Before expanding the contract, compare the current global CLAUDE.md with and without the contract added through `--append-system-prompt-file`, using `claude -p` serially 1–2 s apart with `AOF_DISABLE=1`. Use the 8 exercises from the local evaluation spec kept for this plugin (untracked; if that spec is no longer available, skip the comparison and keep the contract as an untested draft) plus the 8 ASD report tasks, scored blind. Headless `claude -p` cannot reach the API from inside the sandbox, so the user must run it from an unsandboxed shell. If the contract arm does not beat the baseline, cut the contract.

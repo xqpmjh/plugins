@@ -20,7 +20,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 
 ## Architecture
 
-- `scripts/scan.sh` — the whole deterministic layer. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr to wake the session; exits 0 on every other path.
+- `scripts/scan.sh` — the deterministic layer's driver. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr to wake the session; exits 0 on every other path.
 - `scripts/shapes.awk` — third deterministic layer: mobile, resident ID (date + check character), bank card (Luhn), email, IPv4, MAC, run over the added-line files. Prints `<file index><TAB><label>`; `scan.sh` maps the index back to a path. Labels are skipped via `SIG_SHAPES_OFF` (session-wide) or a `.sensitive-info-guard-ignore` file at the repository root, one label per line.
 - `scripts/init-denylist.sh` — writes a starter denylist from local identity. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
 - `hooks/hooks.json` — two PostToolUse handlers on `Bash`, `if: Bash(git*commit*)` and `Bash(git*push*)`, both `asyncRewake: true`, timeout 120.
@@ -49,3 +49,4 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 - Run through the `Bash` tool, a commit inside a compound command still matches `Bash(git*commit*)` (verified: `tok=… && git add … && git commit …` fired the hook); a commit typed with the `!` prefix does not reach the hook at all.
 - `CLAUDE_PLUGIN_ROOT` is version-specific (it changes when the plugin updates) and `${CLAUDE_PLUGIN_DATA}` is `~/.claude/plugins/data/<id>/`, which survives updates. Never persist a denylist under the plugin root.
 - The macOS `/bin/bash` 3.2 constraint applies: no associative arrays, no `mapfile`, no `${var,,}`.
+- The bash 3.2 target above covers the existing plugin scripts; new one-off shell commands follow the global zsh preference.
