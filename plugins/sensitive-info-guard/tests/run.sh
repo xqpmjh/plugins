@@ -146,8 +146,9 @@ mkdir -p "$(dirname "$ideny")"
 out=$(SIG_DENYLIST="$ideny" bash "$init" 2>&1); rc=$?
 expect_eq "init rc" "$rc" 0
 if [ -f "$ideny" ]; then ok; else bad "init wrote no file"; fi
-if grep -Fq -- "$(id -un 2>/dev/null)" <<<"$out"; then
-  bad "init output leaks the login name"
+login=$(id -un 2>/dev/null)
+if [ -n "$login" ]; then
+  case "$out" in *"$login"*) bad "init output leaks the login name" ;; *) ok ;; esac
 else
   ok
 fi
@@ -203,6 +204,8 @@ mail="alice@corp-mail""-demo.cn"
 ip="172.16.""9.9"
 mac="3c:22:fb:""1a:2b:3c"
 m140="140""12345678"
+feb="11010519490231002"
+febid="${feb}$(awk -v p="$feb" 'BEGIN { split("7 9 10 5 8 4 2 1 6 3 7 9 10 5 8 4 2", w, " "); for (i = 1; i <= 17; i++) s += substr(p, i, 1) * w[i]; print substr("10X98765432", s % 11 + 1, 1) }')"
 
 r=$(newrepo shapes)
 printf 'call %s now\n' "$mob" >"$r/mobile.md"
@@ -211,10 +214,11 @@ printf 'card=%s\n' "$card" >"$r/card.md"
 printf 'contact %s\n' "$mail" >"$r/email.md"
 printf 'host %s\n' "$ip" >"$r/ip.md"
 printf 'nic %s\n' "$mac" >"$r/mac.md"
+printf 'link mac:%s\n' "$mac" >"$r/mac-label.md"
 (cd "$r" && git add . && git commit -q -m shapes)
 out=$(run_hook "$r"); rc=$?
 expect_eq "shapes rc" "$rc" 2
-for pair in mobile.md:cn-mobile idcard.md:cn-id-card card.md:bank-card email.md:email ip.md:ipv4 mac.md:mac-address; do
+for pair in mobile.md:cn-mobile idcard.md:cn-id-card card.md:bank-card email.md:email ip.md:ipv4 mac.md:mac-address mac-label.md:mac-address; do
   expect_contains "shape ${pair%%:*}" "$out" "${pair%%:*}  ${pair##*:}"
 done
 for v in "$mob" "$id" "$card" "$mail" "$ip" "$mac"; do
@@ -231,6 +235,8 @@ r=$(newrepo shapes-clean)
   printf 'version v1.2.3.4 and 1.2.3.4.5 and 2024.01.02.03\n'
   printf 'loopback 127.0.0.1 doc 192.0.2.7 any 0.0.0.0\n'
   printf 'iot prefix %s and placeholder local@domain.tld\n' "$m140"
+  printf 'alias tester@localhost.localdomain and run aa:bb:cc:dd:ee:ff:11\n'
+  printf 'bad date %s\n' "$febid"
   printf 'ssh git@github.com:org/repo.git, noreply@anthropic.com, a@example.com\n'
   printf 'zero mac 00:00:00:00:00:00 ipv6 fe80:0:0:0:1:2:3:4\n'
 } >"$r/clean.md"

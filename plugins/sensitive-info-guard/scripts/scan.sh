@@ -114,9 +114,8 @@ if command -v betterleaks >/dev/null 2>&1; then
   fi
 fi
 
-# --- deterministic layer 3: personal-data shapes ----------------------------
-# scripts/shapes.awk. Labels are skipped via SIG_SHAPES_OFF (session-wide) and
-# .sensitive-info-guard-ignore at the repository root (one label per line).
+# --- deterministic layer 3: personal-data shapes (scripts/shapes.awk) -------
+# Labels are skipped via SIG_SHAPES_OFF or .sensitive-info-guard-ignore in the repo root.
 SHAPES=""
 if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
   IGNORE=""

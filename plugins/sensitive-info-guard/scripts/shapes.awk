@@ -1,8 +1,5 @@
-# Personal-data shapes in added lines (mainland China mobile, resident ID, bank card;
-# email, IPv4, MAC). Run as: awk -v off="<labels to skip>" -f shapes.awk FILE...
-# Prints "<basename of FILE><TAB><label>" once per file and label. A matched value is
-# never printed. No regex intervals, so it also runs on the macOS BWK awk.
-# -v ignore=<file> adds labels to skip, one per line; text after "#" is ignored.
+# Personal-data shapes in added lines; prints "<basename><TAB><label>" once per file
+# and label, never a value. Run: awk -v off=... -v ignore=<file> -f shapes.awk FILE...
 
 function hit(label,    k, n, p) {
   if (index(" " off " ", " " label " ") > 0) return
@@ -20,12 +17,16 @@ function is_mobile(t) {
 }
 
 # 18 characters: valid birth date and the ISO 7064 mod 11-2 check character.
-function is_idcard(t,    i, s, mo, dy, w, c) {
+function is_idcard(t,    i, s, mo, dy, y, mday, w, c) {
   if (length(t) != 18 || t !~ /^[1-9][0-9]+[0-9Xx]$/ || substr(t, 1, 17) !~ /^[0-9]+$/) return 0
   if (substr(t, 7, 2) !~ /^(18|19|20)$/) return 0
   mo = substr(t, 11, 2) + 0
   dy = substr(t, 13, 2) + 0
-  if (mo < 1 || mo > 12 || dy < 1 || dy > 31) return 0
+  if (mo < 1 || mo > 12 || dy < 1) return 0
+  split("31 28 31 30 31 30 31 31 30 31 30 31", mday, " ")
+  y = substr(t, 7, 4) + 0
+  if (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)) mday[2] = 29
+  if (dy > mday[mo]) return 0
   split("7 9 10 5 8 4 2 1 6 3 7 9 10 5 8 4 2", w, " ")
   s = 0
   for (i = 1; i <= 17; i++) s += substr(t, i, 1) * w[i]
@@ -60,7 +61,7 @@ function benign_email(m,    l, at, user, dom) {
   if (user == "git" || user ~ /^(no-?reply|donotreply|do-not-reply)$/) return 1
   if (dom ~ /(^|\.)example\.(com|org|net)$/ || dom ~ /\.(test|invalid|localhost|example)$/) return 1
   if (dom ~ /(^|\.)noreply\./ || dom == "localhost") return 1
-  if (dom ~ /\.(tld|local|lan)$/) return 1
+  if (dom ~ /\.(tld|local|lan|localdomain)$/) return 1
   if (dom ~ /(^|\.)(domain|your-domain|yourdomain)\./) return 1
   return 0
 }
@@ -75,9 +76,8 @@ function scan_email(s,    rest, m) {
   return 0
 }
 
-# Dotted quad with octets 0-255 and no leading zeros, not embedded in a longer
-# dotted or alphanumeric token (v1.2.3.4, 1.2.3.4.5), excluding loopback, unspecified,
-# multicast/reserved and the documentation ranges.
+# Dotted quad, octets 0-255, no leading zeros, not inside a longer dotted/alnum token;
+# skips loopback, unspecified, multicast/reserved and documentation ranges.
 function scan_ipv4(s,    pos, abs, len, m, o, i, pre, post, post2, ok) {
   pos = 1
   while (match(substr(s, pos), /[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/)) {
@@ -106,16 +106,29 @@ function scan_ipv4(s,    pos, abs, len, m, o, i, pre, post, post2, ok) {
 }
 
 # Six colon-separated hex pairs, not part of a longer hex/colon run; all-00 and all-ff skipped.
-function scan_mac(s,    pos, abs, m, pre, post, l) {
+function scan_mac(s,    pos, abs, m, pre, post, l, q1, q0) {
   pos = 1
   while (match(substr(s, pos), /[0-9A-Fa-f][0-9A-Fa-f](:[0-9A-Fa-f][0-9A-Fa-f])+/)) {
     abs = pos + RSTART - 1
     m = substr(s, abs, RLENGTH)
     pos = abs + RLENGTH
+    # A 7-pair run glued to a word ("mac:3c:...") hides a MAC after its first pair.
+    if (length(m) == 20) {
+      pre = abs > 1 ? substr(s, abs - 1, 1) : ""
+      if (pre ~ /[0-9A-Za-z]/ && pre !~ /[0-9A-Fa-f]/) {
+        abs = abs + 3
+        m = substr(s, abs, 17)
+      }
+    }
     if (length(m) != 17) continue
     pre = abs > 1 ? substr(s, abs - 1, 1) : ""
-    post = substr(s, abs + RLENGTH, 1)
-    if (pre ~ /[0-9A-Fa-f:]/ || post ~ /[0-9A-Fa-f:]/) continue
+    post = substr(s, abs + 17, 1)
+    if (pre ~ /[0-9A-Fa-f]/ || post ~ /[0-9A-Fa-f:]/) continue
+    if (pre == ":") {
+      q1 = abs > 3 ? substr(s, abs - 3, 2) : ""
+      q0 = abs > 4 ? substr(s, abs - 4, 1) : ""
+      if (q1 ~ /^[0-9A-Fa-f][0-9A-Fa-f]$/ && (q0 == "" || q0 ~ /[0-9A-Fa-f:]/)) continue
+    }
     l = tolower(m)
     if (l == "00:00:00:00:00:00" || l == "ff:ff:ff:ff:ff:ff") continue
     return 1
