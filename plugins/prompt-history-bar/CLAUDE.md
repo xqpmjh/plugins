@@ -11,7 +11,7 @@ bash tests/run-tests.sh        # full suite; throwaway HOME, real ~/.claude unto
 claude plugin validate .       # manifest/skill check; passed with a warning about this file on 2026-11-26
 ```
 
-- The suite is one bash script with no per-test filter. To iterate on one behavior, run the whole suite (it prints `FAIL <name>` and the work dir path) or render by hand:
+- The suite is a bash runner (`tests/run-tests.sh`) that sources `tests/cases/*.sh` in order with no per-test filter. To iterate on one behavior, run the whole suite (it prints `FAIL <name>` and the work dir path) or render by hand:
 
   ```bash
   python3 skills/prompt-history-bar/scripts/statusline.py --preview "$PWD"
@@ -20,14 +20,14 @@ claude plugin validate .       # manifest/skill check; passed with a warning abo
   ```
 
   `CLAUDE_HISTORY_WIDTH` pins the width; `DEBUG=1` logs the width source and re-raises render exceptions instead of falling back.
-- Syntax gates live inside the suite: `python3 -m py_compile` on the Python files and `bash -n` on `install.sh`, `uninstall.sh`, and `tests/run-tests.sh`.
+- Syntax gates live inside the suite: `python3 -m py_compile` on the Python files and `bash -n` on `install.sh`, `uninstall.sh`, `tests/run-tests.sh`, and `tests/cases/*.sh`.
 - `claude plugin validate . --strict` fails on a warning that a root `CLAUDE.md` is not recognised as plugin content (it is developer context). Use non-strict validation unless the packaging decision changes.
 
 ## Architecture
 
 Two entry points, one renderer, one settings writer.
 
-`statusline.py` is what Claude Code runs on every refresh: stdin JSON → `build_left` → `history_bar.render_statusline` → stdout. `history_bar.py` also runs standalone as a one-line tmux status bar (`history_bar.py <dir> [count]`, with `#` escaped); it imports `entries.py` for history scanning, filtering and entry collection, and `transcript.py` for transcript-derived entries (choice-box answers, paste replies, cancelled prompts, cross-session messages) and the shared text helpers. `install.py` is the only thing that writes installation state: it copies the runtime scripts into `$CLAUDE_CONFIG_DIR/statusline/prompt-history-bar/` and has `settings_helper.py` put the command into `settings.json` (`--uninstall` removes it through the same helper). `install.sh` and `uninstall.sh` are thin wrappers around it, kept because some install channels ship shell scripts and some do not; ModelScope's `npx skills add` drops `*.sh`, which is why the logic lives in Python.
+`statusline.py` is what Claude Code runs on every refresh: stdin JSON → `build_left` → `history_bar.render_statusline` → stdout. `history_bar.py` also runs standalone as a one-line tmux status bar (`history_bar.py <dir> [count]`, with `#` escaped); it imports `entries.py` for history scanning, filtering and entry collection, `transcript.py` for transcript-derived entries (choice-box answers, paste replies, cancelled prompts) and the shared text helpers, and `peers.py` for cross-session messages. `install.py` is the only thing that writes installation state: it copies the runtime scripts into `$CLAUDE_CONFIG_DIR/statusline/prompt-history-bar/` and has `settings_helper.py` put the command into `settings.json` (`--uninstall` removes it through the same helper). `install.sh` and `uninstall.sh` are thin wrappers around it, kept because some install channels ship shell scripts and some do not; ModelScope's `npx skills add` drops `*.sh`, which is why the logic lives in Python.
 
 Invariants worth preserving:
 
@@ -53,7 +53,7 @@ Layout: the left column is elided only when it would squeeze the history area be
 
 ## After every change to the runtime scripts: remind the user to reinstall
 
-The status line runs the installed copy, so an edit in this repository has no effect until the user reinstalls. After any change to `statusline.py`, `history_bar.py`, `entries.py`, `transcript.py`, `settings_helper.py`, `install.py` or `uninstall.sh`, end the reply with this reminder: give the `--dry-run` preview first, and after the user agrees give the install command (the sandbox cannot write to `~/.claude/statusline/`, so the user runs them; say once to type `!` before pasting, and keep `!` out of the blocks):
+The status line runs the installed copy, so an edit in this repository has no effect until the user reinstalls. After any change to `statusline.py`, `history_bar.py`, `entries.py`, `transcript.py`, `peers.py`, `settings_helper.py`, `install.py` or `uninstall.sh`, end the reply with this reminder: give the `--dry-run` preview first, and after the user agrees give the install command (the sandbox cannot write to `~/.claude/statusline/`, so the user runs them; say once to type `!` before pasting, and keep `!` out of the blocks):
 
 ```bash
 bash ~/Codes/xqpmjh/plugins/plugins/prompt-history-bar/skills/prompt-history-bar/scripts/install.sh --dry-run --lang zh --paste --session --refresh 10

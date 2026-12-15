@@ -12,9 +12,9 @@ import time
 import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from peers import with_peers  # noqa: E402
 from transcript import (  # noqa: E402
-    agent_summaries, clean, drop_cancelled, fit, text_width, with_choices,
-    with_peers)
+    agent_summaries, clean, drop_cancelled, fit, text_width, with_choices)
 
 HIST = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"),
                     "history.jsonl")
