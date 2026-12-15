@@ -711,7 +711,7 @@ assert d[\"model\"]==\"sonnet\"
 assert d[\"permissions\"][\"allow\"]==[\"Bash(ls:*)\"]
 " "$CONFIG/settings.json"'
 check "install creates a backup" 'ls "$CONFIG"/settings.json.bak.* >/dev/null 2>&1'
-check "install copies the runtime" '[ -f "$CONFIG/statusline/prompt-history-bar/statusline.py" ]'
+check "install copies the runtime" '[ -f "$CONFIG/statusline/prompt-history-bar/statusline.py" ] && [ -f "$CONFIG/statusline/prompt-history-bar/transcript.py" ]'
 INSTALLED_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$CONFIG/statusline/prompt-history-bar/statusline.py")"
 check "installed runtime renders history" 'printf "%s" "$INSTALLED_OUT" | grep -q "newest prompt"'
 
@@ -879,7 +879,7 @@ assert len(g)==1 and g[0][\"session\"]==\"sess-old\" and [r[0] for r in g[0][\"r
 "'
 
 # --- syntax -------------------------------------------------------------------
-check "python files compile" 'python3 -m py_compile "$SCRIPTS/statusline.py" "$SCRIPTS/history_bar.py" "$SCRIPTS/settings_helper.py" "$SCRIPTS/install.py"'
+check "python files compile" 'python3 -m py_compile "$SCRIPTS/statusline.py" "$SCRIPTS/history_bar.py" "$SCRIPTS/transcript.py" "$SCRIPTS/settings_helper.py" "$SCRIPTS/install.py"'
 check "shell files parse" 'bash -n "$SCRIPTS/install.sh" && bash -n "$SCRIPTS/uninstall.sh" && bash -n "$ROOT/tests/run-tests.sh"'
 
 printf '\n%d passed, %d failed (work dir: %s)\n' "$pass" "$fail" "$WORK"
