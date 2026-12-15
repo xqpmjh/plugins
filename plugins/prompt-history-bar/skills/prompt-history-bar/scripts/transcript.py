@@ -5,9 +5,11 @@ Esc-cancelled prompts and cross-session messages.
 
 Also holds the small text helpers shared with the status line renderer."""
 
+import hashlib
 import json
 import os
 import re
+import tempfile
 import unicodedata
 from datetime import datetime
 
@@ -373,21 +375,80 @@ def peer_display(origin, text):
     return "@%s: %s" % (name, line) if name else line
 
 
-def transcript_peers(path, oldest_ms, limit):
-    """[(time in ms, "@name: first line")] of cross-session messages received
-    by this session, newest first.
+def _state_dir():
+    """Private state directory (0700), avoiding a predictable /tmp path."""
+    path = os.path.join(tempfile.gettempdir(),
+                        "claude-history-bar-%d" % os.getuid())
+    try:
+        if os.path.islink(path) or (os.path.exists(path) and not os.path.isdir(path)):
+            return None
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        if os.lstat(path).st_uid != os.getuid():
+            return None
+    except OSError:
+        return None
+    return path
 
-    Another Claude Code session sends a message as a user record with
-    `origin.kind == "peer"` (or a `<cross-session-message>` block), which
-    history.jsonl never records. Subagent hand-backs (`<agent-message>`)
-    and typed prompts are not included. Reads backwards from the end, at
-    most PEER_SCAN_BYTES, and stops at a message older than `oldest_ms` or
-    after `limit` messages."""
+
+def _peer_cache_path(path):
+    state = _state_dir()
+    if not state:
+        return None
+    key = hashlib.sha1(os.path.realpath(path).encode("utf-8", "surrogateescape")).hexdigest()
+    return os.path.join(state, "peers-" + key)
+
+
+def _load_peer_cache(path, ident):
+    cpath = _peer_cache_path(path)
+    if not cpath:
+        return None
+    try:
+        with open(cpath, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if (not isinstance(data, dict) or data.get("version") != 1
+            or data.get("file") != list(ident)):
+        return None
+    items = data.get("peers")
+    if not isinstance(items, list):
+        return None
+    out = []
+    for item in items:
+        if (not isinstance(item, list) or len(item) != 2
+                or not isinstance(item[0], (int, float))
+                or not isinstance(item[1], str)):
+            return None
+        out.append((item[0], item[1]))
+    return out
+
+
+def _store_peer_cache(path, ident, peers):
+    cpath = _peer_cache_path(path)
+    if not cpath:
+        return
+    tmp = "%s.%d.tmp" % (cpath, os.getpid())
+    data = {"version": 1, "file": list(ident),
+            "peers": [list(peer) for peer in peers]}
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        os.replace(tmp, cpath)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def _scan_peers(path):
+    """[(time in ms, "@name: first line")] of cross-session messages in the
+    last PEER_SCAN_BYTES of `path`, newest first, or None when unreadable."""
     out = []
     try:
         fh = open(path, "rb")
     except OSError:
-        return out
+        return None
     with fh:
         fh.seek(0, os.SEEK_END)
         pos, tail, scanned = fh.tell(), b"", 0
@@ -420,11 +481,44 @@ def transcript_peers(path, oldest_ms, limit):
                 ms = _iso_ms(obj.get("timestamp"))
                 if ms is None or not display:
                     continue
-                if ms < oldest_ms:
-                    return out
                 out.append((ms, display))
-                if len(out) >= limit:
-                    return out
+    return out
+
+
+def transcript_peers(path, oldest_ms, limit):
+    """[(time in ms, "@name: first line")] of cross-session messages received
+    by this session, newest first.
+
+    Another Claude Code session sends a message as a user record with
+    `origin.kind == "peer"` (or a `<cross-session-message>` block), which
+    history.jsonl never records. Subagent hand-backs (`<agent-message>`)
+    and typed prompts are not included. The scan covers the last
+    PEER_SCAN_BYTES and is cached under the state directory by file size,
+    mtime and inode; stops at a message older than `oldest_ms` or after
+    `limit` messages."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return []
+    ident = (st.st_size, st.st_mtime_ns, st.st_ino)
+    peers = _load_peer_cache(path, ident)
+    if peers is None:
+        peers = _scan_peers(path)
+        if peers is None:
+            return []
+        try:
+            st2 = os.stat(path)
+        except OSError:
+            st2 = None
+        if st2 is not None and (st2.st_size, st2.st_mtime_ns, st2.st_ino) == ident:
+            _store_peer_cache(path, ident, peers)
+    out = []
+    for ms, display in peers:
+        if ms < oldest_ms:
+            break
+        out.append((ms, display))
+        if len(out) >= limit:
+            break
     return out
 
 

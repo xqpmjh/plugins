@@ -24,14 +24,13 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from transcript import (  # noqa: E402
-    ANSI, CONFIG_DIR, agent_summaries, clean, disp_width, drop_cancelled,
-    fit, text_width, with_choices, with_peers)
+    ANSI, CONFIG_DIR, _state_dir, agent_summaries, clean, disp_width,
+    drop_cancelled, fit, text_width, with_choices, with_peers)
 
 HIST = os.path.join(CONFIG_DIR, "history.jsonl")
 PASTE_CACHE = os.path.join(CONFIG_DIR, "paste-cache")
@@ -511,21 +510,6 @@ def column_lines(cells, rows, col_w):
     for (text, age), n in zip(cells, alloc):
         out.extend(cell_lines(text, age, col_w, n))
     return out
-
-
-def _state_dir():
-    """Private state directory (0700), avoiding a predictable /tmp path."""
-    path = os.path.join(tempfile.gettempdir(),
-                        "claude-history-bar-%d" % os.getuid())
-    try:
-        if os.path.islink(path) or (os.path.exists(path) and not os.path.isdir(path)):
-            return None
-        os.makedirs(path, mode=0o700, exist_ok=True)
-        if os.lstat(path).st_uid != os.getuid():
-            return None
-    except OSError:
-        return None
-    return path
 
 
 def _session_key():

@@ -600,6 +600,26 @@ PY
 PB_OUT="$(python3 "$SCRIPTS/history_bar.py" "$PB" 10)"
 check "a cross-session message early in a >4 MiB transcript is still found" 'printf "%s" "$PB_OUT" | grep -q "⇄ @old-tab: early message"'
 
+python3 - "$CONFIG" "$BSID" <<'PY'
+import json
+import sys
+import time
+from datetime import datetime, timezone
+
+config, sid = sys.argv[1:3]
+ms = int(time.time() * 1000) - 400000
+stamp = datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat().replace("+00:00", "Z")
+with open(config + "/projects/big/" + sid + ".jsonl", "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({
+        "type": "user", "sessionId": sid, "timestamp": stamp,
+        "isMeta": True, "promptSource": "system",
+        "message": {"content": 'Another Claude session sent a message:\n<cross-session-message from="uds:/tmp/c.sock" from-name="new-tab" from-mode="prompting">\nlate message\n</cross-session-message>'},
+        "origin": {"kind": "peer", "name": "new-tab", "fromMode": "prompting",
+                   "body": "late message"}}, ensure_ascii=False) + "\n")
+PY
+PB_APPEND="$(python3 "$SCRIPTS/history_bar.py" "$PB" 10)"
+check "a message appended after a cached scan is found" 'printf "%s" "$PB_APPEND" | grep -q "⇄ @new-tab: late message"'
+
 # A prompt cancelled with Esc before the agent wrote text or called a tool is
 # dropped; an interrupt after any agent work, or a rejected tool call, is not.
 CX="$WORK/cancelled"
