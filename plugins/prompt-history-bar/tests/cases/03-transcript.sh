@@ -269,4 +269,3 @@ check "a prompt interrupted after a tool call stays" 'printf "%s" "$CX_ON" | gre
 check "a rejected tool call does not drop its prompt" 'printf "%s" "$CX_ON" | grep -q "tool rejected"'
 check "an answered prompt stays" 'printf "%s" "$CX_ON" | grep -q "answered normally"'
 check "CLAUDE_HISTORY_CANCELLED=0 keeps cancelled prompts" 'printf "%s" "$CX_OFF" | grep -q "cancelled at once"'
-

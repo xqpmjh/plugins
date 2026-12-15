@@ -294,5 +294,3 @@ check "only the first reply line is used" '! printf "%s" "$SM_ON" | grep -q "细
 check "a paste without a reply falls back to its command" 'printf "%s" "$SM_ON" | grep -q "» unanswered cmd"'
 check "typed text stays before the reply preview" 'printf "%s" "$SM_ON" | grep -q "typed words » 第三条回复"'
 check "reply lines are not read with the preview off" '! printf "%s" "$SM_OFF" | grep -q "结论"'
-
-

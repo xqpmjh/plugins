@@ -1,7 +1,7 @@
 {
   "name": "prompt-history-bar",
-  "description": "Show recent prompts for the current project in a right-side column of the Claude Code status line. Reads local files only (prompt history and optional paste preview); no network or telemetry. /prompt-history shows the session or project prompt history in a pane.",
-  "version": "0.4.17",
+  "description": "Show recent prompts for the current project in a right-side column of the Claude Code status line. Reads local files only (prompt history, session transcripts, and optional paste preview); no network or telemetry. /prompt-history-bar:prompt-history-bar shows the session or project prompt history in a pane.",
+  "version": "0.4.18",
   "author": {
     "name": "xqpmjh",
     "url": "https://github.com/xqpmjh"
@@ -20,7 +20,7 @@
     "lang": {
       "type": "string",
       "title": "Age labels",
-      "description": "Language of the age labels in /prompt-history (match CLAUDE_HISTORY_LANG of the status line).",
+      "description": "Language of the age labels in the prompt-history pane (match CLAUDE_HISTORY_LANG of the status line).",
       "options": [
         "en",
         "zh"
@@ -36,13 +36,13 @@
     "color": {
       "type": "string",
       "title": "Entry color",
-      "description": "Color of the prompts in /prompt-history: a color name or hex. The default matches the status line's history cells.",
+      "description": "Color of the prompts in the prompt-history pane: a color name or hex. The default matches the status line's history cells.",
       "default": "#87afff"
     },
     "italic": {
       "type": "boolean",
       "title": "Italic entries",
-      "description": "Draw the prompts in /prompt-history in italics, like the status line's history cells.",
+      "description": "Draw the prompts in the prompt-history pane in italics, like the status line's history cells.",
       "default": true
     }
   }

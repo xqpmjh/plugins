@@ -56,4 +56,3 @@ import json,sys
 g=json.load(sys.stdin)
 assert len(g)==1 and g[0][\"session\"]==\"sess-old\" and [r[0] for r in g[0][\"rows\"]]==[\"old session second\",\"old session first\"], g
 "'
-

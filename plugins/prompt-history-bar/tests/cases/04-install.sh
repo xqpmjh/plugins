@@ -134,4 +134,3 @@ import json,sys
 d=json.load(open(sys.argv[1]))
 assert \"statusLine\" in d
 " "$RO/settings.json"'
-
