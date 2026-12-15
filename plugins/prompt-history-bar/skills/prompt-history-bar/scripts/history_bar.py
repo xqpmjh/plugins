@@ -545,9 +545,10 @@ def transcript_peers(path, oldest_ms, limit):
 
     Another Claude Code session sends a message as a user record with
     `origin.kind == "peer"` (or a `<cross-session-message>` block), which
-    history.jsonl never records. Subagent hand-backs (`<agent-message>`) are
-    not included. Reads backwards from the end, at most CHOICE_SCAN_BYTES,
-    and stops at a message older than `oldest_ms` or after `limit` messages."""
+    history.jsonl never records. Subagent hand-backs (`<agent-message>`)
+    and typed prompts are not included. Reads backwards from the end, at
+    most CHOICE_SCAN_BYTES, and stops at a message older than `oldest_ms` or
+    after `limit` messages."""
     out = []
     try:
         fh = open(path, "rb")
@@ -572,11 +573,14 @@ def transcript_peers(path, oldest_ms, limit):
                     continue
                 if obj.get("type") != "user" or obj.get("isSidechain"):
                     continue
+                if obj.get("promptSource") == "typed":
+                    continue
                 origin = obj.get("origin")
                 text = _turn_text(obj)
-                if not CROSS_MSG.search(text) and not (
-                        isinstance(origin, dict) and origin.get("kind") == "peer"
-                        and origin.get("fromMode") == "prompting"):
+                if not CROSS_MSG.search(text) and (
+                        "<agent-message" in text or not (
+                            isinstance(origin, dict) and origin.get("kind") == "peer"
+                            and origin.get("fromMode") == "prompting")):
                     continue
                 display = peer_display(origin if isinstance(origin, dict) else {}, text)
                 ms = _iso_ms(obj.get("timestamp"))

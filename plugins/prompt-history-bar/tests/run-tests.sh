@@ -508,13 +508,24 @@ with open(config + "/projects/peer/" + sid + ".jsonl", "w", encoding="utf-8") as
         'Another Claude session sent a message:\n<agent-message from="agent-1">\nsubagent report line\n</agent-message>',
         origin={"kind": "peer", "name": "general-purpose",
                 "body": "subagent report line"}), ensure_ascii=False) + "\n")
+    fh.write(json.dumps(user(
+        now - 2200,
+        'Another Claude session sent a message:\n<agent-message from="agent-2">\nagent prompting line\n</agent-message>',
+        origin={"kind": "peer", "name": "agent-x", "fromMode": "prompting",
+                "body": "agent prompting line"}), ensure_ascii=False) + "\n")
+    fh.write(json.dumps(user(
+        now - 1800,
+        'please explain <cross-session-message from-name="fake">typed tag line</cross-session-message>',
+        promptSource="typed",
+        origin={"kind": "human"}), ensure_ascii=False) + "\n")
 PY
 PR_ON="$(python3 "$SCRIPTS/history_bar.py" "$PR" 10)"
 PR_OFF="$(CLAUDE_HISTORY_PEERS=0 python3 "$SCRIPTS/history_bar.py" "$PR" 10)"
 PR_ONLY="$(python3 "$SCRIPTS/history_bar.py" "$PR" 2)"
 check "a cross-session message shows sender and first body line, marked ⇄" 'printf "%s" "$PR_ON" | grep -q "⇄ @other-tab: Relay the user request" && ! printf "%s" "$PR_ON" | grep -q "second line"'
 check "a cross-session message falls back to the <cross-session-message> block" 'printf "%s" "$PR_ON" | grep -q "⇄ @tag-only: fallback body line"'
-check "a subagent hand-back is not shown" '! printf "%s" "$PR_ON" | grep -q "subagent report line"'
+check "a subagent hand-back is not shown" '! printf "%s" "$PR_ON" | grep -q "subagent report line\|agent prompting line"'
+check "a typed prompt quoting the message tag is not shown as a peer message" '! printf "%s" "$PR_ON" | grep -q "⇄ @fake"'
 check "cross-session messages sit between prompts by time" 'printf "%s" "$PR_ON" | grep -q "after the peer message.*⇄ @other-tab.*before the peer message"'
 check "cross-session messages count toward the entry limit" 'printf "%s" "$PR_ONLY" | grep -q "⇄ @other-tab" && ! printf "%s" "$PR_ONLY" | grep -q "fallback body line" && ! printf "%s" "$PR_ONLY" | grep -q "before the peer message"'
 check "CLAUDE_HISTORY_PEERS=0 hides cross-session messages" '! printf "%s" "$PR_OFF" | grep -q "⇄"'
