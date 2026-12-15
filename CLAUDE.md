@@ -6,13 +6,13 @@ A monorepo of independent Claude Code plugins. Each plugin under `plugins/<name>
 
 ## Layout and conventions
 
-- One plugin per `plugins/<dir>/` directory (the directory name is the plugin name), with its own `.claude-plugin/plugin.json`, `README.md`, `CLAUDE.md` and tests. Do not share code between plugins; a plugin must work when its directory is copied out alone.
+- One plugin per `plugins/<dir>/` directory (the directory name is the plugin name). Do not share code between plugins; a plugin must work when its directory is copied out alone.
 - `.claude-plugin/marketplace.json` at the repository root lists every plugin with `"source": "./plugins/<name>"`. When adding, removing or re-versioning a plugin, update its entry there, its own `plugin.json`, and the index table in the root `README.md`. A version number lives in `plugin.json` and in the marketplace entry; bump both.
 - When behavior, a command or the repository layout changes, update every doc that states it in the same change (`README.md`, the affected `CLAUDE.md`, and that plugin's `README.md`/`SKILL.md`/`SUBMISSION.md`).
 - Plugins have no marketplace of their own; only the root `.claude-plugin/marketplace.json` is served. Skill-hub packaging for `prompt-history-bar` (`package-skill.sh`, `SUBMISSION.md`) stays with the plugin.
 - Validate with `claude plugin validate plugins/<name>` and `claude plugin validate .` (non-strict; a plugin-level `CLAUDE.md` is developer context and triggers a strict-mode warning). Also run `python3 scripts/check-marketplace-sync.py`: it exits 1 when a plugin's `version` or `description` differs from its marketplace entry, or when a plugin is listed on only one side.
-- `local/` is git-ignored and holds reference material and stray files that are deliberately not tracked (`local/agent-output-formatter/docs/` research records that quote private instructions and local paths; `local/agent-output-formatter/Karpathy-ASD-STE100/`, about 90 MB of third-party downloads; `local/sensitive-info-guard/research-report.md`; a loose screenshot from prompt-history-bar). It does not exist in a fresh clone. Tracked code must not depend on it; documentation may mention it.
-- There are no sub-repositories or subtrees. The former standalone repositories (`prompt-history-bar`, `agent-output-formatter`) were merged in by plain copy.
+- `local/` is git-ignored and holds reference material and stray files that are deliberately not tracked. It does not exist in a fresh clone. Tracked code must not depend on it; documentation may mention it.
+- There are no sub-repositories or subtrees.
 
 ## Git
 

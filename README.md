@@ -24,7 +24,7 @@ Each plugin directory is self-contained. Read its `README.md` for install and us
 /plugin install prompt-history-bar@xqpmjh-plugins
 ```
 
-The repository root is the marketplace (`.claude-plugin/marketplace.json`). Not yet verified end to end with a real `marketplace add`; only `claude plugin validate` has been run.
+The repository root is the marketplace (`.claude-plugin/marketplace.json`). Validated with `claude plugin validate`; a local `marketplace add` and install of `prompt-history-bar@xqpmjh-plugins` from it were used on 2026-12-15.
 
 ## Local-only material
 
