@@ -78,6 +78,13 @@ ansi = re.compile(r\"\x1b\[[0-9;]*m\")
 row = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines() if \"multi entry 19\" in l]
 assert row and row[0].count(\"❯\") == 5, row
 "'
+MULTI_NARROW="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=280 python3 "$SCRIPTS/statusline.py")"
+check "a column narrower than the minimum is not used" 'printf "%s" "$MULTI_NARROW" | python3 -c "
+import re, sys
+ansi = re.compile(r\"\x1b\[[0-9;]*m\")
+row = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines() if \"multi entry 19\" in l]
+assert row and row[0].count(\"❯\") == 4, row
+"'
 
 # Entries that render empty do not reserve empty columns.
 FILTERED="$WORK/filtered"
