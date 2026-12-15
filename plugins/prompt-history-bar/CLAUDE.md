@@ -53,9 +53,13 @@ Layout: the left column is elided only when it would squeeze the history column 
 
 ## After every change to the runtime scripts: remind the user to reinstall
 
-The status line runs the installed copy, so an edit in this repository has no effect until the user reinstalls. After any change to `statusline.py`, `history_bar.py`, `settings_helper.py`, `install.py` or `uninstall.sh`, end the reply with this reminder (the sandbox cannot write to `~/.claude/statusline/`, so the user runs it themselves; say once to type `!` before pasting, and keep `!` out of the block):
+The status line runs the installed copy, so an edit in this repository has no effect until the user reinstalls. After any change to `statusline.py`, `history_bar.py`, `settings_helper.py`, `install.py` or `uninstall.sh`, end the reply with this reminder: give the `--dry-run` preview first, and after the user agrees give the install command (the sandbox cannot write to `~/.claude/statusline/`, so the user runs them; say once to type `!` before pasting, and keep `!` out of the blocks):
 
+```bash
+bash ~/Codes/xqpmjh/plugins/plugins/prompt-history-bar/skills/prompt-history-bar/scripts/install.sh --dry-run --lang zh --paste --session --refresh 10
 ```
+
+```bash
 bash ~/Codes/xqpmjh/plugins/plugins/prompt-history-bar/skills/prompt-history-bar/scripts/install.sh --lang zh --paste --session --refresh 10
 ```
 
