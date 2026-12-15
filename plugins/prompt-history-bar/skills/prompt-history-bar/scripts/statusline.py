@@ -79,6 +79,12 @@ def context_text(payload):
                                              used * 100.0 / denom)
 
 
+def history_project(payload):
+    return (_get(payload, "workspace", "project_dir")
+            or _get(payload, "workspace", "current_dir")
+            or os.getcwd())
+
+
 def build_left(payload):
     cwd = (_get(payload, "workspace", "current_dir")
            or _get(payload, "workspace", "project_dir")
@@ -110,9 +116,7 @@ def main():
             payload = {}
         if not isinstance(payload, dict):
             payload = {}
-        project = (_get(payload, "workspace", "current_dir")
-                   or _get(payload, "workspace", "project_dir")
-                   or os.getcwd())
+        project = history_project(payload)
     lefts = build_left(payload)
     try:
         history_bar.render_statusline(lefts, project, payload.get("session_id"))

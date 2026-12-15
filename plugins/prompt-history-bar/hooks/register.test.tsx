@@ -19,25 +19,27 @@ const GROUPS = JSON.stringify([
   { session: 'old-session-2', start: '2026-11-26 18:45', rows: [['older', '5d', '']] },
 ])
 
-async function run(args: string, $: any, on: any, stdout = GROUPS, exitCode = 0, stderr = '') {
+async function run(args: string, $: any, on: any, stdout = GROUPS, exitCode = 0, stderr = '', root = '/project') {
   const argvs: (readonly string[])[] = []
-  on('command.register', () => ({ value: { command: 'prompt-history' } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.id', () => ({ value: 'cur-session-1' }))
+  on('session.root', () => ({ value: root }))
   on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
     argvs.push(e.argv)
     return { value: { exitCode, stdout, stderr } }
   })
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'prompt-history', args })
+  await $.session.start({ cwd: '/shell-cwd', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'prompt-history-bar:prompt-history-bar', args })
   return argvs
 }
 
-test('default scopes the script to the current session', async ($, on) => {
-  const argvs = await run('', $, on)
+test('default scopes the script to the current session and uses the session root', async ($, on) => {
+  const argvs = await run('', $, on, GROUPS, 0, '', '/initial/project')
   const argv = argvs[0] ?? []
   expect(argv.includes('--full')).toBe(true)
+  expect(argv.includes('/initial/project')).toBe(true)
+  expect(argv.includes('.')).toBe(false)
   expect(argv.join(' ')).toContain('--session cur-session-1')
 })
 
@@ -60,15 +62,17 @@ test('full lists every session, grouped under dated headers', async ($, on) => {
   await ui.unmount()
 })
 
-test('the command declares its argument hint', async ($, on) => {
-  const specs: { name: string; argumentHint?: string }[] = []
-  on('command.register', (_: unknown, e: { name: string; argumentHint?: string }) => {
-    specs.push(e)
+test('does not register the legacy prompt-history command', async ($, on) => {
+  const names: string[] = []
+  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('command.register', (_: unknown, e: { name: string }) => {
+    names.push(e.name)
     return { value: { command: e.name } }
   })
-  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'cur-session-1' }))
+  on('session.root', () => ({ value: '/project' }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  expect(specs[0]?.argumentHint).toBe('[full]')
+  expect(names.includes('prompt-history')).toBe(false)
 })
 
 test('a failing script shows its error, not an empty pane', async ($, on) => {
@@ -79,26 +83,11 @@ test('a failing script shows its error, not an empty pane', async ($, on) => {
   await ui.unmount()
 })
 
-test('the skill command with no argument opens the pane', async ($: any, on: any) => {
-  const argvs: (readonly string[])[] = []
-  on('command.register', () => ({ value: { command: 'prompt-history' } }))
-  on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
-  on('session.id', () => ({ value: 'cur-session-1' }))
-  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
-    argvs.push(e.argv)
-    return { value: { exitCode: 0, stdout: GROUPS, stderr: '' } }
-  })
-  on('ui.open', () => ({ value: { isPlaced: true } }))
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.command.run({ command: 'prompt-history-bar:prompt-history-bar', args: '' } as any)
-  expect(argvs.length).toBe(1)
-  expect((argvs[0] ?? []).join(' ')).toContain('--session cur-session-1')
-})
-
 test('the skill command passes --install and --uninstall on to the skill', async ($: any, on: any) => {
   const argvs: (readonly string[])[] = []
-  on('command.register', () => ({ value: { command: 'prompt-history' } }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
+  on('session.id', () => ({ value: 'cur-session-1' }))
+  on('session.root', () => ({ value: '/project' }))
   on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
     argvs.push(e.argv)
     return { value: { exitCode: 0, stdout: GROUPS, stderr: '' } }

@@ -35,10 +35,10 @@ side keeps the usual project, model, effort, and context information.
 
 Data comes from `<config>/history.jsonl`, which Claude Code writes locally. The
 script makes no network requests and registers no hooks. When installed as a
-plugin, `/prompt-history` (or `/prompt-history-bar:prompt-history-bar` with no argument) also opens a pane with the current session's prompts
-(newest first, up to 200; Esc closes), and `/prompt-history full` lists every
-session of the project in segments by start time; it runs the bundled script on
-demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
+plugin, `/prompt-history-bar:prompt-history-bar` with no argument also opens a
+pane with the current session's prompts (newest first, up to 200; Esc closes),
+and `/prompt-history-bar:prompt-history-bar full` lists every session of the
+project in segments by start time; it runs the bundled script on demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
 as Esc-cancelled prompts, `!` bash inputs and `/model`-style commands.
 
 ## Install
@@ -173,6 +173,9 @@ careful when screen-sharing or recording.
 and calls `history_bar.render_statusline`. The history reader scans
 `history.jsonl` backwards in 64 KiB blocks and stops as soon as it has enough
 entries for the current project, so its cost does not grow with the file size.
+The status line uses the session's launch directory (`workspace.project_dir`)
+for history lookup, falling back to `current_dir`, so a `cd` in the session does
+not lose the project's history; the left path and branch follow `current_dir`.
 It accepts both the logical project path and its realpath, tries parents up to
 the git root (four levels at most; none when there is no `.git`), and ignores bash-mode inputs (`!...`), UI commands (`/effort`,
 `/model`, ...), exit words, stray inputs of at most two characters with no

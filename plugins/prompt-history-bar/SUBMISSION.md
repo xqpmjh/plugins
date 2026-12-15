@@ -87,14 +87,14 @@ session (`CLAUDE_HISTORY_PEERS=0`, last 64 MiB) and Esc-cancelled prompts
 (`CLAUDE_HISTORY_CANCELLED=0`). Paste previews are opt-in and read
 `<config>/paste-cache` and the transcript (the agent's reply line); by default a paste is shown as
 `[paste]`. The status line registers no hooks; the plugin's only hook is the
-`/prompt-history` command. There are no network calls, telemetry, MCP servers,
+`/prompt-history-bar:prompt-history-bar` command. There are no network calls, telemetry, MCP servers,
 or background processes. Installation writes one `statusLine` key to
 `settings.json`, after backing the file up; uninstall removes only that key.
 
 ## Security and privacy answers
 
 - **Network access:** none.
-- **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history`, which runs the bundled script on demand.
+- **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history-bar:prompt-history-bar`, which runs the bundled script on demand.
 - **Telemetry / analytics:** none.
 - **Data read at runtime:** `<config>/history.jsonl` (the prompts displayed),
   the tail of the session transcript `<config>/projects/*/<session>.jsonl`

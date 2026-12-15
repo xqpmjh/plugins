@@ -1,4 +1,4 @@
-# --- /prompt-history: --full ------------------------------------------------
+# --- full history (--full) ---------------------------------------------------
 FULL_JSON="$(python3 "$SCRIPTS/history_bar.py" --full "$PROJ")"
 fullrows() { python3 -c "import json,sys; print(sum(len(g['rows']) for g in json.load(sys.stdin)))"; }
 check "--full prints session groups with newest-first [text, age, tag] rows" 'printf "%s" "$FULL_JSON" | python3 -c "
@@ -31,7 +31,7 @@ import json, sys, time
 path, proj = sys.argv[1:3]
 now = int(time.time() * 1000)
 with open(path, "a", encoding="utf-8") as fh:
-    for i, text in enumerate(("!make deploy", "/model opus", "[Image #7]", "[Pasted text #9 +3 lines]", "/prompt-history", "/prompt-history full", "/prompt-history-bar:prompt-history")):
+    for i, text in enumerate(("!make deploy", "/model opus", "[Image #7]", "[Pasted text #9 +3 lines]", "/prompt-history", "/prompt-history full", "/prompt-history-bar:prompt-history", "/prompt-history-bar:prompt-history-bar", "/prompt-history-bar:prompt-history-bar full")):
         fh.write(json.dumps({"display": text, "project": proj, "sessionId": "sess-hidden",
                              "timestamp": now - 50 + i, "pastedContents": {}}) + "\n")
 PY

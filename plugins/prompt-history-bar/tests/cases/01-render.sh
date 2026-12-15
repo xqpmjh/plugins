@@ -35,6 +35,15 @@ LONG_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display_
 check "a long path is not elided when the pane is wide" 'printf "%s" "$LONG_SAMPLE" | CLAUDE_HISTORY_WIDTH=260 python3 "$SCRIPTS/statusline.py" | grep -qF "$LONG_DIR"'
 check "a long path is elided when the pane is narrower than the path" '! printf "%s" "$LONG_SAMPLE" | CLAUDE_HISTORY_WIDTH=50 python3 "$SCRIPTS/statusline.py" | grep -qF "$LONG_DIR"'
 
+# After cd into a subdirectory, history stays on the launch project directory
+# while the left path follows current_dir.
+CD_SUB="$HOME_DIR/cd-sub"
+mkdir -p "$CD_SUB"
+CD_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display_name":"Claude"},"workspace":{"current_dir":sys.argv[1],"project_dir":sys.argv[2]}}))' "$CD_SUB" "$PROJ")"
+CD_OUT="$(printf '%s' "$CD_SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPTS/statusline.py" | sed 's/\x1b\[[0-9;]*m//g')"
+check "history stays on the launch project dir after cd" 'printf "%s" "$CD_OUT" | grep -q "newest prompt"'
+check "left path follows current_dir after cd" 'printf "%s" "$CD_OUT" | grep -q "cd-sub" && ! printf "%s" "$CD_OUT" | grep -qF "$PROJ"'
+
 # A wide pane spreads history over up to five columns, capped by width and rows.
 MULTI="$WORK/multi"
 mkdir -p "$MULTI"

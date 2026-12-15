@@ -93,6 +93,7 @@ UI_CMDS = {
 BARE_ONLY_UI = {"/resume", "/"}
 # The plugin's own pane command: opening the list must not fill it.
 SELF_CMD = "/prompt-history"
+SELF_SKILL_CMD = "/prompt-history-bar:prompt-history-bar"
 
 LABELS = {
     "en": {"now": "now"},
@@ -220,7 +221,7 @@ def noise_reason(display):
     if "[Pasted text" not in text and SHELL_OUTPUT.match(text):
         return "output"
     words = text.split()
-    if words[0] == SELF_CMD or words[0].endswith(":" + SELF_CMD[1:]):
+    if words[0] in (SELF_CMD, SELF_SKILL_CMD) or words[0].endswith(":" + SELF_CMD[1:]):
         return "self"
     if words[0] in UI_CMDS or (words[0] in BARE_ONLY_UI and len(words) == 1):
         return "ui"

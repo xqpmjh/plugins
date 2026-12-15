@@ -39,8 +39,9 @@ const view = atom(
 
 async function showPane($: any, isFull: boolean, lang: string, paste: unknown) {
   const current = await $.session.id()
+  const project = await $.session.root()
 
-  const argv = ['python3', `${$.plugin.root}/${SCRIPT}`, '--full', '.', String(LIMIT)]
+  const argv = ['python3', `${$.plugin.root}/${SCRIPT}`, '--full', project, String(LIMIT)]
   if (!isFull) argv.push('--session', current)
   const env: Record<string, string> = { CLAUDE_HISTORY_LANG: lang }
   if (paste) env.CLAUDE_HISTORY_PASTE = '1'
@@ -76,25 +77,6 @@ export const register: Register = (on, options) => {
   const color = String(options.color || '#87afff')
   const isItalic = options.italic !== false
 
-  on('session.start', async ($, e, next) => {
-    await $.command.register({
-      name: 'prompt-history',
-      argumentHint: '[full]',
-      description:
-        "This session's prompts in a pane; 'full' lists every session of the project (Esc closes)",
-    })
-
-    return next(e)
-  })
-
-  on('command.run', { command: 'prompt-history' }, async ($, e) => {
-    const arg = e.args.trim().toLowerCase()
-    if (arg && !FULL_ARGS.has(arg)) {
-      return { text: 'Usage: /prompt-history [full]', isTextDisplayOnly: true }
-    }
-    return showPane($, FULL_ARGS.has(arg), lang, options.paste)
-  })
-
   // The skill command: no arguments (or full) opens the pane; anything else,
   // such as --install or --uninstall, goes on to the skill.
   on('command.run', { command: SKILL_COMMAND }, async ($, e, next) => {
@@ -113,7 +95,7 @@ export const register: Register = (on, options) => {
     const total = groups.reduce((n, g) => n + g.rows.length, 0)
     const hint = isFull
       ? `${total} prompts in ${groups.length} sessions, newest first.`
-      : `${total} prompts of this session, newest first. /prompt-history full lists every session.`
+      : `${total} prompts of this session, newest first. /prompt-history-bar:prompt-history-bar full lists every session.`
     const note = 'Dimmed [tag] rows are hidden from the status line.'
 
     return (

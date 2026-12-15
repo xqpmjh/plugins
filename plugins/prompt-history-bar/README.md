@@ -43,7 +43,7 @@ The same command takes three forms:
 
 | Command | Effect |
 |---|---|
-| `/prompt-history-bar:prompt-history-bar` | Open the prompt history pane (same as `/prompt-history`) |
+| `/prompt-history-bar:prompt-history-bar` | Open the prompt history pane for the current session |
 | `/prompt-history-bar:prompt-history-bar --install` | Install the status line, or report that it is already installed |
 | `/prompt-history-bar:prompt-history-bar --uninstall` | Remove the status line entry (asks whether to also delete the runtime copy). If a sandbox blocks the settings backup, it prints the command to run in your own terminal |
 
@@ -84,11 +84,12 @@ the workspace trust prompt is accepted.
 | `--uninstall` | Remove the `statusLine` entry |
 | `--purge` | With `--uninstall`, also remove the runtime copy |
 
-## Full history: `/prompt-history`
+## Full history: `/prompt-history-bar:prompt-history-bar`
 
 The status line shows the newest few prompts. When the plugin is installed
-(`/plugin install`), `/prompt-history` opens a pane with the current session's
-prompts (up to 200), newest first. `/prompt-history full` (or `all`, `--full`) lists every session
+(`/plugin install`), `/prompt-history-bar:prompt-history-bar` opens a pane with
+the current session's prompts (up to 200), newest first.
+`/prompt-history-bar:prompt-history-bar full` (or `all`, `--full`) lists every session
 of the project instead, in segments under a header with the session's start
 time (its earliest prompt among the 200 scanned; the current session is
 marked). Wheel or arrow keys scroll the pane; Esc closes it. It runs
@@ -143,7 +144,7 @@ restart the session; the last successful width is cached per pane/session.
 
 Everything stays on the machine. There are no network calls and no telemetry.
 The status line registers no hooks. The plugin's only hook is the
-`/prompt-history` command (see below), which runs the bundled `history_bar.py`
+`/prompt-history-bar:prompt-history-bar` command (see below), which runs the bundled `history_bar.py`
 with `python3` when you type it and reads the same files as the bar.
 
 | Read | When | Why |
@@ -175,8 +176,11 @@ format can change. Tested against the installed Claude Code on 2026-10-27.
 `statusline.py` reads Claude Code's JSON from stdin, builds up to four left
 rows, and calls `history_bar.render_statusline`. The history reader scans
 `history.jsonl` backwards in 64 KiB blocks and stops as soon as it has enough
-entries for the current project, so cost does not grow with the file size. It
-matches both the logical project path and its realpath, tries parents up to
+entries for the current project, so cost does not grow with the file size. The
+status line uses the session's launch directory (`workspace.project_dir`) for
+history lookup, falling back to `current_dir`, so a `cd` in the session does not
+lose the project's history; the left path and branch follow `current_dir`.
+It matches both the logical project path and its realpath, tries parents up to
 the git root (four levels at most; none when there is no `.git`), and ignores bash-mode inputs (`!...`), UI commands (`/effort`,
 `/model`, ...), exit words, stray inputs of at most two characters with no
 letters (`` ` ``, `1`), bare shell commands (`ls`, `git status`), pasted `git status` / `ls -l` output, and inputs that are only image
@@ -327,4 +331,4 @@ bash ~/.claude/skills/prompt-history-bar/scripts/install.sh --lang zh
 
 安装脚本会先备份 `~/.claude/settings.json`，只改 `statusLine` 一个键。
 默认不读粘贴内容；需要显示粘贴首行时加 `--paste`。装完开新会话生效。
-不联网、不收集遥测；状态栏本身不加 hook。装成插件后多一个 `/prompt-history` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。
+不联网、不收集遥测；状态栏本身不加 hook。装成插件后多一个 `/prompt-history-bar:prompt-history-bar` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history-bar:prompt-history-bar full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。
