@@ -150,7 +150,7 @@ with `python3` when you type it and reads the same files as the bar.
 |---|---|---|
 | `~/.claude/history.jsonl` | every render | the prompts shown in the bar |
 | `~/.claude/paste-cache/<hash>.txt` | only with `CLAUDE_HISTORY_PASTE=1` | paste preview |
-| `~/.claude/projects/*/<session>.jsonl` | every render, unless `CLAUDE_HISTORY_CHOICES=0`, `CLAUDE_HISTORY_PEERS=0` and `CLAUDE_HISTORY_CANCELLED=0` are all set; also with `CLAUDE_HISTORY_PASTE=1` | choice-box answers, cross-session messages and Esc-cancelled prompts (last 4 MiB scanned); with the paste preview, the agent's first reply line to a paste |
+| `~/.claude/projects/*/<session>.jsonl` | every render, unless `CLAUDE_HISTORY_CHOICES=0`, `CLAUDE_HISTORY_PEERS=0` and `CLAUDE_HISTORY_CANCELLED=0` are all set; also with `CLAUDE_HISTORY_PASTE=1` | choice-box answers and Esc-cancelled prompts (last 4 MiB scanned), cross-session messages (last 64 MiB scanned); with the paste preview, the agent's first reply line to a paste |
 | `~/.claude/settings.json` | install/uninstall only | register/remove `statusLine` |
 | `git -C <project> rev-parse` | every render | branch name on the left |
 
@@ -202,7 +202,8 @@ Set `CLAUDE_HISTORY_CHOICES=0` to turn this off.
 A message sent to this session from another Claude Code session (a cross-session
 message) is not in `history.jsonl` either. The bar reads it from the session
 transcript and lists it in time order, marked `⇄`, as `@<sender>: <first line of
-the message>`; a session-scoped bar shows such a message even before the session
+the message>`; the last 64 MiB of the transcript is scanned, so a message early
+in a long session still shows. A session-scoped bar shows such a message even before the session
 has any typed prompts of its own. Subagent hand-backs are not shown. Set
 `CLAUDE_HISTORY_PEERS=0` to turn this off.
 
@@ -212,7 +213,7 @@ turn right after it and no agent work in between. An interrupt after the agent
 has started (a reply or a tool call), or a rejected tool call, keeps the
 prompt, since the question was real. Set `CLAUDE_HISTORY_CANCELLED=0` to keep
 cancelled prompts. Only the newest three sessions in the list are checked, and
-the last 4 MiB of each transcript.
+the last 4 MiB of each transcript (64 MiB for cross-session messages).
 
 When the pasted content is the preview, and its first line
 looks like a shell prompt (`[user@host dir]$ ...`, `user@host ~ % ...`,

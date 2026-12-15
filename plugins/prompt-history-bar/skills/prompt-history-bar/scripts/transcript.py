@@ -340,6 +340,9 @@ def drop_cancelled(entries, keep=False):
 
 CROSS_MSG = re.compile(r"<cross-session-message\b([^>]*)>(.*?)</cross-session-message>", re.S)
 FROM_NAME = re.compile(r'\bfrom-name="([^"]*)"')
+# Backwards scan window for cross-session messages; choices and cancels use
+# CHOICE_SCAN_BYTES.
+PEER_SCAN_BYTES = 64 << 20
 
 
 def peer_display(origin, text):
@@ -378,7 +381,7 @@ def transcript_peers(path, oldest_ms, limit):
     `origin.kind == "peer"` (or a `<cross-session-message>` block), which
     history.jsonl never records. Subagent hand-backs (`<agent-message>`)
     and typed prompts are not included. Reads backwards from the end, at
-    most CHOICE_SCAN_BYTES, and stops at a message older than `oldest_ms` or
+    most PEER_SCAN_BYTES, and stops at a message older than `oldest_ms` or
     after `limit` messages."""
     out = []
     try:
@@ -388,7 +391,7 @@ def transcript_peers(path, oldest_ms, limit):
     with fh:
         fh.seek(0, os.SEEK_END)
         pos, tail, scanned = fh.tell(), b"", 0
-        while pos > 0 and scanned < CHOICE_SCAN_BYTES:
+        while pos > 0 and scanned < PEER_SCAN_BYTES:
             step = min(1 << 20, pos)
             pos -= step
             scanned += step

@@ -200,7 +200,8 @@ Set `CLAUDE_HISTORY_CHOICES=0` to turn this off.
 A cross-session message (sent to this session from another Claude Code session)
 is also absent from `history.jsonl` and is read from the session transcript. It
 is listed in time order, marked `⇄`, as `@<sender>: <first line of the
-message>`; a session-scoped bar shows it even before the session has typed
+message>`; the last 64 MiB of the transcript is scanned. A session-scoped bar
+shows it even before the session has typed
 prompts of its own. Subagent hand-backs are not shown. Set
 `CLAUDE_HISTORY_PEERS=0` to turn this off.
 
@@ -210,7 +211,7 @@ turn right after it and no agent work in between. An interrupt after the agent
 has started (a reply or a tool call), or a rejected tool call, keeps the
 prompt, since the question was real. Set `CLAUDE_HISTORY_CANCELLED=0` to keep
 cancelled prompts. Only the newest three sessions in the list are checked, and
-the last 4 MiB of each transcript.
+the last 4 MiB of each transcript (64 MiB for cross-session messages).
 
 When the pasted content is the preview, and its first line
 looks like a shell prompt (`[user@host dir]$ ...`, `user@host ~ % ...`,

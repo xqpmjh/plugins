@@ -563,6 +563,43 @@ FRESH_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display
 FRESH_OUT="$(printf '%s' "$FRESH_SAMPLE" | CLAUDE_HISTORY_SCOPE=session CLAUDE_HISTORY_WIDTH=140 python3 "$SCRIPTS/statusline.py")"
 check "a session with no typed prompts still shows its cross-session message" 'printf "%s" "$FRESH_OUT" | grep -q "⇄ @other-tab: hello from the other tab"'
 
+# A cross-session message early in a long transcript stays visible past the
+# 4 MiB window used for choices and cancels.
+PB="$WORK/peers-big"
+BSID="big-session-0001"
+mkdir -p "$PB" "$CONFIG/projects/big"
+python3 - "$CONFIG" "$PB" "$BSID" <<'PY'
+import json
+import sys
+import time
+from datetime import datetime, timezone
+
+config, proj, sid = sys.argv[1:4]
+now = int(time.time() * 1000)
+
+
+def iso(ms):
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+with open(config + "/history.jsonl", "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({"display": "after the big transcript", "project": proj, "sessionId": sid,
+                         "timestamp": now - 1000, "pastedContents": {}}) + "\n")
+with open(config + "/projects/big/" + sid + ".jsonl", "w", encoding="utf-8") as fh:
+    fh.write(json.dumps({
+        "type": "user", "sessionId": sid, "timestamp": iso(now - 600000),
+        "isMeta": True, "promptSource": "system",
+        "message": {"content": 'Another Claude session sent a message:\n<cross-session-message from="uds:/tmp/b.sock" from-name="old-tab" from-mode="prompting">\nearly message\n</cross-session-message>'},
+        "origin": {"kind": "peer", "name": "old-tab", "fromMode": "prompting",
+                   "body": "early message"}}, ensure_ascii=False) + "\n")
+    filler = "x" * 9000
+    for _ in range(500):
+        fh.write(json.dumps({"type": "assistant", "sessionId": sid, "timestamp": iso(now - 500000),
+                             "message": {"content": [{"type": "text", "text": filler}]}}) + "\n")
+PY
+PB_OUT="$(python3 "$SCRIPTS/history_bar.py" "$PB" 10)"
+check "a cross-session message early in a >4 MiB transcript is still found" 'printf "%s" "$PB_OUT" | grep -q "⇄ @old-tab: early message"'
+
 # A prompt cancelled with Esc before the agent wrote text or called a tool is
 # dropped; an interrupt after any agent work, or a rejected tool call, is not.
 CX="$WORK/cancelled"
