@@ -34,6 +34,7 @@ HIST = os.path.join(CONFIG_DIR, "history.jsonl")
 PASTE_CACHE = os.path.join(CONFIG_DIR, "paste-cache")
 PASTE_ENABLED = os.environ.get("CLAUDE_HISTORY_PASTE", "").lower() in ("1", "true", "yes")
 CHOICES_ENABLED = os.environ.get("CLAUDE_HISTORY_CHOICES", "1").lower() not in ("0", "false", "no")
+PEERS_ENABLED = os.environ.get("CLAUDE_HISTORY_PEERS", "1").lower() not in ("0", "false", "no")
 CANCELLED_HIDDEN = os.environ.get("CLAUDE_HISTORY_CANCELLED", "1").lower() not in ("0", "false", "no")
 LANG = os.environ.get("CLAUDE_HISTORY_LANG", "en").lower()
 # "session" limits the column to the prompts of the running Claude session, so
@@ -505,6 +506,114 @@ def drop_cancelled(entries, keep=False):
     return [o for i, o in enumerate(entries) if i not in gone]
 
 
+PEER_MARK = "⇄ "
+CROSS_MSG = re.compile(r"<cross-session-message\b([^>]*)>(.*?)</cross-session-message>", re.S)
+FROM_NAME = re.compile(r'\bfrom-name="([^"]*)"')
+
+
+def peer_display(origin, text):
+    """`@name: first line` of a cross-session message, or "" when unreadable.
+
+    The body comes from the record's `origin.body`, falling back to the
+    `<cross-session-message>` block; the name from `origin.name` or the
+    block's `from-name` attribute."""
+    match = CROSS_MSG.search(text)
+    name = body = ""
+    if isinstance(origin, dict):
+        name = str(origin.get("name") or "")
+        body = str(origin.get("body") or "")
+    if match:
+        if not name:
+            attr = FROM_NAME.search(match.group(1))
+            name = attr.group(1) if attr else ""
+        if not body:
+            body = match.group(2)
+    line = ""
+    for raw in body.splitlines():
+        line = clean(raw)
+        if line:
+            break
+    if not line:
+        return ""
+    name = clean(name).lstrip("@")
+    return "@%s: %s" % (name, line) if name else line
+
+
+def transcript_peers(path, oldest_ms, limit):
+    """[(time in ms, "@name: first line")] of cross-session messages received
+    by this session, newest first.
+
+    Another Claude Code session sends a message as a user record with
+    `origin.kind == "peer"` (or a `<cross-session-message>` block), which
+    history.jsonl never records. Subagent hand-backs (`<agent-message>`) are
+    not included. Reads backwards from the end, at most CHOICE_SCAN_BYTES,
+    and stops at a message older than `oldest_ms` or after `limit` messages."""
+    out = []
+    try:
+        fh = open(path, "rb")
+    except OSError:
+        return out
+    with fh:
+        fh.seek(0, os.SEEK_END)
+        pos, tail, scanned = fh.tell(), b"", 0
+        while pos > 0 and scanned < CHOICE_SCAN_BYTES:
+            step = min(1 << 20, pos)
+            pos -= step
+            scanned += step
+            fh.seek(pos)
+            lines = (fh.read(step) + tail).split(b"\n")
+            tail = lines[0] if pos > 0 else b""
+            for raw in reversed(lines[1:] if pos > 0 else lines):
+                if b'"peer"' not in raw and b"cross-session-message" not in raw:
+                    continue
+                try:
+                    obj = json.loads(raw)
+                except ValueError:
+                    continue
+                if obj.get("type") != "user" or obj.get("isSidechain"):
+                    continue
+                origin = obj.get("origin")
+                text = _turn_text(obj)
+                if not CROSS_MSG.search(text) and not (
+                        isinstance(origin, dict) and origin.get("kind") == "peer"
+                        and origin.get("fromMode") == "prompting"):
+                    continue
+                display = peer_display(origin if isinstance(origin, dict) else {}, text)
+                ms = _iso_ms(obj.get("timestamp"))
+                if ms is None or not display:
+                    continue
+                if ms < oldest_ms:
+                    return out
+                out.append((ms, display))
+                if len(out) >= limit:
+                    return out
+    return out
+
+
+def with_peers(entries, count, session=None):
+    """`entries` (newest first) with cross-session messages merged in by time
+    and cut back to `count`. Messages become pseudo entries flagged `peer`.
+    Sessions: `session` if given, else the newest ones in `entries`."""
+    if not PEERS_ENABLED:
+        return entries
+    sessions = [session] if session else []
+    for obj in entries:
+        sid = obj.get("sessionId")
+        if sid not in sessions and len(sessions) < CHOICE_SESSIONS:
+            sessions.append(sid)
+    oldest = (entries[-1].get("timestamp") or 0) if len(entries) >= count else 0
+    merged = list(entries)
+    for sid in sessions:
+        path = find_transcript(sid)
+        if not path:
+            continue
+        for ms, text in transcript_peers(path, oldest, count):
+            merged.append({"display": text, "timestamp": ms, "sessionId": sid,
+                           "peer": True})
+    merged.sort(key=lambda o: o.get("timestamp") or 0, reverse=True)
+    return merged[:count]
+
+
 def display_text(obj, summary=""):
     """Replace `[Pasted text #N +M lines]` with a paste preview or "[paste]".
 
@@ -701,8 +810,12 @@ def collect(start, count, session=None, full=False):
     found = scan_back(cands, count, session, hidden=full)
     for cand in cands:
         if found.get(cand):
-            return with_choices(drop_cancelled(found[cand], keep=full), count, session, cut=not full)
-    return with_choices([], count, session, cut=not full) if session else []
+            entries = with_choices(drop_cancelled(found[cand], keep=full),
+                                   count, session, cut=not full)
+            return with_peers(entries, count, session)
+    if not session:
+        return []
+    return with_peers(with_choices([], count, session, cut=not full), count, session)
 
 
 def build_cells(entries):
@@ -719,6 +832,10 @@ def _cells(entries, full=False):
     for obj in entries:
         if obj.get("choice"):
             cells.append((CHOICE_MARK + clean(obj["display"]),
+                          rel_age(obj.get("timestamp")), obj))
+            continue
+        if obj.get("peer"):
+            cells.append((PEER_MARK + clean(obj["display"]),
                           rel_age(obj.get("timestamp")), obj))
             continue
         if is_noise(obj.get("display")) and not obj.get("hidden"):

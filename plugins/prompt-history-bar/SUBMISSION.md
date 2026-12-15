@@ -82,7 +82,9 @@ words are filtered out.
 
 The status line reads `<config>/history.jsonl` locally, plus the tail of the
 session transcript `<config>/projects/*/<session>.jsonl` for choice-box answers
-(`CLAUDE_HISTORY_CHOICES=0` turns this off). Paste previews are opt-in and read
+(`CLAUDE_HISTORY_CHOICES=0`), cross-session messages from another Claude Code
+session (`CLAUDE_HISTORY_PEERS=0`) and Esc-cancelled prompts
+(`CLAUDE_HISTORY_CANCELLED=0`). Paste previews are opt-in and read
 `<config>/paste-cache` and the transcript (the agent's reply line); by default a paste is shown as
 `[paste]`. There are no network calls, hooks, telemetry, MCP servers, or
 background processes. Installation writes one `statusLine` key to
@@ -95,7 +97,9 @@ background processes. Installation writes one `statusLine` key to
 - **Telemetry / analytics:** none.
 - **Data read at runtime:** `<config>/history.jsonl` (the prompts displayed),
   the tail of the session transcript `<config>/projects/*/<session>.jsonl`
-  (choice-box answers; off with `CLAUDE_HISTORY_CHOICES=0`, and the agent's reply
+  (choice-box answers, off with `CLAUDE_HISTORY_CHOICES=0`; cross-session
+  messages, off with `CLAUDE_HISTORY_PEERS=0`; Esc-cancelled prompts, off with
+  `CLAUDE_HISTORY_CANCELLED=0`; and the agent's reply
   line when `CLAUDE_HISTORY_PASTE=1`), optional `<config>/paste-cache`, and the git
   branch via `git -C <project> rev-parse`.
 - **Data written:** `<config>/statusline/prompt-history-bar/` (the runtime copy)

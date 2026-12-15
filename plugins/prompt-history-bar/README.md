@@ -129,6 +129,7 @@ Set environment variables in the shell that launches Claude Code:
 | `CLAUDE_HISTORY_LANG` | `en` | `en` or `zh` age labels |
 | `CLAUDE_HISTORY_PASTE` | off | `1` to show the agent's reply line, or the paste's first line, for pasted text |
 | `CLAUDE_HISTORY_CHOICES` | on | `0` to hide choice-box answers (read from the session transcript) |
+| `CLAUDE_HISTORY_PEERS` | on | `0` to hide cross-session messages received from another Claude Code session (read from the session transcript) |
 | `CLAUDE_HISTORY_CANCELLED` | on | `0` to keep prompts cancelled with Esc before the agent answered (read from the session transcript) |
 | `CLAUDE_HISTORY_SCOPE` | directory | `session` to list only the running session's prompts |
 | `CLAUDE_HISTORY_WIDTH` | auto | Force a width in terminal cells |
@@ -149,7 +150,7 @@ with `python3` when you type it and reads the same files as the bar.
 |---|---|---|
 | `~/.claude/history.jsonl` | every render | the prompts shown in the bar |
 | `~/.claude/paste-cache/<hash>.txt` | only with `CLAUDE_HISTORY_PASTE=1` | paste preview |
-| `~/.claude/projects/*/<session>.jsonl` | every render, unless both `CLAUDE_HISTORY_CHOICES=0` and `CLAUDE_HISTORY_CANCELLED=0`; also with `CLAUDE_HISTORY_PASTE=1` | choice-box answers and Esc-cancelled prompts (last 4 MiB scanned); with the paste preview, the agent's first reply line to a paste |
+| `~/.claude/projects/*/<session>.jsonl` | every render, unless `CLAUDE_HISTORY_CHOICES=0`, `CLAUDE_HISTORY_PEERS=0` and `CLAUDE_HISTORY_CANCELLED=0` are all set; also with `CLAUDE_HISTORY_PASTE=1` | choice-box answers, cross-session messages and Esc-cancelled prompts (last 4 MiB scanned); with the paste preview, the agent's first reply line to a paste |
 | `~/.claude/settings.json` | install/uninstall only | register/remove `statusLine` |
 | `git -C <project> rev-parse` | every render | branch name on the left |
 
@@ -197,6 +198,13 @@ absent from `history.jsonl`. The bar reads them from the session transcript's
 visible, and a trailing "(Recommended)" tag is dropped); several questions in
 one box are joined with ` / `. A rejected box has no answer and is not shown.
 Set `CLAUDE_HISTORY_CHOICES=0` to turn this off.
+
+A message sent to this session from another Claude Code session (a cross-session
+message) is not in `history.jsonl` either. The bar reads it from the session
+transcript and lists it in time order, marked `⇄`, as `@<sender>: <first line of
+the message>`; a session-scoped bar shows such a message even before the session
+has any typed prompts of its own. Subagent hand-backs are not shown. Set
+`CLAUDE_HISTORY_PEERS=0` to turn this off.
 
 A prompt cancelled with Esc before the agent wrote any text or called a tool
 is not shown either: the transcript records an `[Request interrupted by user]`
