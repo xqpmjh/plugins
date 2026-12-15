@@ -348,11 +348,7 @@ PEER_SCAN_BYTES = 64 << 20
 
 
 def peer_display(origin, text):
-    """`@name: first line` of a cross-session message, or "" when unreadable.
-
-    The body comes from the record's `origin.body`, falling back to the
-    `<cross-session-message>` block; the name from `origin.name` or the
-    block's `from-name` attribute."""
+    """`@name: first line` from `origin`/the tag block, or "" when unreadable."""
     match = CROSS_MSG.search(text)
     name = body = ""
     if isinstance(origin, dict):
@@ -398,7 +394,8 @@ def _peer_cache_path(path):
     return os.path.join(state, "peers-" + key)
 
 
-def _load_peer_cache(path, ident):
+def _load_peer_cache(path):
+    """(file_id, scanned_to, peers[(off, ms, display)]) or None."""
     cpath = _peer_cache_path(path)
     if not cpath:
         return None
@@ -407,28 +404,30 @@ def _load_peer_cache(path, ident):
             data = json.load(fh)
     except (OSError, ValueError):
         return None
-    if (not isinstance(data, dict) or data.get("version") != 1
-            or data.get("file") != list(ident)):
+    if not isinstance(data, dict) or data.get("version") != 2:
         return None
-    items = data.get("peers")
-    if not isinstance(items, list):
+    ident, scanned_to, items = data.get("file"), data.get("scanned_to"), data.get("peers")
+    if (not isinstance(ident, list) or len(ident) != 3
+            or not all(isinstance(v, int) for v in ident)
+            or not isinstance(scanned_to, int) or scanned_to < 0
+            or not isinstance(items, list)):
         return None
-    out = []
+    peers = []
     for item in items:
-        if (not isinstance(item, list) or len(item) != 2
-                or not isinstance(item[0], (int, float))
-                or not isinstance(item[1], str)):
+        if (not isinstance(item, list) or len(item) != 3
+                or not isinstance(item[0], int) or not isinstance(item[1], (int, float))
+                or not isinstance(item[2], str)):
             return None
-        out.append((item[0], item[1]))
-    return out
+        peers.append((item[0], item[1], item[2]))
+    return tuple(ident), scanned_to, peers
 
 
-def _store_peer_cache(path, ident, peers):
+def _store_peer_cache(path, ident, scanned_to, peers):
     cpath = _peer_cache_path(path)
     if not cpath:
         return
     tmp = "%s.%d.tmp" % (cpath, os.getpid())
-    data = {"version": 1, "file": list(ident),
+    data = {"version": 2, "file": list(ident), "scanned_to": scanned_to,
             "peers": [list(peer) for peer in peers]}
     try:
         with open(tmp, "w", encoding="utf-8") as fh:
@@ -441,69 +440,104 @@ def _store_peer_cache(path, ident, peers):
             pass
 
 
-def _scan_peers(path):
-    """[(time in ms, "@name: first line")] of cross-session messages in the
-    last PEER_SCAN_BYTES of `path`, newest first, or None when unreadable."""
+def _peer_of(raw):
+    """(time in ms, "@name: first line") for one transcript line, or None."""
+    if b'"peer"' not in raw and b"cross-session-message" not in raw:
+        return None
+    try:
+        obj = json.loads(raw)
+    except ValueError:
+        return None
+    if obj.get("type") != "user" or obj.get("isSidechain"):
+        return None
+    if obj.get("promptSource") == "typed":
+        return None
+    origin = obj.get("origin")
+    text = _turn_text(obj)
+    if not CROSS_MSG.search(text) and (
+            "<agent-message" in text or not (
+                isinstance(origin, dict) and origin.get("kind") == "peer"
+                and origin.get("fromMode") == "prompting")):
+        return None
+    display = peer_display(origin if isinstance(origin, dict) else {}, text)
+    ms = _iso_ms(obj.get("timestamp"))
+    if ms is None or not display:
+        return None
+    return ms, display
+
+
+def _scan_peer_lines(fh, start, size, skip_partial):
+    """New (offset, ms, display) entries from `start` to EOF-ish `size`,
+    plus the offset after the last complete line read."""
+    fh.seek(start)
+    if skip_partial and start > 0:
+        fh.readline()
     out = []
+    scanned_to = fh.tell()
+    while True:
+        off = fh.tell()
+        raw = fh.readline()
+        if not raw:
+            break
+        if not raw.endswith(b"\n"):
+            break
+        scanned_to = fh.tell()
+        peer = _peer_of(raw)
+        if peer:
+            out.append((off, peer[0], peer[1]))
+        if scanned_to >= size:
+            break
+    return out, scanned_to
+
+
+def _scan_peer_window(path, st):
+    """Full scan of the last PEER_SCAN_BYTES of `path`."""
+    start = max(0, st.st_size - PEER_SCAN_BYTES)
     try:
         fh = open(path, "rb")
     except OSError:
-        return None
+        return None, 0
     with fh:
-        fh.seek(0, os.SEEK_END)
-        pos, tail, scanned = fh.tell(), b"", 0
-        while pos > 0 and scanned < PEER_SCAN_BYTES:
-            step = min(1 << 20, pos)
-            pos -= step
-            scanned += step
-            fh.seek(pos)
-            lines = (fh.read(step) + tail).split(b"\n")
-            tail = lines[0] if pos > 0 else b""
-            for raw in reversed(lines[1:] if pos > 0 else lines):
-                if b'"peer"' not in raw and b"cross-session-message" not in raw:
-                    continue
-                try:
-                    obj = json.loads(raw)
-                except ValueError:
-                    continue
-                if obj.get("type") != "user" or obj.get("isSidechain"):
-                    continue
-                if obj.get("promptSource") == "typed":
-                    continue
-                origin = obj.get("origin")
-                text = _turn_text(obj)
-                if not CROSS_MSG.search(text) and (
-                        "<agent-message" in text or not (
-                            isinstance(origin, dict) and origin.get("kind") == "peer"
-                            and origin.get("fromMode") == "prompting")):
-                    continue
-                display = peer_display(origin if isinstance(origin, dict) else {}, text)
-                ms = _iso_ms(obj.get("timestamp"))
-                if ms is None or not display:
-                    continue
-                out.append((ms, display))
-    return out
+        peers, scanned_to = _scan_peer_lines(fh, start, st.st_size, start > 0)
+    return peers, scanned_to
 
 
 def transcript_peers(path, oldest_ms, limit):
-    """[(time in ms, "@name: first line")] of cross-session messages received
-    by this session, newest first.
-
-    Another Claude Code session sends a message as a user record with
-    `origin.kind == "peer"` (or a `<cross-session-message>` block), which
-    history.jsonl never records. Subagent hand-backs (`<agent-message>`)
-    and typed prompts are not included. The scan covers the last
-    PEER_SCAN_BYTES and is cached under the state directory by file size,
-    mtime and inode; stops at a message older than `oldest_ms` or after
-    `limit` messages."""
+    """Newest-first [(ms, "@name: first line")] of cross-session messages in
+    the last PEER_SCAN_BYTES, with an incremental per-file cache."""
     try:
         st = os.stat(path)
     except OSError:
         return []
     ident = (st.st_size, st.st_mtime_ns, st.st_ino)
-    peers = _load_peer_cache(path, ident)
+    window_start = max(0, st.st_size - PEER_SCAN_BYTES)
+    cached = _load_peer_cache(path)
+    peers = None
+    if cached and cached[0][2] == st.st_ino:
+        old_size, old_mtime, _ = cached[0]
+        old_to, old_peers = cached[1], cached[2]
+        if old_size == st.st_size and old_mtime == st.st_mtime_ns:
+            peers = [p for p in old_peers if p[0] >= window_start]
+        elif old_size < st.st_size:
+            base = [p for p in old_peers if p[0] >= window_start]
+            start, skip_partial = old_to, False
+            if start < window_start:
+                base, start, skip_partial = [], window_start, True
+            try:
+                fh = open(path, "rb")
+            except OSError:
+                return []
+            with fh:
+                added, scanned_to = _scan_peer_lines(fh, start, st.st_size, skip_partial)
+            peers = sorted(base + added, key=lambda p: p[0])
+            try:
+                st2 = os.stat(path)
+            except OSError:
+                st2 = None
+            if st2 is not None and (st2.st_size, st2.st_mtime_ns, st2.st_ino) == ident:
+                _store_peer_cache(path, ident, scanned_to, peers)
     if peers is None:
-        peers = _scan_peers(path)
+        peers, scanned_to = _scan_peer_window(path, st)
         if peers is None:
             return []
         try:
@@ -511,9 +545,9 @@ def transcript_peers(path, oldest_ms, limit):
         except OSError:
             st2 = None
         if st2 is not None and (st2.st_size, st2.st_mtime_ns, st2.st_ino) == ident:
-            _store_peer_cache(path, ident, peers)
+            _store_peer_cache(path, ident, scanned_to, peers)
     out = []
-    for ms, display in peers:
+    for _, ms, display in reversed(peers):
         if ms < oldest_ms:
             break
         out.append((ms, display))
@@ -523,9 +557,7 @@ def transcript_peers(path, oldest_ms, limit):
 
 
 def with_peers(entries, count, session=None):
-    """`entries` (newest first) with cross-session messages merged in by time
-    and cut back to `count`. Messages become pseudo entries flagged `peer`.
-    Sessions: `session` if given, else the newest ones in `entries`."""
+    """Merge cross-session messages into `entries` by time, cut to `count`."""
     if not PEERS_ENABLED:
         return entries
     sessions = [session] if session else []

@@ -157,6 +157,13 @@ The script reads only local files:
 - `<config>/paste-cache/<hash>.txt` — only when `CLAUDE_HISTORY_PASTE=1`.
 - Git branch via `git -C <project> rev-parse` for the left column.
 
+The status line writes local state under `${TMPDIR}/claude-history-bar-<uid>/`
+(mode 0700): the per-pane width cache and, when `CLAUDE_HISTORY_PEERS` is on, a
+cache of cross-session messages (sender names and first lines, keyed by
+transcript inode and scanned offset) so unchanged or extended transcripts are
+not rescanned from the start. Set `CLAUDE_HISTORY_PEERS=0` to stop reading
+cross-session messages and writing their cache; delete the directory to clear it.
+
 Nothing is uploaded. The history column displays prompt text on screen, so be
 careful when screen-sharing or recording.
 

@@ -158,6 +158,14 @@ with `python3` when you type it and reads the same files as the bar.
 or recording when it contains sensitive inputs. Paste previews are opt-in for
 the same reason.
 
+The status line also writes local state under `${TMPDIR}/claude-history-bar-<uid>/`
+(mode 0700): the per-pane width cache and, when `CLAUDE_HISTORY_PEERS` is on, a
+cache of cross-session messages (sender names and first lines, keyed by
+transcript inode and scanned offset) so an unchanged or extended transcript is
+not rescanned from the start on every refresh. Set `CLAUDE_HISTORY_PEERS=0` to
+stop reading cross-session messages and writing their cache; delete the state
+directory to clear it.
+
 The history file is an internal Claude Code file, not a public API. The reader
 degrades gracefully when it is missing or a record cannot be parsed, but its
 format can change. Tested against the installed Claude Code on 2026-10-27.

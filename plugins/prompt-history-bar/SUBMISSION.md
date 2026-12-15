@@ -105,7 +105,11 @@ or background processes. Installation writes one `statusLine` key to
   branch via `git -C <project> rev-parse`.
 - **Data written:** `<config>/statusline/prompt-history-bar/` (the runtime copy)
   and the `statusLine` entry in `<config>/settings.json`, only when the user runs
-  the installer; a timestamped backup of settings is kept.
+  the installer; a timestamped backup of settings is kept. At runtime, a private
+  per-user state directory (`${TMPDIR}/claude-history-bar-<uid>/`, mode 0700)
+  holds the per-pane width cache and, when `CLAUDE_HISTORY_PEERS` is on, a cache
+  of cross-session messages (sender names and first lines, keyed by transcript
+  inode and scanned offset; disabled with `CLAUDE_HISTORY_PEERS=0`).
 - **Data sent off the machine:** none.
 - **Surprising behavior:** none beyond installing the status line; the skill
   asks the user to confirm before editing settings.

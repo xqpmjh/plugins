@@ -157,6 +157,37 @@ row = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines() if \"multi entry
 assert row and row[0].count(\"❯\") == 5, row
 "'
 
+# Entries that render empty do not reserve empty columns.
+FILTERED="$WORK/filtered"
+mkdir -p "$FILTERED"
+python3 - "$CONFIG/history.jsonl" "$FILTERED" <<'PY2'
+import json
+import sys
+import time
+
+path, proj = sys.argv[1:3]
+now = int(time.time() * 1000)
+with open(path, "a", encoding="utf-8") as fh:
+    for i in range(20):
+        if i < 16:
+            display, pastes = "[Pasted text #1 +1 lines]", {"1": {"content": "body"}}
+        else:
+            display, pastes = "visible entry %d" % i, {}
+        fh.write(json.dumps({
+            "display": display, "project": proj, "sessionId": "filtered",
+            "timestamp": now - (19 - i) * 60000, "pastedContents": pastes,
+        }) + "\n")
+PY2
+FILTERED_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display_name":"Claude"},"workspace":{"current_dir":sys.argv[1]}}))' "$FILTERED")"
+FILTERED_OUT="$(printf '%s' "$FILTERED_SAMPLE" | CLAUDE_HISTORY_WIDTH=300 python3 "$SCRIPTS/statusline.py" | sed 's/\x1b\[[0-9;]*m//g')"
+check "filtered entries do not reserve empty columns" 'printf "%s" "$FILTERED_OUT" | python3 -c "
+import sys
+rows = sys.stdin.read().splitlines()
+assert any(\"visible entry 19\" in r for r in rows), rows
+# Four visible entries over three rows need two columns; five would start near x=56.
+assert all(r.find(\"❯\") >= 150 for r in rows if \"❯\" in r), rows
+"'
+
 # Paste preview is opt-in.
 PLAIN_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=260 python3 "$SCRIPTS/statusline.py")"
 check "paste preview is off by default" 'printf "%s" "$PLAIN_OUT" | grep -q "\[paste\]" && ! printf "%s" "$PLAIN_OUT" | grep -q "secret first line"'

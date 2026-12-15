@@ -297,28 +297,25 @@ def render_statusline(lefts, project, session=None):
     scoped = session if SCOPE == "session" and session else None
     max_cols = min(MAX_COLS, max(1, (width + COL_GAP) // (MIN_TWO_COL + COL_GAP)))
     entries = collect(project, rows * max_cols, scoped)
+    cells = build_cells(entries) if entries else []
+    cells.reverse()  # oldest first, newest at the bottom
     # Left rows are elided only when they would squeeze the history columns
     # below a readable minimum. The floor is a third of the pane (16..45
     # cells), so narrow panes behave as before.
     floor = max(16, min(45, width // 3))
-    if entries:
-        want = min(MAX_COLS, (len(entries) + rows - 1) // rows)
-        reserve = want * MIN_TWO_COL + (want - 1) * COL_GAP
-    else:
-        reserve = 0
+    want = min(MAX_COLS, (len(cells) + rows - 1) // rows) if cells else 0
+    reserve = want * MIN_TWO_COL + (want - 1) * COL_GAP if want else 0
     natural = max(text_width(left) for left in lefts)
     limit = max(floor, min(natural, width - LEFT_GAP - reserve))
     lefts = [middle_elide(left, limit) for left in lefts]
-
-    if not entries:
+    if not cells:
         print("\n".join(lefts))
         return
 
     max_left = max(text_width(left) for left in lefts)
     avail = width - max_left - LEFT_GAP
-    need = min(MAX_COLS, (len(entries) + rows - 1) // rows)
     fit_cols = max(1, (avail + COL_GAP) // (MIN_TWO_COL + COL_GAP))
-    ncols = min(need, fit_cols)
+    ncols = min(want, fit_cols)
     if ncols > 1:
         col_w = min(SEG_WIDTH, (avail - (ncols - 1) * COL_GAP) // ncols)
         if col_w < MIN_TWO_COL:
@@ -330,8 +327,6 @@ def render_statusline(lefts, project, session=None):
         print("\n".join(lefts))
         return
 
-    cells = build_cells(entries)
-    cells.reverse()  # oldest first, newest at the bottom
     if ncols == 1:
         # One column holds `rows` lines; keep the newest after entries that
         # render empty (prompt-only displays) have been dropped.
