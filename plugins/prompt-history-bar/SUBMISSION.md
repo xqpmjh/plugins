@@ -39,8 +39,8 @@ local clone. `claude plugin validate . --strict` passes.
 2. Connect the GitHub account on claude.ai with push access. The repo may stay
    private during validation and review, but must be public before the listing
    goes live.
-3. Run `claude plugin validate plugins/prompt-history-bar --strict` (from the `xqpmjh/plugins` root) and fix anything
-   it reports.
+3. Run `claude plugin validate plugins/prompt-history-bar` (non-strict; `--strict` fails on the root
+   `CLAUDE.md` developer-context warning, see the plugin `CLAUDE.md`) and fix anything it reports.
 4. Work through the pre-submission checklist:
    https://claude.com/docs/plugins/pre-submission-checklist
 5. Open https://claude.ai/directory/manage, choose **Submit new → Plugin
@@ -65,8 +65,8 @@ security scan per version, and human review for a new listing.
 ## Short description
 
 Show recent prompts for the current project in a right-side column of the
-Claude Code status line. Reads local prompt history only; no network, hooks, or
-telemetry.
+Claude Code status line. Reads local files only (prompt history, paste preview,
+and session transcripts); no network or telemetry.
 
 ## Long description
 
@@ -86,8 +86,9 @@ session transcript `<config>/projects/*/<session>.jsonl` for choice-box answers
 session (`CLAUDE_HISTORY_PEERS=0`, last 64 MiB) and Esc-cancelled prompts
 (`CLAUDE_HISTORY_CANCELLED=0`). Paste previews are opt-in and read
 `<config>/paste-cache` and the transcript (the agent's reply line); by default a paste is shown as
-`[paste]`. There are no network calls, hooks, telemetry, MCP servers, or
-background processes. Installation writes one `statusLine` key to
+`[paste]`. The status line registers no hooks; the plugin's only hook is the
+`/prompt-history` command. There are no network calls, telemetry, MCP servers,
+or background processes. Installation writes one `statusLine` key to
 `settings.json`, after backing the file up; uninstall removes only that key.
 
 ## Security and privacy answers

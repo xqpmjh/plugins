@@ -49,7 +49,7 @@ Layout: the left column is elided only when it would squeeze the history column 
 
 ## Docs that restate behavior
 
-`README.md`, `skills/prompt-history-bar/SKILL.md`, and `SUBMISSION.md` each describe the options, the privacy table, and "How it works". A behavior change needs matching edits in `README.md` and `SKILL.md`; touch `SUBMISSION.md` only for data access, network, or packaging changes. The plugin version is duplicated in `.claude-plugin/plugin.json` and the plugin's entry in the repository-root `.claude-plugin/marketplace.json` — bump both.
+`README.md` and `skills/prompt-history-bar/SKILL.md` describe the options, the privacy table, and "How it works"; `SUBMISSION.md` holds the listing text and privacy answers. A behavior change needs matching edits in `README.md` and `SKILL.md`; also update `SUBMISSION.md` whenever the description or privacy answers it states become stale (data access, network, packaging, or listed behavior). The plugin version is duplicated in `.claude-plugin/plugin.json` and the plugin's entry in the repository-root `.claude-plugin/marketplace.json` — bump both.
 
 ## After every change to the runtime scripts: remind the user to reinstall
 
