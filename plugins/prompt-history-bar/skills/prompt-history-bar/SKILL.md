@@ -221,9 +221,10 @@ stripped and the command after it is shown. A line that is only a prompt is
 skipped in favour of the next non-empty line. Bare `#` and `>` are not prompt
 signals, so script comments and quoted lines still preview.
 
-With enough entries the history uses two columns, aligned to the terminal
-edge; with fewer it is a single column that starts right after the left rows
+With enough entries the history uses up to five columns (each 32–60 cells,
+gap 6), aligned to the terminal edge; the column count grows with the pane
+width. With fewer it is a single column that starts right after the left rows
 and takes the remaining width. A long prompt wraps onto spare rows of its column (newest first)
 and is cut with `…` only when the rows run out. If the pane is too narrow it
-falls back to one column, then to the left column alone rather than
-overflowing.
+falls back to fewer columns, then to one column, then to the left column alone
+rather than overflowing.

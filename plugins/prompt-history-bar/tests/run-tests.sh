@@ -113,10 +113,54 @@ LONG_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display_
 check "a long path is not elided when the pane is wide" 'printf "%s" "$LONG_SAMPLE" | CLAUDE_HISTORY_WIDTH=260 python3 "$SCRIPTS/statusline.py" | grep -qF "$LONG_DIR"'
 check "a long path is elided when the pane is narrower than the path" '! printf "%s" "$LONG_SAMPLE" | CLAUDE_HISTORY_WIDTH=50 python3 "$SCRIPTS/statusline.py" | grep -qF "$LONG_DIR"'
 
+# A wide pane spreads history over up to five columns, capped by width and rows.
+MULTI="$WORK/multi"
+mkdir -p "$MULTI"
+python3 - "$CONFIG/history.jsonl" "$MULTI" <<'PY'
+import json
+import sys
+import time
+
+path, proj = sys.argv[1:3]
+now = int(time.time() * 1000)
+with open(path, "a", encoding="utf-8") as fh:
+    for i in range(20):
+        fh.write(json.dumps({
+            "display": "multi entry %02d" % i,
+            "project": proj,
+            "sessionId": "multi",
+            "timestamp": now - (19 - i) * 60000,
+            "pastedContents": {},
+        }) + "\n")
+PY
+MULTI_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display_name":"Claude"},"workspace":{"current_dir":sys.argv[1]}}))' "$MULTI")"
+MULTI_WIDE="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=300 python3 "$SCRIPTS/statusline.py")"
+check "a wide pane uses five history columns" 'printf "%s" "$MULTI_WIDE" | python3 -c "
+import re, sys
+ansi = re.compile(r\"\x1b\[[0-9;]*m\")
+rows = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines()]
+row = [l for l in rows if \"multi entry 19\" in l]
+assert row and row[0].count(\"❯\") == 5, rows
+"'
+check "wide multi-column output stays within the pane width" 'printf "%s" "$MULTI_WIDE" | python3 -c "
+import re, sys, unicodedata
+ansi = re.compile(r\"\x1b\[[0-9;]*m\")
+for line in sys.stdin.read().splitlines():
+    w = sum(2 if unicodedata.east_asian_width(c) in (\"W\", \"F\") else 1 for c in ansi.sub(\"\", line))
+    assert w <= 300, (w, line)
+"'
+MULTI_CAP="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=500 python3 "$SCRIPTS/statusline.py")"
+check "more width does not add columns past five" 'printf "%s" "$MULTI_CAP" | python3 -c "
+import re, sys
+ansi = re.compile(r\"\x1b\[[0-9;]*m\")
+row = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines() if \"multi entry 19\" in l]
+assert row and row[0].count(\"❯\") == 5, row
+"'
+
 # Paste preview is opt-in.
-PLAIN_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=160 python3 "$SCRIPTS/statusline.py")"
+PLAIN_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=260 python3 "$SCRIPTS/statusline.py")"
 check "paste preview is off by default" 'printf "%s" "$PLAIN_OUT" | grep -q "\[paste\]" && ! printf "%s" "$PLAIN_OUT" | grep -q "secret first line"'
-PASTED_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=160 CLAUDE_HISTORY_PASTE=1 python3 "$SCRIPTS/statusline.py")"
+PASTED_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=260 CLAUDE_HISTORY_PASTE=1 python3 "$SCRIPTS/statusline.py")"
 check "paste preview shows the first line when enabled" 'printf "%s" "$PASTED_OUT" | grep -q "secret first line"'
 
 # A transcript pasted from a shell opens with the prompt line; the prompt says
@@ -768,7 +812,7 @@ assert d[\"model\"]==\"sonnet\"
 assert d[\"permissions\"][\"allow\"]==[\"Bash(ls:*)\"]
 " "$CONFIG/settings.json"'
 check "install creates a backup" 'ls "$CONFIG"/settings.json.bak.* >/dev/null 2>&1'
-check "install copies the runtime" '[ -f "$CONFIG/statusline/prompt-history-bar/statusline.py" ] && [ -f "$CONFIG/statusline/prompt-history-bar/transcript.py" ]'
+check "install copies the runtime" '[ -f "$CONFIG/statusline/prompt-history-bar/statusline.py" ] && [ -f "$CONFIG/statusline/prompt-history-bar/entries.py" ] && [ -f "$CONFIG/statusline/prompt-history-bar/transcript.py" ]'
 INSTALLED_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$CONFIG/statusline/prompt-history-bar/statusline.py")"
 check "installed runtime renders history" 'printf "%s" "$INSTALLED_OUT" | grep -q "newest prompt"'
 
@@ -936,7 +980,7 @@ assert len(g)==1 and g[0][\"session\"]==\"sess-old\" and [r[0] for r in g[0][\"r
 "'
 
 # --- syntax -------------------------------------------------------------------
-check "python files compile" 'python3 -m py_compile "$SCRIPTS/statusline.py" "$SCRIPTS/history_bar.py" "$SCRIPTS/transcript.py" "$SCRIPTS/settings_helper.py" "$SCRIPTS/install.py"'
+check "python files compile" 'python3 -m py_compile "$SCRIPTS/statusline.py" "$SCRIPTS/history_bar.py" "$SCRIPTS/entries.py" "$SCRIPTS/transcript.py" "$SCRIPTS/settings_helper.py" "$SCRIPTS/install.py"'
 check "shell files parse" 'bash -n "$SCRIPTS/install.sh" && bash -n "$SCRIPTS/uninstall.sh" && bash -n "$ROOT/tests/run-tests.sh"'
 
 printf '\n%d passed, %d failed (work dir: %s)\n' "$pass" "$fail" "$WORK"

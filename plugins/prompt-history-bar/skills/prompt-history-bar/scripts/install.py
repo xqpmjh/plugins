@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 RUNTIME_REL = Path("statusline") / "prompt-history-bar"
-COPY_RUNTIME = ("statusline.py", "history_bar.py", "transcript.py", "settings_helper.py")
+COPY_RUNTIME = ("statusline.py", "history_bar.py", "entries.py", "transcript.py", "settings_helper.py")
 LANG_OPTIONS = ("en", "zh")
 
 USAGE = """Prompt History Bar installer
@@ -151,7 +151,7 @@ def copy_runtime(script_dir: Path, runtime_dir: Path) -> None:
         path = runtime_dir / name
         if path.is_file():
             path.chmod(0o755)
-    for name in ("history_bar.py", "transcript.py", "settings_helper.py"):
+    for name in ("history_bar.py", "entries.py", "transcript.py", "settings_helper.py"):
         path = runtime_dir / name
         if path.is_file():
             path.chmod(0o644)
@@ -203,7 +203,7 @@ def main(argv: list[str]) -> int:
             purge(runtime_dir, config_dir, opts["dry_run"])
         return 0
 
-    for name in ("statusline.py", "history_bar.py", "transcript.py"):
+    for name in ("statusline.py", "history_bar.py", "entries.py", "transcript.py"):
         if not (script_dir / name).is_file():
             fail("missing %s" % (script_dir / name))
 
