@@ -12,7 +12,6 @@ A monorepo of independent Claude Code plugins. Each plugin under `plugins/<name>
 - Plugins have no marketplace of their own; only the root `.claude-plugin/marketplace.json` is served. Skill-hub packaging for `prompt-history-bar` (`package-skill.sh`, `SUBMISSION.md`) stays with the plugin.
 - Validate with `claude plugin validate plugins/<name>` and `claude plugin validate .` (non-strict; a plugin-level `CLAUDE.md` is developer context and triggers a strict-mode warning). Also run `python3 scripts/check-marketplace-sync.py`: it exits 1 when a plugin's `version` or `description` differs from its marketplace entry, or when a plugin is listed on only one side.
 - `local/` is git-ignored and holds reference material and stray files that are deliberately not tracked. It does not exist in a fresh clone. Tracked code must not depend on it; documentation may mention it.
-- There are no sub-repositories or subtrees.
 
 ## Git
 
