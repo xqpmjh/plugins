@@ -100,7 +100,7 @@ are listed dimmed under a tag (`[cancelled]` Esc-cancelled prompts, `[bash]`
 `!...` inputs, `[shell]` bare commands such as `ls`, `[pasted output]`, `[ui
 command]` such as `/model`, `[image only]`, `[paste only]`; keystroke garbage
 and exit words stay out), and choice-box questions are shown whole instead of
-cut. The command declares `[full]` as its argument hint, which the input box draws dim after the name. A pane waits below about 110
+cut. The command declares `[--install | --uninstall | full]` as its argument hint, which the input box draws dim after the name. A pane waits below about 110
 columns only when a plugin opens it unasked; the command is always placed.
 
 The command runs in Claude Code, not under the status line's environment, so

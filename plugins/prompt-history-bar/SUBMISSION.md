@@ -31,7 +31,7 @@ no listing is needed:
 
 Verified 2026-10-28 with a throwaway config, when this plugin was still its own repository (before it moved into `xqpmjh/plugins`; not re-run since): `claude plugin marketplace add`,
 `claude plugin install`, and the plugin inventory (1 skill) all succeed from a
-local clone. `claude plugin validate . --strict` passes.
+local clone. `claude plugin validate . --strict` passed for that standalone repository.
 
 ## Steps
 

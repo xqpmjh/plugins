@@ -4,7 +4,7 @@ One Claude Code plugin, **sensitive-info-guard**. It scans what a `git commit` o
 
 Two layers, deliberately different in nature:
 
-- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals; credential shapes from `betterleaks` if it is installed (`brew install betterleaks`; 1.x); and built-in personal-data shapes (`scripts/shapes.awk`, see below).
+- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals; credential shapes from `betterleaks` if it is installed (`/opt/homebrew/bin/brew install betterleaks`; 1.x); and built-in personal-data shapes (`scripts/shapes.awk`, see below).
 - **Semantic** (`skills/review`): a three-question triage for what regex cannot see — whose information it is, where it is going, which category it falls in. PIPL appears only as stop criteria.
 
 ## Install
@@ -17,10 +17,10 @@ Two layers, deliberately different in nature:
 Then write a starter denylist. It collects this machine's login name, real name, home path, host name and global git identity, and prints only the path and the entry count:
 
 ```
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/init-denylist.sh"
+bash ~/.claude/plugins/marketplaces/xqpmjh-plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh
 ```
 
-`${CLAUDE_PLUGIN_ROOT}` is substituted in skill content, not in a terminal. From a terminal, use the installed path instead, for example `bash ~/.claude/plugins/marketplaces/xqpmjh-plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh`. The file is written to `~/.claude/plugins/data/sensitive-info-guard/denylist.txt` unless `SIG_DENYLIST` points elsewhere.
+`${CLAUDE_PLUGIN_ROOT}` is substituted in skill content, not in a terminal; the block above uses the installed marketplace path. The file is written to `~/.claude/plugins/data/sensitive-info-guard/denylist.txt` unless `SIG_DENYLIST` points elsewhere.
 
 The denylist is `<label><TAB><literal>`, one per line. Edit or delete any line. A line without a tab is skipped, so it can never print a value.
 
