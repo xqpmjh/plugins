@@ -2,9 +2,9 @@
 """Claude Code status line: project/model/effort/context on the left, recent
 prompts for the current project on the right.
 
-Claude Code passes a JSON object on stdin. This script turns it into four left
-rows and hands them to history_bar.render_statusline, which adds the right-side
-column. Nothing is sent over the network.
+Claude Code passes a JSON object on stdin. This script turns it into up to five
+left rows and hands them to history_bar.render_statusline, which adds the
+right-side column. Nothing is sent over the network.
 """
 
 import json
@@ -75,7 +75,7 @@ def context_text(payload):
         compact = 0
     if 0 < compact < denom:
         denom = compact
-    return "compact:%.1fk/%.0fk (%.0f%%)" % (used / 1000.0, denom / 1000.0,
+    return "compact: %.1fk/%.0fk (%.0f%%)" % (used / 1000.0, denom / 1000.0,
                                              used * 100.0 / denom)
 
 
@@ -90,9 +90,16 @@ def build_left(payload):
            or _get(payload, "workspace", "project_dir")
            or os.getcwd())
     model = _get(payload, "model", "display_name") or _get(payload, "model", "id") or "?"
+    rows = [short_path(cwd)]
     branch = git_branch(cwd)
-    first = ("[%s] %s" % (branch, short_path(cwd))) if branch else short_path(cwd)
-    return [first, str(model), "effort:%s" % effort_level(payload), context_text(payload)]
+    if branch:
+        rows.append("[%s]" % branch)
+    rows.extend([
+        str(model),
+        "effort: %s" % effort_level(payload),
+        context_text(payload),
+    ])
+    return rows
 
 
 def preview(project):

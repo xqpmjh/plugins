@@ -72,8 +72,8 @@ and session transcripts); no network or telemetry.
 
 Prompt History Bar adds a right-side column to the Claude Code status line with
 the most recent prompts entered in the current project, newest at the bottom,
-each with an age. The left side keeps the usual project/branch, model, effort,
-and context information.
+each with an age. The left side keeps the path, branch (inside a git checkout),
+model, effort, and context information, one item per row.
 
 It is project-scoped: each repository shows its own recent inputs. If the exact
 directory has no entries, it tries parent directories up to four levels. Bash

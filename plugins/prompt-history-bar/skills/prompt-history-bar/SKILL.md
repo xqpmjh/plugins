@@ -31,7 +31,8 @@ When run as `/prompt-history-bar:prompt-history-bar`:
 
 Adds a right-side column to the Claude Code status line: the most recent prompts
 entered in the current project, newest at the bottom, each with an age. The left
-side keeps the usual project, model, effort, and context information.
+side keeps the path, branch (inside a git checkout), model, effort, and context
+information, one item per row.
 
 Data comes from `<config>/history.jsonl`, which Claude Code writes locally. The
 status line script makes no network requests and registers no hooks; when
@@ -170,7 +171,7 @@ careful when screen-sharing or recording.
 
 ## How it works
 
-`statusline.py` reads Claude Code's JSON from stdin, builds up to four left rows,
+`statusline.py` reads Claude Code's JSON from stdin, builds up to five left rows,
 and calls `history_bar.render_statusline`. The history reader scans
 `history.jsonl` backwards in 64 KiB blocks and stops as soon as it has enough
 entries for the current project, so its cost does not grow with the file size.

@@ -141,7 +141,7 @@ print(json.dumps({
 PY
 )"
 EMPTY_OUT="$(printf '%s' "$NOHIST_SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPTS/statusline.py")"
-check "no history still prints the four left rows" '[ "$(printf "%s\n" "$EMPTY_OUT" | wc -l | tr -d " ")" = "4" ] && printf "%s" "$EMPTY_OUT" | grep -q "effort:high" && ! printf "%s" "$EMPTY_OUT" | grep -q "❯"'
+check "no history still prints the four left rows" '[ "$(printf "%s\n" "$EMPTY_OUT" | wc -l | tr -d " ")" = "4" ] && printf "%s" "$EMPTY_OUT" | grep -q "effort: high" && ! printf "%s" "$EMPTY_OUT" | grep -q "❯"'
 
 # Parent fallback stops at the git root. A container directory without .git
 # (like ~/Codes) must not lend its old prompts to a new project beneath it.

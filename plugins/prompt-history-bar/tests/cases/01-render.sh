@@ -44,6 +44,20 @@ CD_OUT="$(printf '%s' "$CD_SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPTS/
 check "history stays on the launch project dir after cd" 'printf "%s" "$CD_OUT" | grep -q "newest prompt"'
 check "left path follows current_dir after cd" 'printf "%s" "$CD_OUT" | grep -q "cd-sub" && ! printf "%s" "$CD_OUT" | grep -qF "$PROJ"'
 
+# A git checkout puts the branch on its own row under the path, so the left
+# column is five rows; colon labels have a space after the colon.
+GIT_DIR_TEST="$WORK/gitbranch"
+git init -q "$GIT_DIR_TEST"
+git -C "$GIT_DIR_TEST" symbolic-ref HEAD refs/heads/main
+git -C "$GIT_DIR_TEST" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m init
+GIT_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display_name":"Claude"},"workspace":{"current_dir":sys.argv[1]},"context_window":{"total_input_tokens":42000,"context_window_size":200000},"effort":{"level":"high"}}))' "$GIT_DIR_TEST")"
+GIT_OUT="$(printf '%s' "$GIT_SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPTS/statusline.py" | sed 's/\x1b\[[0-9;]*m//g')"
+check "branch is on its own row below the path" 'printf "%s\n" "$GIT_OUT" | python3 -c "
+import sys
+rows = [l.rstrip() for l in sys.stdin.read().splitlines() if l.strip()]
+assert rows == [\"$GIT_DIR_TEST\", \"[main]\", \"Claude\", \"effort: high\", \"compact: 42.0k/200k (21%)\"], rows
+"'
+
 # A wide pane spreads history over up to five columns, capped by width and rows.
 MULTI="$WORK/multi"
 mkdir -p "$MULTI"

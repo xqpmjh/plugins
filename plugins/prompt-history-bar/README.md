@@ -5,8 +5,9 @@ project** in a right-side column, newest at the bottom, each with an age.
 
 ![preview](docs/preview.svg)
 
-The left side is the usual status line information: project and branch, model,
-effort level, and context budget. The right side answers a different question:
+The left side is the usual status line information, one item per row: path,
+branch (inside a git checkout), model, effort level, and context budget. The
+right side answers a different question:
 *what was I just working on here?*
 
 ## Why
@@ -173,8 +174,9 @@ format can change. Tested against the installed Claude Code on 2026-10-27.
 
 ## How it works
 
-`statusline.py` reads Claude Code's JSON from stdin, builds up to four left
-rows, and calls `history_bar.render_statusline`. The history reader scans
+`statusline.py` reads Claude Code's JSON from stdin, builds up to five left
+rows (path, branch, model, effort, context), and calls
+`history_bar.render_statusline`. The history reader scans
 `history.jsonl` backwards in 64 KiB blocks and stops as soon as it has enough
 entries for the current project, so cost does not grow with the file size. The
 status line uses the session's launch directory (`workspace.project_dir`) for
@@ -308,7 +310,7 @@ MIT. See [LICENSE](LICENSE).
 ## 中文快速开始
 
 这个状态栏在右侧显示**当前项目**最近输入的几条 prompt，最新的在最下面，
-带相对时间。左侧保留项目/分支、模型、effort、上下文预算。
+带相对时间。左侧依次是路径、分支（在 git 仓库内）、模型、effort、上下文预算。
 
 在 Claude Code 里直接装（`xqpmjh/plugins` 仓库自带 marketplace，不需要目录收录）：
 
