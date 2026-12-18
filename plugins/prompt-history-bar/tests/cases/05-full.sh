@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # --- full history (--full) ---------------------------------------------------
 FULL_JSON="$(python3 "$SCRIPTS/history_bar.py" --full "$PROJ")"
 fullrows() { python3 -c "import json,sys; print(sum(len(g['rows']) for g in json.load(sys.stdin)))"; }

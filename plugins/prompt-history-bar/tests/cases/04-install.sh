@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # --- install / uninstall ------------------------------------------------------
 cat > "$CONFIG/settings.json" <<'JSON'
 {

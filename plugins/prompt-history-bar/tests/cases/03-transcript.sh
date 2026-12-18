@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # Choice-box (AskUserQuestion) answers are not in history.jsonl; they come from
 # the session transcript, merged by time and marked with "↳".
 CH="$WORK/choices"

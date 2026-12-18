@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 # --- rendering ---------------------------------------------------------------
 OUT="$(render)"
 check "renders four rows" '[ "$(printf "%s\n" "$OUT" | wc -l | tr -d " ")" = "4" ]'
