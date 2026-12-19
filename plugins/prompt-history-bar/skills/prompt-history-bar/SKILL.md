@@ -91,8 +91,10 @@ Options:
 | `--purge` | With `--uninstall`, also delete the runtime copy |
 
 Without `--force`, the installer refuses to overwrite an existing `statusLine`
-that points somewhere else. Every write is backed up as
-`settings.json.bak.YYYYMMDD-HHMMSS` and validated before it replaces the file.
+that points somewhere else. A write to an existing `settings.json` is backed
+up as `settings.json.bak.YYYYMMDD-HHMMSS`, and the new contents are validated
+before the file is replaced. A first install that creates the file has nothing
+to back up.
 
 Re-running the installer with different `--lang`, `--paste` or `--session`
 flags builds a different `statusLine` command, which the helper treats as a
