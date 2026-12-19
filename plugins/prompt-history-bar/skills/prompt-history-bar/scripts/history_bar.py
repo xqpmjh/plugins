@@ -37,7 +37,8 @@ COL_GAP = 6
 LEFT_GAP = 3
 STYLE = os.environ.get("CLAUDE_HISTORY_STYLE", "\033[3;38;5;111m")
 RESET = "\033[0m"
-MIN_TWO_COL = 45
+MIN_TWO_COL = 36
+MIN_TWO_COL_CAP = 52
 MAX_COLS = 5
 
 
@@ -294,8 +295,11 @@ def render_statusline(lefts, project, session=None):
 
     rows = len(lefts)
     width = pane_width()
+    # Minimum column width scales with the pane (about a sixth, capped 36..52)
+    # so narrow panes get more columns and wide panes keep columns readable.
+    min_col = max(MIN_TWO_COL, min(MIN_TWO_COL_CAP, width // 6))
     scoped = session if SCOPE == "session" and session else None
-    max_cols = min(MAX_COLS, max(1, (width + COL_GAP) // (MIN_TWO_COL + COL_GAP)))
+    max_cols = min(MAX_COLS, max(1, (width + COL_GAP) // (min_col + COL_GAP)))
     entries = collect(project, rows * max_cols, scoped)
     cells = build_cells(entries) if entries else []
     cells.reverse()  # oldest first, newest at the bottom
@@ -304,7 +308,7 @@ def render_statusline(lefts, project, session=None):
     # cells), so narrow panes behave as before.
     floor = max(16, min(45, width // 3))
     want = min(MAX_COLS, (len(cells) + rows - 1) // rows) if cells else 0
-    reserve = want * MIN_TWO_COL + (want - 1) * COL_GAP if want else 0
+    reserve = want * min_col + (want - 1) * COL_GAP if want else 0
     natural = max(text_width(left) for left in lefts)
     limit = max(floor, min(natural, width - LEFT_GAP - reserve))
     lefts = [middle_elide(left, limit) for left in lefts]
@@ -314,11 +318,11 @@ def render_statusline(lefts, project, session=None):
 
     max_left = max(text_width(left) for left in lefts)
     avail = width - max_left - LEFT_GAP
-    fit_cols = max(1, (avail + COL_GAP) // (MIN_TWO_COL + COL_GAP))
+    fit_cols = max(1, (avail + COL_GAP) // (min_col + COL_GAP))
     ncols = min(want, fit_cols)
     if ncols > 1:
         col_w = min(SEG_WIDTH, (avail - (ncols - 1) * COL_GAP) // ncols)
-        if col_w < MIN_TWO_COL:
+        if col_w < min_col:
             ncols = 1
             col_w = avail
     else:

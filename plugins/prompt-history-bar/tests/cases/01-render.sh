@@ -80,7 +80,7 @@ with open(path, "a", encoding="utf-8") as fh:
         }) + "\n")
 PY
 MULTI_SAMPLE="$(python3 -c 'import json,sys; print(json.dumps({"model":{"display_name":"Claude"},"workspace":{"current_dir":sys.argv[1]}}))' "$MULTI")"
-MULTI_WIDE="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=300 python3 "$SCRIPTS/statusline.py")"
+MULTI_WIDE="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=360 python3 "$SCRIPTS/statusline.py")"
 check "a wide pane uses five history columns" 'printf "%s" "$MULTI_WIDE" | python3 -c "
 import re, sys
 ansi = re.compile(r\"\x1b\[[0-9;]*m\")
@@ -93,7 +93,7 @@ import re, sys, unicodedata
 ansi = re.compile(r\"\x1b\[[0-9;]*m\")
 for line in sys.stdin.read().splitlines():
     w = sum(2 if unicodedata.east_asian_width(c) in (\"W\", \"F\") else 1 for c in ansi.sub(\"\", line))
-    assert w <= 300, (w, line)
+    assert w <= 360, (w, line)
 "'
 MULTI_CAP="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=500 python3 "$SCRIPTS/statusline.py")"
 check "more width does not add columns past five" 'printf "%s" "$MULTI_CAP" | python3 -c "
@@ -102,12 +102,19 @@ ansi = re.compile(r\"\x1b\[[0-9;]*m\")
 row = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines() if \"multi entry 19\" in l]
 assert row and row[0].count(\"❯\") == 5, row
 "'
-MULTI_NARROW="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=260 python3 "$SCRIPTS/statusline.py")"
-check "a column narrower than the minimum is not used" 'printf "%s" "$MULTI_NARROW" | python3 -c "
+MULTI_MID="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=300 python3 "$SCRIPTS/statusline.py")"
+check "a wide pane keeps columns readable instead of squeezing in a fifth" 'printf "%s" "$MULTI_MID" | python3 -c "
 import re, sys
 ansi = re.compile(r\"\x1b\[[0-9;]*m\")
 row = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines() if \"multi entry 19\" in l]
 assert row and row[0].count(\"❯\") == 4, row
+"'
+MULTI_NARROW="$(printf '%s' "$MULTI_SAMPLE" | CLAUDE_HISTORY_WIDTH=200 python3 "$SCRIPTS/statusline.py")"
+check "narrow panes lower the column minimum to fit more columns" 'printf "%s" "$MULTI_NARROW" | python3 -c "
+import re, sys
+ansi = re.compile(r\"\x1b\[[0-9;]*m\")
+row = [ansi.sub(\"\", l) for l in sys.stdin.read().splitlines() if \"multi entry 19\" in l]
+assert row and row[0].count(\"❯\") == 3, row
 "'
 
 # Entries that render empty do not reserve empty columns.
