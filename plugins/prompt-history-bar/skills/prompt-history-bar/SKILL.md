@@ -43,8 +43,8 @@ installed as a plugin, the plugin's only hook is the
 `/prompt-history-bar:prompt-history-bar` command. With no argument it opens a
 pane with the current session's prompts (newest first, up to 200; Esc closes),
 and `/prompt-history-bar:prompt-history-bar full` lists the project's history
-from the newest 200 entries, in segments headed by each session's earliest
-prompt in that window; it runs the bundled script on demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
+from the newest 200 entries, in segments headed by each session's start time
+(its earliest prompt in that window); it runs the bundled script on demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
 as Esc-cancelled prompts, `!` bash inputs and `/model`-style commands.
 
 ## Install
@@ -69,7 +69,7 @@ The installer copies the runtime to `<config>/statusline/prompt-history-bar/`
 and adds or replaces the `statusLine` key in `<config>/settings.json`.
 
 **Ask the user before running it.** This edits their global settings. Show them
-the exact command first, preferably with `--dry-run`:
+the exact command first with `--dry-run`:
 
 ```bash
 python3 .../install.py --dry-run --lang en
@@ -148,8 +148,8 @@ elsewhere.
   `CLAUDE_HISTORY_WIDTH`, or run Claude Code inside tmux.
 - **Prompts from a parent directory appear.** That is intentional inside a git
   repository: if the exact directory has no entries, parents are tried up to the
-  git root (four levels at most). Without a `.git` above it, only the exact
-  directory is matched.
+  git root (four levels at most). If no `.git` is found within those four
+  levels, only the exact directory is matched.
 - **Pasted text shows `[paste]`.** Enable the preview with
   `CLAUDE_HISTORY_PASTE=1`. An input that is only a paste is listed only when
   the preview has a line to show; with the preview off, or when no line has
@@ -190,14 +190,14 @@ careful when screen-sharing or recording.
 
 `statusline.py` reads Claude Code's JSON from stdin, builds up to five left rows,
 and calls `history_bar.render_statusline`. The history reader scans
-`history.jsonl` backwards in 64 KiB blocks and stops as soon as it has enough
-entries for the current project, so a project with recent entries is read from
-the tail of the file.
+`history.jsonl` backwards in 64 KiB blocks and stops early only when the exact
+workspace directory has enough entries; otherwise (for example when entries
+come from a parent directory or the realpath leg) it scans the whole file.
 The status line uses the session's launch directory (`workspace.project_dir`)
 for history lookup, falling back to `current_dir`, so a `cd` in the session does
 not lose the project's history; the left path and branch follow `current_dir`.
 It accepts both the logical project path and its realpath, tries parents up to
-the git root (four levels at most; none when there is no `.git`), and ignores bash-mode inputs (`!...`), UI commands (`/effort`,
+the git root (four levels at most; none when no `.git` is found within those four levels), and ignores bash-mode inputs (`!...`), UI commands (`/effort`,
 `/model`, ...), exit words, stray inputs of at most two characters with no
 letters (`` ` ``, `1`), bare shell commands (`ls`, `git status`), pasted `git status` / `ls -l` output, and inputs that are only image
 placeholders (an input that is only a paste is shown with the preview on, and
