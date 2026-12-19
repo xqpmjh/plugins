@@ -13,7 +13,8 @@ When run as `/prompt-history-bar:prompt-history-bar`:
 - No argument, or `full`: the plugin opens the history pane before this skill
   loads, so this skill is not reached.
 - `--install`: install or check the status line. First look for a `statusLine`
-  entry in `~/.claude/settings.json` that points at
+  entry in `<config>/settings.json` (`<config>` is `$CLAUDE_CONFIG_DIR` when
+  set, otherwise `~/.claude`) that points at
   `statusline/prompt-history-bar/`. If it is there, report that it is installed
   and run the `--dry-run` form to show whether anything would change. If not,
   follow "Install" below, including its ask-first rule.
@@ -21,10 +22,10 @@ When run as `/prompt-history-bar:prompt-history-bar`:
   `install.py --uninstall` from the plugin without a second confirmation, then
   report the result and the settings backup path. Ask once whether to add
   `--purge` (also deletes the runtime copy). If the command fails (a sandbox
-  can refuse the settings backup under `~/.claude/`), say what failed and that
+  can refuse the settings backup under `<config>/`), say what failed and that
   nothing was changed, then give the user this command in a code block to run
   in their own terminal:
-  `python3 ~/.claude/statusline/prompt-history-bar/install.py --uninstall`.
+  `python3 "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline/prompt-history-bar/install.py" --uninstall`.
   Do not retry another way around the restriction.
 - Anything else, apart from the install options listed under "Install" (for
   example `--install --lang zh`): say what the accepted arguments are.
@@ -117,10 +118,10 @@ Set these in the environment that launches Claude Code (for example
 | `DEBUG` | `1` to log width decisions under the state directory |
 
 The status line input JSON does not include terminal dimensions. Width comes
-from tmux when `TMUX_PANE` is set, then from `COLUMNS` (which Claude Code sets
-for status line commands), then `/dev/tty`, then the last successful value,
-then 120. tmux gives the most reliable width; set `CLAUDE_HISTORY_WIDTH` when
-running elsewhere.
+from tmux when running inside it (`TMUX_PANE` selects the pane, otherwise the
+current client), then from `COLUMNS` (which Claude Code sets for status line
+commands), then `/dev/tty`, then the last successful value, then 120. tmux gives
+the most reliable width; set `CLAUDE_HISTORY_WIDTH` when running elsewhere.
 
 ## Troubleshooting
 
@@ -128,7 +129,8 @@ running elsewhere.
   `disableAllHooks: true` in settings (it disables the status line too), and
   check that managed settings are not overriding `statusLine`.
 - **Only the left column appears.** The current project has no entries in
-  `history.jsonl`, or the file is missing. Visiting a project creates entries.
+  `history.jsonl` after filtering, the file is missing, or the pane is too narrow
+  for a history column (see "How it works"). Visiting a project creates entries.
 - **The right column is misaligned.** Width detection failed. Set
   `CLAUDE_HISTORY_WIDTH`, or run Claude Code inside tmux.
 - **Prompts from a parent directory appear.** That is intentional inside a git
@@ -142,7 +144,7 @@ running elsewhere.
   the session transcript; before the reply, or without a transcript, it is the
   command after the paste's shell prompt. `[paste]` appears only next to typed text.
 - **Uninstall.** Run
-  `python3 ~/.claude/statusline/prompt-history-bar/install.py --uninstall [--purge]`,
+  `python3 "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline/prompt-history-bar/install.py" --uninstall [--purge]`,
   or `install.py --uninstall --purge` from the skill directory. The
   `uninstall.sh` wrapper in either directory does the same thing.
 
