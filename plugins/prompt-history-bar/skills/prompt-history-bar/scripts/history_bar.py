@@ -295,8 +295,7 @@ def render_statusline(lefts, project, session=None):
 
     rows = len(lefts)
     width = pane_width()
-    # Minimum column width scales with the pane (about a sixth, capped 36..52)
-    # so narrow panes get more columns and wide panes keep columns readable.
+    # Column minimum scales with pane width (36..52): narrow panes get more columns, wide ones stay readable.
     min_col = max(MIN_TWO_COL, min(MIN_TWO_COL_CAP, width // 6))
     scoped = session if SCOPE == "session" and session else None
     max_cols = min(MAX_COLS, max(1, (width + COL_GAP) // (min_col + COL_GAP)))
