@@ -91,11 +91,15 @@ Without `--force`, the installer refuses to overwrite an existing `statusLine`
 that points somewhere else. Every write is backed up as
 `settings.json.bak.YYYYMMDD-HHMMSS` and validated before it replaces the file.
 
-Re-running the installer with different flags builds a different `statusLine`
-command, which the helper treats as a conflict and refuses without `--force`.
+Re-running the installer with different `--lang`, `--paste` or `--session`
+flags builds a different `statusLine` command, which the helper treats as a
+conflict and refuses without `--force`. `--refresh` changes only
+`refreshInterval`, so a new value is applied on re-run without `--force`
+(omitting it clears it).
 To refresh the runtime files only, repeat the flags from the original install
-(for example `--lang zh --paste`). To change them deliberately, pass the new
-flags together with `--force`; the settings file is backed up first.
+(for example `--lang zh --paste`). To change the command flags deliberately,
+pass the new flags together with `--force`; the settings file is backed up
+first.
 
 After installing, start a new Claude Code session or reload settings. The status
 line is skipped until the workspace trust prompt is accepted.
@@ -176,7 +180,8 @@ careful when screen-sharing or recording.
 `statusline.py` reads Claude Code's JSON from stdin, builds up to five left rows,
 and calls `history_bar.render_statusline`. The history reader scans
 `history.jsonl` backwards in 64 KiB blocks and stops as soon as it has enough
-entries for the current project, so its cost does not grow with the file size.
+entries for the current project, so a project with recent entries is read from
+the tail of the file.
 The status line uses the session's launch directory (`workspace.project_dir`)
 for history lookup, falling back to `current_dir`, so a `cd` in the session does
 not lose the project's history; the left path and branch follow `current_dir`.
