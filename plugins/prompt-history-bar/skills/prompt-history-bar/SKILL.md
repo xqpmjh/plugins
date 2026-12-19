@@ -21,7 +21,7 @@ When run as `/prompt-history-bar:prompt-history-bar`:
   set), so the result shows whether anything would change. If not,
   follow "Install" below, including its ask-first rule.
 - `--uninstall`: remove the status line. Typing the flag is the request, so run
-  `install.py --uninstall` from the plugin without a second confirmation, then
+  `python3 ${CLAUDE_PLUGIN_ROOT}/skills/prompt-history-bar/scripts/install.py --uninstall` from the plugin without a second confirmation, then
   report the result and the settings backup path. Ask once whether to add
   `--purge` (also deletes the runtime copy). If the command fails (a sandbox
   can refuse the settings backup under `<config>/`), say what failed and that
@@ -153,11 +153,13 @@ elsewhere.
   the preview has a line to show; with the preview off, or when no line has
   readable text, it is skipped. The preview is the agent's first reply line from
   the session transcript; before the reply, or without a transcript, it is the
-  command after the paste's shell prompt. `[paste]` appears only next to typed text.
+  first line of the pasted content (a leading shell prompt is stripped).
+  `[paste]` appears only next to typed text.
 - **Uninstall.** Run
   `python3 "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/statusline/prompt-history-bar/install.py" --uninstall [--purge]`,
-  or `install.py --uninstall --purge` from the skill directory. The
-  `uninstall.sh` wrapper in either directory does the same thing.
+  or `python3 scripts/install.py --uninstall --purge` from the skill directory. The
+  `scripts/uninstall.sh` wrapper in the skill directory, or `uninstall.sh` in the
+  runtime directory, does the same thing.
 
 ## Privacy
 
