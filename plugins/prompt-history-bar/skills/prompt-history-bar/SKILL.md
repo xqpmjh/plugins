@@ -16,7 +16,9 @@ When run as `/prompt-history-bar:prompt-history-bar`:
   entry in `<config>/settings.json` (`<config>` is `$CLAUDE_CONFIG_DIR` when
   set, otherwise `~/.claude`) that points at
   `statusline/prompt-history-bar/`. If it is there, report that it is installed
-  and run the `--dry-run` form to show whether anything would change. If not,
+  and run `install.py --dry-run` with the same options that produced the
+  existing `statusLine` entry (including `--refresh` when `refreshInterval` is
+  set), so the result shows whether anything would change. If not,
   follow "Install" below, including its ask-first rule.
 - `--uninstall`: remove the status line. Typing the flag is the request, so run
   `install.py --uninstall` from the plugin without a second confirmation, then
@@ -40,8 +42,9 @@ status line script makes no network requests and registers no hooks; when
 installed as a plugin, the plugin's only hook is the
 `/prompt-history-bar:prompt-history-bar` command. With no argument it opens a
 pane with the current session's prompts (newest first, up to 200; Esc closes),
-and `/prompt-history-bar:prompt-history-bar full` lists every session of the
-project in segments by start time; it runs the bundled script on demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
+and `/prompt-history-bar:prompt-history-bar full` lists the project's history
+from the newest 200 entries, in segments headed by each session's earliest
+prompt in that window; it runs the bundled script on demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
 as Esc-cancelled prompts, `!` bash inputs and `/model`-style commands.
 
 ## Install
@@ -101,8 +104,10 @@ To refresh the runtime files only, repeat the flags from the original install
 pass the new flags together with `--force`; the settings file is backed up
 first.
 
-After installing, start a new Claude Code session or reload settings. The status
-line is skipped until the workspace trust prompt is accepted.
+A first install (which adds the `statusLine` key) takes effect in a new Claude
+Code session or after reloading settings; refreshing the runtime files with the
+same `statusLine` command is picked up on the next refresh. The status line is
+skipped until the workspace trust prompt is accepted.
 
 ## Configuration
 
@@ -122,10 +127,12 @@ Set these in the environment that launches Claude Code (for example
 | `DEBUG` | `1` to log width decisions under the state directory |
 
 The status line input JSON does not include terminal dimensions. Width comes
-from tmux when running inside it (`TMUX_PANE` selects the pane, otherwise the
-current client), then from `COLUMNS` (which Claude Code sets for status line
-commands), then `/dev/tty`, then the last successful value, then 120. tmux gives
-the most reliable width; set `CLAUDE_HISTORY_WIDTH` when running elsewhere.
+from `CLAUDE_HISTORY_WIDTH` when set; otherwise from tmux when running inside it
+(`TMUX_PANE` selects the pane, otherwise the current client), then from
+`COLUMNS` (which Claude Code sets for status line commands), then `/dev/tty`,
+then the last cached successful value, then 120. tmux gives the most reliable
+automatic width; set `CLAUDE_HISTORY_WIDTH` to override it or when running
+elsewhere.
 
 ## Troubleshooting
 
@@ -134,7 +141,7 @@ the most reliable width; set `CLAUDE_HISTORY_WIDTH` when running elsewhere.
   check that managed settings are not overriding `statusLine`.
 - **Only the left column appears.** The current project has no entries in
   `history.jsonl` after filtering, the file is missing, or the pane is too narrow
-  for a history column (see "How it works"). Visiting a project creates entries.
+  for a history column (see "How it works"). Entering a prompt creates entries.
 - **The right column is misaligned.** Width detection failed. Set
   `CLAUDE_HISTORY_WIDTH`, or run Claude Code inside tmux.
 - **Prompts from a parent directory appear.** That is intentional inside a git
