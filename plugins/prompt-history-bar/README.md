@@ -237,7 +237,7 @@ stripped and the command after it is shown. A line that is only a prompt is
 skipped in favour of the next non-empty line. Bare `#` and `>` are not prompt
 signals, so script comments and quoted lines still preview.
 
-With enough entries the history uses up to five columns (each 36–60 cells,
+With enough entries the history uses up to five columns (each 45–60 cells,
 gap 6), aligned to the terminal edge; the column count grows with the pane
 width. With fewer it uses a single column that starts right after the left rows
 and takes all the remaining width, so the middle of the pane is not left empty.
