@@ -8,7 +8,11 @@ The contract is an untested rule draft until the comparison evaluation below has
 
 ## Install
 
-agent-output-formatter is a skills-directory plugin: any folder under `~/.claude/skills/` with a `.claude-plugin/plugin.json` loads as a plugin in every session; there is no marketplace install, only a symlink. Link it in:
+agent-output-formatter is listed in this repository's marketplace (`.claude-plugin/marketplace.json`) and is also a skills-directory plugin: any folder under `~/.claude/skills/` with a `.claude-plugin/plugin.json` loads as a plugin in every session. Install it from the marketplace, or link it in:
+
+```
+/plugin install agent-output-formatter@xqpmjh-plugins
+```
 
 ```
 ln -s <clone>/plugins/agent-output-formatter ~/.claude/skills/agent-output-formatter
