@@ -10,7 +10,7 @@
 #   echo PROMPT | agent-run ...
 #
 # -k SESSION_KEY reuses a named session across runs (state/sessions/<agent>/<key>.json)
-# so later tasks resume the conversation and prompt cache instead of starting fresh.
+# so later tasks resume the same conversation instead of starting fresh.
 #
 # Adapters live in scripts/adapters/<agent>.sh and are sourced here.
 set -u
@@ -71,6 +71,9 @@ if (( list_agents )); then
   exit 0
 fi
 
+if [[ -z "$agent" || "$agent" == *[^A-Za-z0-9_-]* ]]; then
+  die "invalid agent: ${agent} (allowed: letters, digits, _ -)"
+fi
 adapter_file="${ADAPTERS_DIR}/${agent}.sh"
 if [[ ! -f "$adapter_file" ]]; then
   available=()
@@ -147,9 +150,18 @@ adapter_run >"$tmp_out" 2>"$tmp_err"
 adapter_rc=$?
 
 if (( dry_run )); then
-  python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8")), ensure_ascii=False, indent=2))' "$tmp_out" 2>/dev/null || cat "$tmp_out"
+  AG_RC="$adapter_rc" python3 -I -c 'import json, os, sys
+try:
+    doc = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    print(open(sys.argv[1], encoding="utf-8", errors="replace").read(), end="")
+    sys.exit(1)
+print(json.dumps(doc, ensure_ascii=False, indent=2))
+rc = int(os.environ.get("AG_RC", "0") or 0)
+sys.exit(0 if rc == 0 and not doc.get("is_error") else 1)' "$tmp_out"
+  dry_exit=$?
   [[ -s "$tmp_err" ]] && cat "$tmp_err" >&2
-  exit 0
+  exit $dry_exit
 fi
 
 AG_AGENT="$agent" AG_LABEL="$label" AG_MODEL="$model" AG_EFFORT="$effort" \
@@ -219,6 +231,7 @@ else:
     credits_run = raw_credits
 
 rec = {
+    **parsed,
     "ts": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "agent": os.environ.get("AG_AGENT", ""),
     "label": os.environ.get("AG_LABEL") or None,
@@ -232,7 +245,6 @@ rec = {
     "session_key": os.environ.get("AG_SESSION_KEY") or None,
     "resumed": resumed,
     "credits_run": credits_run,
-    **parsed,
 }
 
 print(json.dumps(rec, ensure_ascii=False, indent=2))

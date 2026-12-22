@@ -2,7 +2,7 @@
 
 Delegate self-contained tasks to local external agent CLIs through one headless runner and a normalized quota ledger. v0.1 ships one adapter, `qoder`: Qoder CLI CN (`qoderclicn`, bundled with the QwenWorkCN desktop app), which spends the Qoder CN account's own Credits.
 
-Status: v0.1.2. Verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. The test suite drives a fake CLI and spends no Credits.
+Status: verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. The test suite drives a fake CLI and spends no Credits.
 
 ## Skills
 
@@ -11,6 +11,7 @@ Status: v0.1.2. Verified 2026-12-22 inside Claude Code's Bash sandbox through th
 
 ## Prerequisites
 
+- `zsh` and `python3` (standard library only) are required by the runner and adapters.
 - Qoder CLI CN is installed and logged in: `/Applications/QwenWorkCN.app/Contents/Resources/bin/qoderclicn status` reports the account, and `--list-models` lists models. Set `QODERCLICN_BIN` to point at another `qoderclicn` binary.
 - The checkout lives at `~/Codes/xqpmjh/plugins` (the sandbox exemption needs a stable path; the plugin cache path changes with every version).
 - In `~/.claude/settings.json`:
@@ -73,12 +74,13 @@ Printed record fields: `ts`, `agent`, `label`, `model`, `reasoning_effort`, `cwd
 
 ## Adapters
 
-v0.1 has `qoder` only. Other local agents (Codex, Cursor, Trae) and the QwenWork QwenWork CLI do not yet have a verified headless call plus usage output, so they are not adapters. `scripts/adapters/_template.sh` documents the contract: globals `adapter_name`, `adapter_default_model`, `adapter_default_effort`, `adapter_default_permission`, `adapter_allowed_permissions`; required function `adapter_run` printing one normalized JSON object; optional `adapter_list_models`. `agent-run` validates the prompt/cwd/permission mode, calls the adapter, augments metadata, prints and logs the record.
+v0.1 has `qoder` only. Other local agents (Codex, Cursor, Trae) and the QwenWork CLI do not yet have a verified headless call plus usage output, so they are not adapters. `scripts/adapters/_template.sh` is the starting stub: globals `adapter_name`, `adapter_default_model`, `adapter_default_effort`, `adapter_default_permission`, `adapter_allowed_permissions`; required function `adapter_run` (inputs `AD_PROMPT`, `AD_MODEL`, `AD_EFFORT`, `AD_CWD`, `AD_PERM`, `AD_MAX_TURNS`, `AD_DRY_RUN`, `AD_RESUME_SESSION`); optional `adapter_list_models`. `adapter_run` prints one normalized JSON object with keys `is_error`, `result`, `error`, `error_code`, `subtype`, `stop_reason`, `num_turns`, `duration_ms`, `duration_api_ms`, `credits`, `credits_scope` (`run` or `session`, cumulative), `cost_usd`, `usage_source`, `models`, `session_id`, and exits with the underlying CLI's status. When `AD_DRY_RUN=1` it must not call the CLI and prints `{"dry_run": true, "agent": "<name>", "command": [...]}`. `agent-run` validates the agent name, prompt, cwd, permission mode and session key, calls the adapter, augments metadata (adapter keys cannot override runner metadata), prints the record and logs it.
 
 ## Limits
 
 - Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field log `usage_source: "unknown"` and `credits: null`.
 - The prompt is passed to `qoderclicn` as an argument (`-p`); extremely large prompts are bounded by the OS argument limit.
 - Long tasks can be launched with `run_in_background: true` from Claude Code; the runner itself is synchronous and does not poll.
-- `state/` holds local run history (`runs.jsonl`) and named session maps (`sessions/<agent>/<key>.json`), is written 0600 inside 0700 directories, keeps metadata only by default (`AGENT_DELEGATE_LOG_CONTENT=1` opts into storing prompt/result/error text), and is never committed.
+- `state/` holds local run history (`runs.jsonl`) and named session maps (`sessions/<agent>/<key>.json`), is written 0600 inside 0700 directories, keeps metadata only by default (`AGENT_DELEGATE_LOG_CONTENT=1` opts into storing prompt/result/error text), and is never committed. `AGENT_DELEGATE_STATE_DIR` overrides the `state/` location.
+- `--dry-run` exits 1 when the adapter cannot resolve its CLI or prints an error object (no state is written).
 - Reusing a session key carries the conversation history into later calls; use a separate key or `--new-session` when the task must not see earlier context.

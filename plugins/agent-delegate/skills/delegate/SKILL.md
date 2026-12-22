@@ -55,7 +55,7 @@ Do not delegate ordinary work this session can finish itself.
   shows 300 Credits on qoder.cn). Sum recent spend before large batches:
 
   ```bash
-  python3 -I -c "import json; print(sum((r.get('credits_run') if r.get('credits_run') is not None else r.get('credits')) or 0 for r in map(json.loads, open('$HOME/Codes/xqpmjh/plugins/plugins/agent-delegate/state/runs.jsonl'))))"
+  python3 -I -c "import json; print(sum(r['credits_run'] if r.get('credits_run') is not None else (0 if r.get('credits_scope') == 'session' else (r.get('credits') or 0)) for r in map(json.loads, open('$HOME/Codes/xqpmjh/plugins/plugins/agent-delegate/state/runs.jsonl'))))"
   ```
 
 - Prompts leave the machine to the agent's cloud; `state/runs.jsonl` keeps metadata only

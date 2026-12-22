@@ -8,7 +8,7 @@ One Claude Code plugin, **agent-delegate** (this directory, `plugins/agent-deleg
 
 ```zsh
 zsh tests/run.sh                 # prints "N passed, M failed"; exit 1 on failure
-zsh -n scripts/agent-run scripts/adapters/qoder.sh scripts/adapters/_template.sh
+for f in scripts/agent-run scripts/adapters/qoder.sh scripts/adapters/_template.sh; do zsh -n "$f" || exit 1; done
 claude plugin validate .         # non-strict; the root CLAUDE.md triggers a strict-mode warning
 ```
 
@@ -16,9 +16,9 @@ claude plugin validate .         # non-strict; the root CLAUDE.md triggers a str
 
 ## Architecture
 
-- `scripts/agent-run` — zsh CLI and the only stable entry point. Parses options, sources `scripts/adapters/<agent>.sh`, fills omitted `-m/-r/-P` from the adapter's defaults, validates `-P` against `adapter_allowed_permissions`, resolves `-w` (default `$PWD`), resolves `-k SESSION_KEY` to a stored session id (`state/sessions/<agent>/<key>.json`, skipped by `--new-session`), reads the prompt from args or stdin, calls `adapter_run` with `AD_RESUME_SESSION`, and merges the adapter's normalized JSON with run metadata (`ts`, `agent`, `label`, `prompt_preview`, `exit_code`, `ok`, `session_key`, `resumed`, `credits_run`). Prints the full record and appends one JSON line to `${AGENT_DELEGATE_STATE_DIR:-plugins/agent-delegate/state}/runs.jsonl` (dir 0700, file 0600); the logged line drops `prompt_preview`, `result` and `error` unless `AGENT_DELEGATE_LOG_CONTENT=1`. Exit 0 when `ok`, 1 when `is_error` or the adapter exits nonzero, 2 on usage errors.
+- `scripts/agent-run` — zsh CLI and the only stable entry point. Parses options, validates the agent name (`[A-Za-z0-9_-]`) before sourcing `scripts/adapters/<agent>.sh`, fills omitted `-m/-r/-P` from the adapter's defaults, validates `-P` against `adapter_allowed_permissions`, resolves `-w` (default `$PWD`), resolves `-k SESSION_KEY` to a stored session id (`state/sessions/<agent>/<key>.json`, skipped by `--new-session`), reads the prompt from args or stdin, calls `adapter_run` with `AD_RESUME_SESSION`, and merges the adapter's normalized JSON with run metadata (`ts`, `agent`, `label`, `prompt_preview`, `exit_code`, `ok`, `session_key`, `resumed`, `credits_run`; runner fields win over same-named adapter keys). Prints the full record and appends one JSON line to `${AGENT_DELEGATE_STATE_DIR:-plugins/agent-delegate/state}/runs.jsonl` (dir 0700, file 0600); the logged line drops `prompt_preview`, `result` and `error` unless `AGENT_DELEGATE_LOG_CONTENT=1`. Exit 0 when `ok`, 1 when `is_error` or the adapter exits nonzero, 2 on usage errors. `--dry-run` prints the adapter's dry-run JSON, writes no state, and exits 1 if the adapter reports `is_error` or exits nonzero.
 - `scripts/adapters/qoder.sh` — resolves `qoderclicn` (`QODERCLICN_BIN`, then the QwenWorkCN app bundle, then `qoderclicn`/`qodercn` on `PATH`), runs `-p <prompt> -o json -w <cwd> --permission-mode <perm>` plus `-r <id>` when resuming, `-m`, `--reasoning-effort`, `--max-turns`, and maps the CLI's result JSON (`result`, `is_error`, `errors`, `error_code`, `total_credits`, `total_cost_usd`, `modelUsage`, `session_id`, `duration_ms`, ...) into the normalized record. `total_credits` is session-cumulative, so the adapter emits `credits_scope: "session"`; `AD_DRY_RUN=1` prints `{"dry_run":true,"command":[...]}` and does not invoke the CLI.
-- `scripts/adapters/_template.sh` — contract for new adapters; excluded from `--list-agents` by the `[!_]*.sh` pattern.
+- `scripts/adapters/_template.sh` — contract stub for new adapters (full contract in README.md "Adapters"); excluded from `--list-agents` by the `[!_]*.sh` pattern.
 - `skills/delegate/SKILL.md` — auto-triggered delegation contract (when to delegate, self-contained prompt, bare command, verification, budget, concurrency).
 - `skills/qoder/SKILL.md` — explicit `/agent-delegate:qoder` wrapper with Qoder defaults and model list.
 - `state/runs.jsonl` — runtime ledger (git-ignored via the plugin's `.gitignore`); do not commit.

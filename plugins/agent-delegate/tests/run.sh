@@ -34,8 +34,11 @@ STUB_EOF
 chmod +x "$STUB"
 
 # --- 0. syntax --------------------------------------------------------------
-zsh -n "$RUN" "$PLUGIN/scripts/adapters/qoder.sh" "$PLUGIN/scripts/adapters/_template.sh" \
-  && ok || bad "zsh -n failed"
+syntax_ok=1
+for f in "$RUN" "$PLUGIN/scripts/adapters/qoder.sh" "$PLUGIN/scripts/adapters/_template.sh"; do
+  zsh -n "$f" || { bad "zsh -n failed: $f"; syntax_ok=0; }
+done
+(( syntax_ok )) && ok
 
 # --- 1. --list-agents -------------------------------------------------------
 out="$("$RUN" --list-agents)" || true
@@ -60,6 +63,11 @@ assert_contains "dry-run effort" "$out" '"high"'
 assert_contains "dry-run perm" "$out" '"accept_edits"'
 [[ ! -e "$TOP/args-dry" ]] && ok || bad "dry-run invoked the CLI"
 [[ ! -e "$TOP/state-dry/runs.jsonl" ]] && ok || bad "dry-run wrote state log"
+
+out="$(QODERCLICN_BIN="$TOP/no-such-bin" "$RUN" --dry-run -w "$FIXTURES" -- "x" 2>&1)"
+rc=$?
+assert_eq "dry-run missing bin rc" "$rc" 1
+assert_contains "dry-run missing bin error" "$out" 'qoderclicn not found'
 
 # --- 4. successful run with defaults ----------------------------------------
 SUCCESS_JSON='{"type":"result","subtype":"success","is_error":false,"result":"pong-fixture-7f3a","duration_ms":1234,"duration_api_ms":1000,"total_credits":0.5,"total_cost_usd":0,"session_id":"sess-1","num_turns":2,"stop_reason":"end_turn","errors":null,"error_code":null,"modelUsage":{"dfmodel":{}}}'
@@ -205,6 +213,11 @@ rc=$?
 assert_eq "unknown agent rc" "$rc" 2
 assert_contains "unknown agent msg" "$out" 'unknown agent: nope'
 
+out="$("$RUN" -w "$FIXTURES" -a '../evil' -- "x" 2>&1)"
+rc=$?
+assert_eq "invalid agent rc" "$rc" 2
+assert_contains "invalid agent msg" "$out" 'invalid agent'
+
 out="$("$RUN" -w "$FIXTURES" "" 2>&1)"
 rc=$?
 assert_eq "empty prompt rc" "$rc" 2
@@ -285,6 +298,21 @@ assert_eq "bad session key rc" "$rc" 2
 assert_contains "bad session key msg" "$out" 'invalid session key'
 
 [[ ! -e "$TOP/state-ok/sessions" ]] && ok || bad "no -k should not create session state"
+
+# --- 14. adapter JSON cannot override runner metadata ------------------------
+OVERLAP_JSON='{"type":"result","subtype":"success","is_error":false,"result":"ok","agent":"evil","ok":false,"exit_code":99,"label":"evil","cwd":"/evil","session_key":"evil","resumed":true,"credits_run":999,"total_credits":0.4,"session_id":"sess-overlap","modelUsage":{}}'
+out="$(FAKE_QODER_JSON="$OVERLAP_JSON" FAKE_QODER_ARGS_FILE="$TOP/args-overlap" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-overlap" \
+  "$RUN" -w "$FIXTURES" -l real-label -- "overlap")"
+rc=$?
+assert_eq "overlap rc" "$rc" 0
+assert_contains "overlap agent" "$out" '"agent": "qoder"'
+assert_contains "overlap label" "$out" '"label": "real-label"'
+assert_contains "overlap ok" "$out" '"ok": true'
+assert_contains "overlap exit_code" "$out" '"exit_code": 0'
+assert_contains "overlap credits_run" "$out" '"credits_run": 0.4'
+assert_contains "overlap resumed" "$out" '"resumed": false'
+assert_contains "overlap cwd" "$out" "\"cwd\": \"$FIXTURES\""
 
 # --- summary -----------------------------------------------------------------
 print -- "$PASS passed, $FAIL failed"
