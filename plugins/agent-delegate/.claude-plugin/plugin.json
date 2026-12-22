@@ -1,0 +1,16 @@
+{
+  "name": "agent-delegate",
+  "version": "0.1.0",
+  "description": "Delegate self-contained tasks to local external agent CLIs through one headless runner and normalized quota ledger. v0.1 adapter: Qoder CN CLI (qoderclicn, its own Credits), default DeepSeek-Flash with reasoning effort high; /agent-delegate:qoder runs a task on Qoder.",
+  "author": {
+    "name": "xqpmjh",
+    "url": "https://github.com/xqpmjh"
+  },
+  "license": "MIT",
+  "keywords": [
+    "delegation",
+    "agents",
+    "qoder",
+    "quota"
+  ]
+}

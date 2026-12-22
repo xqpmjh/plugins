@@ -1,0 +1,183 @@
+#!/bin/zsh
+# Unified headless runner for local external agent CLIs.
+# One normalized JSON record per run is appended to <plugin>/state/runs.jsonl.
+#
+# Usage:
+#   agent-run [-a AGENT] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]
+#             [-t MAX_TURNS] [-l LABEL] [--dry-run] [--list-agents] [--list-models] [--] PROMPT
+#   echo PROMPT | agent-run ...
+#
+# Adapters live in scripts/adapters/<agent>.sh and are sourced here.
+set -u
+
+SCRIPT_DIR="${0:A:h}"
+PLUGIN_DIR="${SCRIPT_DIR:h}"
+ADAPTERS_DIR="${SCRIPT_DIR}/adapters"
+STATE_DIR="${AGENT_DELEGATE_STATE_DIR:-${PLUGIN_DIR}/state}"
+LOG="${STATE_DIR}/runs.jsonl"
+
+usage() {
+  print -u2 -- "usage: agent-run [-a AGENT] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]"
+  print -u2 -- "                 [-t MAX_TURNS] [-l LABEL] [--dry-run] [--list-agents] [--list-models] [--] PROMPT"
+}
+die() { print -u2 -- "agent-run: $*"; exit 2 }
+
+agent="qoder"
+model=""
+effort=""
+cwd=""
+perm=""
+max_turns=""
+label=""
+dry_run=0
+list_agents=0
+list_models=0
+
+while (( $# > 0 )); do
+  case "$1" in
+    --) shift; break ;;
+    --list-agents) list_agents=1; shift ;;
+    --list-models) list_models=1; shift ;;
+    --dry-run) dry_run=1; shift ;;
+    -a) (( $# >= 2 )) || die "-a needs a value"; agent="$2"; shift 2 ;;
+    -m) (( $# >= 2 )) || die "-m needs a value"; model="$2"; shift 2 ;;
+    -r) (( $# >= 2 )) || die "-r needs a value"; effort="$2"; shift 2 ;;
+    -w) (( $# >= 2 )) || die "-w needs a value"; cwd="$2"; shift 2 ;;
+    -P) (( $# >= 2 )) || die "-P needs a value"; perm="$2"; shift 2 ;;
+    -t) (( $# >= 2 )) || die "-t needs a value"; max_turns="$2"; shift 2 ;;
+    -l) (( $# >= 2 )) || die "-l needs a value"; label="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    --*) die "unknown option: $1" ;;
+    -?*) die "unknown option: $1" ;;
+    *) break ;;
+  esac
+done
+
+if (( list_agents )); then
+  for f in "${ADAPTERS_DIR}"/[!_]*.sh(N); do
+    source "$f"
+    print -r -- "${adapter_name}	model=${adapter_default_model}	effort=${adapter_default_effort}	permission=${adapter_default_permission}"
+  done
+  exit 0
+fi
+
+adapter_file="${ADAPTERS_DIR}/${agent}.sh"
+if [[ ! -f "$adapter_file" ]]; then
+  available=()
+  for f in "${ADAPTERS_DIR}"/[!_]*.sh(N); do available+=("${${f:t}%.sh}"); done
+  die "unknown agent: ${agent} (available: ${(j:, :)available:-none})"
+fi
+source "$adapter_file"
+if (( ! $+functions[adapter_run] )); then
+  die "adapter ${agent} does not define adapter_run"
+fi
+
+if (( list_models )); then
+  if (( $+functions[adapter_list_models] )); then
+    adapter_list_models
+    exit $?
+  fi
+  die "adapter ${agent} does not define adapter_list_models"
+fi
+
+model="${model:-$adapter_default_model}"
+effort="${effort:-$adapter_default_effort}"
+perm="${perm:-$adapter_default_permission}"
+cwd="${cwd:-$PWD}"
+[[ -d "$cwd" ]] || die "cwd is not a directory: $cwd"
+cwd="${cwd:A}"
+
+if (( $# > 0 )); then
+  prompt="$*"
+else
+  prompt="$(cat)"
+fi
+[[ "$prompt" == *[![:space:]]* ]] || die "empty prompt"
+preview="${prompt[1,200]}"
+
+AD_PROMPT="$prompt"
+AD_MODEL="$model"
+AD_EFFORT="$effort"
+AD_CWD="$cwd"
+AD_PERM="$perm"
+AD_MAX_TURNS="$max_turns"
+AD_DRY_RUN=$dry_run
+
+tmp_out="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.out.XXXXXX")" || die "mktemp failed"
+tmp_err="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.err.XXXXXX")" || die "mktemp failed"
+trap 'rm -f "$tmp_out" "$tmp_err"' EXIT
+
+adapter_run >"$tmp_out" 2>"$tmp_err"
+adapter_rc=$?
+
+if (( dry_run )); then
+  python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8")), ensure_ascii=False, indent=2))' "$tmp_out" 2>/dev/null || cat "$tmp_out"
+  [[ -s "$tmp_err" ]] && cat "$tmp_err" >&2
+  exit 0
+fi
+
+AG_AGENT="$agent" AG_LABEL="$label" AG_MODEL="$model" AG_EFFORT="$effort" \
+AG_CWD="$cwd" AG_PERM="$perm" AG_PREVIEW="$preview" AG_RC="$adapter_rc" \
+python3 -I - "$tmp_out" "$LOG" <<'PY'
+import datetime, json, os, sys
+
+out_path, log_path = sys.argv[1], sys.argv[2]
+text = open(out_path, encoding="utf-8", errors="replace").read().strip()
+parsed = None
+for line in reversed(text.splitlines()):
+    line = line.strip()
+    if line.startswith("{"):
+        try:
+            cand = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(cand, dict):
+            parsed = cand
+            break
+if parsed is None:
+    parsed = {"is_error": True, "error": "adapter produced no JSON object", "usage_source": "unknown"}
+
+defaults = {
+    "is_error": True, "result": None, "error": None, "error_code": None,
+    "subtype": None, "stop_reason": None, "num_turns": None,
+    "duration_ms": None, "duration_api_ms": None, "credits": None,
+    "cost_usd": None, "usage_source": "unknown", "models": [], "session_id": None,
+}
+for k, v in defaults.items():
+    parsed.setdefault(k, v)
+
+rc = int(os.environ.get("AG_RC", "0") or 0)
+if rc != 0 and not parsed.get("is_error"):
+    parsed["is_error"] = True
+    if not parsed.get("error"):
+        parsed["error"] = "adapter exited with %d" % rc
+is_error = bool(parsed.get("is_error"))
+ok = (not is_error) and rc == 0
+
+rec = {
+    "ts": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "agent": os.environ.get("AG_AGENT", ""),
+    "label": os.environ.get("AG_LABEL") or None,
+    "model": os.environ.get("AG_MODEL") or None,
+    "reasoning_effort": os.environ.get("AG_EFFORT") or None,
+    "cwd": os.environ.get("AG_CWD", ""),
+    "permission_mode": os.environ.get("AG_PERM") or None,
+    "prompt_preview": os.environ.get("AG_PREVIEW", ""),
+    "exit_code": rc,
+    "ok": ok,
+    **parsed,
+}
+
+try:
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    with open(log_path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+except OSError as exc:
+    sys.stderr.write("agent-run: cannot write state log %s: %s\n" % (log_path, exc))
+
+print(json.dumps(rec, ensure_ascii=False, indent=2))
+sys.exit(0 if ok else 1)
+PY
+py_rc=$?
+[[ -s "$tmp_err" ]] && cat "$tmp_err" >&2
+exit $py_rc
