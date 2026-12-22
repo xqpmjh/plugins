@@ -7,6 +7,7 @@
 #   adapter_default_model       default for -m (empty allowed)
 #   adapter_default_effort      default for -r (empty allowed)
 #   adapter_default_permission  default for -P
+#   adapter_allowed_permissions zsh array of accepted -P values (default: accept_edits dont_ask)
 #
 # Functions:
 #   adapter_run                 required. Called with AD_PROMPT, AD_MODEL, AD_EFFORT,
@@ -27,6 +28,7 @@ adapter_name="_template"
 adapter_default_model=""
 adapter_default_effort=""
 adapter_default_permission="accept_edits"
+adapter_allowed_permissions=(accept_edits dont_ask)
 
 adapter_run() {
   print -u2 -- "adapter _template is not implemented"

@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Unified headless runner for local external agent CLIs.
-# One normalized JSON record per run is appended to <plugin>/state/runs.jsonl.
+# One normalized JSON record per run is appended to <plugin>/state/runs.jsonl
+# (metadata only by default; set AGENT_DELEGATE_LOG_CONTENT=1 to keep prompt/result/error text).
 #
 # Usage:
 #   agent-run [-a AGENT] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]
@@ -83,6 +84,15 @@ fi
 model="${model:-$adapter_default_model}"
 effort="${effort:-$adapter_default_effort}"
 perm="${perm:-$adapter_default_permission}"
+typeset -a allowed_perms
+if (( ${+adapter_allowed_permissions} )); then
+  allowed_perms=("${adapter_allowed_permissions[@]}")
+else
+  allowed_perms=(accept_edits dont_ask)
+fi
+if (( ! ${allowed_perms[(Ie)$perm]} )); then
+  die "permission mode '${perm}' is not allowed for ${agent} (allowed: ${(j:, :)allowed_perms})"
+fi
 cwd="${cwd:-$PWD}"
 [[ -d "$cwd" ]] || die "cwd is not a directory: $cwd"
 cwd="${cwd:A}"
@@ -168,14 +178,28 @@ rec = {
     **parsed,
 }
 
+print(json.dumps(rec, ensure_ascii=False, indent=2))
+
+log_rec = rec
+if os.environ.get("AGENT_DELEGATE_LOG_CONTENT") != "1":
+    log_rec = {k: v for k, v in rec.items() if k not in ("prompt_preview", "result", "error")}
 try:
-    os.makedirs(os.path.dirname(log_path), exist_ok=True)
-    with open(log_path, "a", encoding="utf-8") as f:
-        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    state_dir = os.path.dirname(log_path) or "."
+    os.makedirs(state_dir, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(state_dir, 0o700)
+    except OSError:
+        pass
+    fd = os.open(log_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+    except OSError:
+        pass
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
+        f.write(json.dumps(log_rec, ensure_ascii=False) + "\n")
 except OSError as exc:
     sys.stderr.write("agent-run: cannot write state log %s: %s\n" % (log_path, exc))
 
-print(json.dumps(rec, ensure_ascii=False, indent=2))
 sys.exit(0 if ok else 1)
 PY
 py_rc=$?

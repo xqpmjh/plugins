@@ -31,7 +31,7 @@ Do not delegate ordinary work this session can finish itself.
    zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder -w <dir> -l <label> -- "<prompt>"
    ```
 
-   Options: `-m MODEL`, `-r low|medium|high|xhigh|max`, `-P accept_edits|dont_ask|bypass_permissions`,
+   Options: `-m MODEL`, `-r low|medium|high|xhigh|max`, `-P accept_edits|dont_ask`,
    `-t MAX_TURNS`, `-l LABEL`, `--dry-run` (prints the resolved command, spends nothing).
    For a long task use Bash `run_in_background: true` on the same bare command; its completion
    notification arrives on its own — do not poll.
@@ -50,10 +50,10 @@ Do not delegate ordinary work this session can finish itself.
   python3 -I -c "import json; print(sum(json.loads(l).get('credits') or 0 for l in open('$HOME/Codes/xqpmjh/plugins/plugins/agent-delegate/state/runs.jsonl')))"
   ```
 
-- Prompts leave the machine to the agent's cloud and the first 200 characters are stored in
-  `runs.jsonl`; never put credentials or secrets in a prompt.
+- Prompts leave the machine to the agent's cloud; `state/runs.jsonl` keeps metadata only
+  by default (credits, model, ok, duration), not prompt or result text. Never put
+  credentials or secrets in a prompt.
 - External agent APIs are rate-limited: run Qoder calls one at a time by default and leave
   1–2 s between starts; do not fan out concurrent Qoder calls without user approval.
-- Permission modes: `accept_edits` (default) allows in-cwd edits and denies shell commands;
-  `dont_ask` is for read-only Q&A; `bypass_permissions` only in a disposable directory the
-  user chose.
+- Permission modes are allowlisted by the adapter: `accept_edits` (default, in-cwd edits,
+  shell denied) and `dont_ask` (read-only Q&A). The runner rejects any other value.

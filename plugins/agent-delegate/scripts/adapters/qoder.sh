@@ -4,6 +4,7 @@ adapter_name="qoder"
 adapter_default_model="DeepSeek-Flash"
 adapter_default_effort="high"
 adapter_default_permission="accept_edits"
+adapter_allowed_permissions=(accept_edits dont_ask)
 
 adapter_bin() {
   local b="${QODERCLICN_BIN:-}"

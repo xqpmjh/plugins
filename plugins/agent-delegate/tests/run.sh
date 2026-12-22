@@ -95,16 +95,21 @@ has_line "arg -r" "--reasoning-effort"
 has_line "arg effort" "high"
 
 assert_eq "state log lines" "$(wc -l < "$TOP/state-ok/runs.jsonl" | tr -d ' ')" "1"
-python3 -I - "$TOP/state-ok/runs.jsonl" <<'PY' && ok || bad "state log record fields"
-import json, sys
-rec = json.loads(open(sys.argv[1], encoding="utf-8").readline())
+python3 -I - "$TOP/state-ok/runs.jsonl" "$TOP/state-ok" <<'PY' && ok || bad "state log record fields"
+import json, os, stat, sys
+log, state_dir = sys.argv[1], sys.argv[2]
+rec = json.loads(open(log, encoding="utf-8").readline())
 assert rec["agent"] == "qoder"
 assert rec["label"] == "read-test"
 assert rec["ok"] is True
 assert rec["is_error"] is False
 assert rec["credits"] == 0.5
 assert rec["models"] == ["dfmodel"]
-assert rec["prompt_preview"].startswith("读取 hello.txt")
+assert "prompt_preview" not in rec
+assert "result" not in rec
+assert "error" not in rec
+assert stat.S_IMODE(os.stat(log).st_mode) == 0o600
+assert stat.S_IMODE(os.stat(state_dir).st_mode) == 0o700
 PY
 
 # --- 5. overrides ------------------------------------------------------------
@@ -144,6 +149,26 @@ assert_contains "error json ok" "$out" '"ok": false'
 assert_contains "error json is_error" "$out" '"is_error": true'
 assert_contains "error json message" "$out" 'boom (error_code 500)'
 assert_eq "error state log lines" "$(wc -l < "$TOP/state-err/runs.jsonl" | tr -d ' ')" "1"
+python3 -I - "$TOP/state-err/runs.jsonl" <<'PY' && ok || bad "error state log redaction"
+import json, sys
+rec = json.loads(open(sys.argv[1], encoding="utf-8").readline())
+assert rec["ok"] is False and rec["is_error"] is True
+assert "error" not in rec and "result" not in rec and "prompt_preview" not in rec
+PY
+
+# --- 7b. opt-in content logging ---------------------------------------------
+out="$(AGENT_DELEGATE_LOG_CONTENT=1 FAKE_QODER_JSON="$SUCCESS_JSON" \
+  FAKE_QODER_ARGS_FILE="$TOP/args-content" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-content" \
+  "$RUN" -w "$FIXTURES" -l content-test -- "记内容")"
+rc=$?
+assert_eq "content log rc" "$rc" 0
+python3 -I - "$TOP/state-content/runs.jsonl" <<'PY' && ok || bad "content opt-in log fields"
+import json, sys
+rec = json.loads(open(sys.argv[1], encoding="utf-8").readline())
+assert rec["result"] == "pong-fixture-7f3a"
+assert rec["prompt_preview"] == "记内容"
+PY
 
 # --- 8. malformed output (no JSON) -------------------------------------------
 out="$(FAKE_QODER_JSON="not json at all" FAKE_QODER_ARGS_FILE="$TOP/args-bad" QODERCLICN_BIN="$STUB" \
@@ -185,6 +210,15 @@ out="$("$RUN" -w "$TOP/no-such-dir" -- "x" 2>&1)"
 rc=$?
 assert_eq "bad cwd rc" "$rc" 2
 assert_contains "bad cwd msg" "$out" 'cwd is not a directory'
+
+# --- 12. permission allowlist ------------------------------------------------
+out="$(FAKE_QODER_ARGS_FILE="$TOP/args-perm" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-perm" \
+  "$RUN" -P bypass_permissions -w "$FIXTURES" -- "x" 2>&1)"
+rc=$?
+assert_eq "bypass perm rc" "$rc" 2
+assert_contains "bypass perm msg" "$out" "permission mode 'bypass_permissions' is not allowed for qoder"
+[[ ! -e "$TOP/args-perm" ]] && ok || bad "rejected permission mode invoked the CLI"
 
 # --- summary -----------------------------------------------------------------
 print -- "$PASS passed, $FAIL failed"
