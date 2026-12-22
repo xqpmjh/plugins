@@ -41,7 +41,8 @@ async function showPane($: any, isFull: boolean, lang: string, paste: unknown) {
   const current = await $.session.id()
   const project = await $.session.root()
 
-  const argv = ['python3', `${$.plugin.root}/${SCRIPT}`, '--full', project, String(LIMIT)]
+  const argv = ['python3', `${$.plugin.root}/${SCRIPT}`, '--full', project, String(LIMIT),
+    '--origin', current]
   if (!isFull) argv.push('--session', current)
   const env: Record<string, string> = { CLAUDE_HISTORY_LANG: lang }
   if (paste) env.CLAUDE_HISTORY_PASTE = '1'

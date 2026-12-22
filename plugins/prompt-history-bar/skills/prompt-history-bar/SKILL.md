@@ -11,7 +11,10 @@ argument-hint: "[--install | --uninstall | full]"
 When run as `/prompt-history-bar:prompt-history-bar`:
 
 - No argument, or `full`: the plugin opens the history pane before this skill
-  loads, so this skill is not reached.
+  loads, so this skill is not reached. The pane runs
+  `history_bar.py --full <dir> [--session ID] [--origin ID]`; the current
+  session id is always passed as `--origin` so the project lookup also works
+  inside a git worktree.
 - `--install`: install or check the status line. First look for a `statusLine`
   entry in `<config>/settings.json` (`<config>` is `$CLAUDE_CONFIG_DIR` when
   set, otherwise `~/.claude`) that points at
@@ -149,7 +152,9 @@ elsewhere.
 - **Prompts from a parent directory appear.** That is intentional inside a git
   repository: if the exact directory has no entries, parents are tried up to the
   git root (four levels at most). If no `.git` is found within those four
-  levels, only the exact directory is matched.
+  levels, only the exact directory is matched. A linked git worktree also falls
+  back to the main worktree root; a session moved into a worktree mid-session
+  is found under its launch directory through the session id.
 - **Pasted text shows `[paste]`.** Enable the preview with
   `CLAUDE_HISTORY_PASTE=1`. An input that is only a paste is listed only when
   the preview has a line to show; with the preview off, or when no line has
@@ -167,13 +172,17 @@ elsewhere.
 
 The script reads only local files:
 
-- `<config>/history.jsonl` — the prompt history it displays.
+- `<config>/history.jsonl` — the prompt history it displays; inside a linked
+  git worktree the last 4 MiB is also scanned for the session's newest
+  `project` entry.
 - `<config>/projects/*/<session>.jsonl` (the session transcript) — choice-box
   answers, cross-session messages and Esc-cancelled prompts on every render
   unless `CLAUDE_HISTORY_CHOICES=0`, `CLAUDE_HISTORY_PEERS=0` and
   `CLAUDE_HISTORY_CANCELLED=0` are all set, and the agent's reply
   line when `CLAUDE_HISTORY_PASTE=1`.
 - `<config>/paste-cache/<hash>.txt` — only when `CLAUDE_HISTORY_PASTE=1`.
+- A linked worktree's `.git` file and its gitdir's `commondir` — to map the
+  worktree to the main worktree root for history lookup.
 - Git branch via `git -C <project> rev-parse` for the left column.
 
 The status line writes local state under `${TMPDIR}/claude-history-bar-<uid>/`
@@ -196,6 +205,10 @@ come from a parent directory or the realpath leg) it scans the whole file.
 The status line uses the session's launch directory (`workspace.project_dir`)
 for history lookup, falling back to `current_dir`, so a `cd` in the session does
 not lose the project's history; the left path and branch follow `current_dir`.
+Inside a linked git worktree, the lookup also tries the project recorded for
+the session's newest `history.jsonl` entry (the last 4 MiB is scanned; Claude
+Code keeps writing prompts under the launch directory after `EnterWorktree`
+relocates the session), and offers the main worktree root as a parent.
 It accepts both the logical project path and its realpath, tries parents up to
 the git root (four levels at most; none when no `.git` is found within those four levels), and ignores bash-mode inputs (`!...`), UI commands (`/effort`,
 `/model`, ...), exit words, stray inputs of at most two characters with no

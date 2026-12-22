@@ -3,7 +3,7 @@
 
     history_bar.py --statusline <dir>   # read left lines from stdin, print full rows
     history_bar.py <dir> [count]        # single line for tmux status bars
-    history_bar.py --full <dir> [limit] [--session ID]
+    history_bar.py --full <dir> [limit] [--session ID] [--origin ID]
                                         # JSON session groups, newest first
 
 Data source: <config>/history.jsonl, which Claude Code writes as you type.
@@ -299,7 +299,7 @@ def render_statusline(lefts, project, session=None):
     min_col = max(MIN_TWO_COL, min(MIN_TWO_COL_CAP, width // 6))
     scoped = session if SCOPE == "session" and session else None
     max_cols = min(MAX_COLS, max(1, (width + COL_GAP) // (min_col + COL_GAP)))
-    entries = collect(project, rows * max_cols, scoped)
+    entries = collect(project, rows * max_cols, scoped, origin=session)
     cells = build_cells(entries) if entries else []
     cells.reverse()  # oldest first, newest at the bottom
     # Left rows are elided only when they would squeeze the history columns
@@ -373,17 +373,20 @@ def tmux_line(project, count):
 FULL_LIMIT = 200
 
 
-def full_history(project, limit=FULL_LIMIT, session=None):
+def full_history(project, limit=FULL_LIMIT, session=None, origin=None):
     """Session groups for the project, newest group first.
 
     Each group is {"session", "start", "rows"}: `start` is the local time of
     the group's earliest prompt in the scanned window, `rows` are
     [text, age, tag] newest first; `tag` is "" or why the bar hides the input
     (cancelled, bash, shell, output, ui, image, paste). With `session` only
-    that session is listed. Choice-box questions are not cut. The scan is
-    still a backwards pass over history.jsonl, cut at `limit` entries."""
+    that session is listed; `origin` is the session used to locate the
+    project's history directory without filtering. Choice-box questions are
+    not cut. The scan is still a backwards pass over history.jsonl, cut at
+    `limit` entries."""
     groups, index = [], {}
-    for text, age, obj in _cells(collect(project, limit, session, full=True), full=True):
+    for text, age, obj in _cells(collect(project, limit, session, full=True,
+                                         origin=origin or session), full=True):
         sid = obj.get("sessionId") or ""
         if sid not in index:
             index[sid] = {"session": sid, "first": None, "rows": []}
@@ -403,16 +406,22 @@ def full_history(project, limit=FULL_LIMIT, session=None):
 def main():
     argv = sys.argv[1:]
     if argv and argv[0] == "--full":
-        rest, session = argv[1:], None
-        if "--session" in rest:
-            at = rest.index("--session")
-            session = rest[at + 1] if at + 1 < len(rest) else None
-            rest = rest[:at] + rest[at + 2:]
+        rest, session, origin = argv[1:], None, None
+        for flag in ("--session", "--origin"):
+            if flag in rest:
+                at = rest.index(flag)
+                val = rest[at + 1] if at + 1 < len(rest) else None
+                rest = rest[:at] + rest[at + 2:]
+                if flag == "--session":
+                    session = val
+                else:
+                    origin = val
         try:
             limit = int(rest[1]) if len(rest) > 1 else FULL_LIMIT
         except ValueError:
             limit = FULL_LIMIT
-        groups = full_history(rest[0] if rest else os.getcwd(), max(1, limit), session)
+        groups = full_history(rest[0] if rest else os.getcwd(), max(1, limit),
+                              session, origin)
         print(json.dumps(groups, ensure_ascii=False))
         return
     if argv and argv[0] == "--statusline":

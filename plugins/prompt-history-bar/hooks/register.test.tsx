@@ -41,16 +41,19 @@ test('default scopes the script to the current session and uses the session root
   expect(argv.includes('/initial/project')).toBe(true)
   expect(argv.includes('.')).toBe(false)
   expect(argv.join(' ')).toContain('--session cur-session-1')
+  expect(argv.join(' ')).toContain('--origin cur-session-1')
 })
 
 test('--full is the same as full', async ($, on) => {
   const argvs = await run('--full', $, on)
   expect((argvs[0] ?? []).includes('--session')).toBe(false)
+  expect((argvs[0] ?? []).join(' ')).toContain('--origin cur-session-1')
 })
 
 test('full lists every session, grouped under dated headers', async ($, on) => {
   const argvs = await run('full', $, on)
   expect((argvs[0] ?? []).includes('--session')).toBe(false)
+  expect((argvs[0] ?? []).join(' ')).toContain('--origin cur-session-1')
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /2026-12-01 18:23.*current session/ })).toBeTruthy()

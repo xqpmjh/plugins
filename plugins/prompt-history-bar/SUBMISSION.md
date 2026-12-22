@@ -76,7 +76,9 @@ each with an age. The left side keeps the path, branch (inside a git checkout),
 model, effort, and context information, one item per row.
 
 It is project-scoped: each repository shows its own recent inputs. If the exact
-directory has no entries, it tries parent directories up to four levels. Bash
+directory has no entries, it tries parent directories up to four levels. In a
+git worktree it finds the session's launch project even after `EnterWorktree`
+relocates the session, and falls back to the main worktree root. Bash
 commands (`!...`), UI-setting commands (`/effort`, `/model`, ...), and exit
 words are filtered out.
 
@@ -96,13 +98,14 @@ or background processes. Installation writes one `statusLine` key to
 - **Network access:** none.
 - **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history-bar:prompt-history-bar`, which runs the bundled script on demand.
 - **Telemetry / analytics:** none.
-- **Data read at runtime:** `<config>/history.jsonl` (the prompts displayed),
+- **Data read at runtime:** `<config>/history.jsonl` (the prompts displayed; inside a linked git worktree, the last 4 MiB is also scanned for the session's newest `project` entry),
   the tail of the session transcript `<config>/projects/*/<session>.jsonl`
   (choice-box answers, off with `CLAUDE_HISTORY_CHOICES=0`; cross-session
   messages, off with `CLAUDE_HISTORY_PEERS=0`, last 64 MiB; Esc-cancelled
   prompts, off with `CLAUDE_HISTORY_CANCELLED=0`, last 4 MiB; and the agent's reply
   line when `CLAUDE_HISTORY_PASTE=1`), optional `<config>/paste-cache`, and the git
-  branch via `git -C <project> rev-parse`.
+  branch via `git -C <project> rev-parse`; inside a linked git worktree, its
+  `.git` file and gitdir's `commondir` to find the main worktree root.
 - **Data written:** `<config>/statusline/prompt-history-bar/` (the runtime copy)
   and the `statusLine` entry in `<config>/settings.json`, only when the user runs
   the installer; a timestamped backup of settings is kept. At runtime, a private

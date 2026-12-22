@@ -30,6 +30,7 @@ if LANG not in ("en", "zh"):
 
 SEG_WIDTH = 60
 UP_LEVELS = 4
+SESSION_SCAN_BYTES = 4 << 20
 PASTED = re.compile(r"\[Pasted text #(\d+) \+\d+ lines\]")
 PASTE_LABEL = "[paste]"
 IMAGE = re.compile(r"\s*\[Image #\d+\]")
@@ -324,15 +325,98 @@ def scan_back(order, count, session=None, hidden=False):
     return found
 
 
+def session_project(session):
+    """`project` of the newest history.jsonl entry recorded by `session`, or "".
+
+    Scans at most SESSION_SCAN_BYTES backwards from the end of the file.
+    """
+    if not isinstance(session, str) or not session:
+        return ""
+    needle = session.encode("utf-8", "replace")
+    try:
+        fh = open(HIST, "rb")
+    except OSError:
+        return ""
+    with fh:
+        fh.seek(0, os.SEEK_END)
+        pos = fh.tell()
+        tail = b""
+        scanned = 0
+
+        def project_of(raw):
+            if not raw or needle not in raw:
+                return ""
+            try:
+                obj = json.loads(raw)
+            except ValueError:
+                return ""
+            if obj.get("sessionId") == session:
+                proj = obj.get("project")
+                if isinstance(proj, str) and proj:
+                    return proj
+            return ""
+
+        while pos > 0 and scanned < SESSION_SCAN_BYTES:
+            step = min(65536, pos, SESSION_SCAN_BYTES - scanned)
+            pos -= step
+            scanned += step
+            fh.seek(pos)
+            chunk = fh.read(step) + tail
+            lines = chunk.split(b"\n")
+            tail = lines[0]
+            for raw in reversed(lines[1:]):
+                proj = project_of(raw)
+                if proj:
+                    return proj
+        proj = project_of(tail)
+        if proj:
+            return proj
+    return ""
+
+
+def _main_worktree(root):
+    """Main worktree root if `root` is the top of a linked worktree, else ""."""
+    git_file = os.path.join(root, ".git")
+    if not os.path.isfile(git_file):
+        return ""
+    try:
+        with open(git_file, encoding="utf-8", errors="replace") as fh:
+            line = fh.readline(4096).strip()
+    except OSError:
+        return ""
+    if not line.startswith("gitdir:"):
+        return ""
+    gitdir = line[len("gitdir:"):].strip()
+    if not gitdir:
+        return ""
+    if not os.path.isabs(gitdir):
+        gitdir = os.path.join(root, gitdir)
+    gitdir = os.path.normpath(gitdir)
+    try:
+        with open(os.path.join(gitdir, "commondir"), encoding="utf-8",
+                  errors="replace") as fh:
+            rel = fh.readline(4096).strip()
+    except OSError:
+        return ""
+    if not rel:
+        return ""
+    common = os.path.normpath(os.path.join(gitdir, rel))
+    if os.path.basename(common) != ".git":
+        return ""
+    main = os.path.dirname(common)
+    return main if os.path.isdir(main) else ""
+
+
 def candidates(start):
     """Candidate directories from `start` up to its git root.
 
     Both the logical path and its realpath are walked: Claude records the
     logical cwd, and a session started through a symlinked directory would
     otherwise miss its own history. Parents are only tried inside a git
-    work tree (up to the directory holding `.git`); a directory with no
+    worktree (up to the directory holding `.git`); a directory with no
     `.git` above it matches only itself, so a new project in a container
     folder such as ~/Codes does not inherit the container's old prompts.
+    A linked worktree also offers the main worktree root as a parent.
     """
     home = os.path.expanduser("~")
     seen, out = set(), []
@@ -351,13 +435,30 @@ def candidates(start):
             if cur not in seen:
                 seen.add(cur)
                 out.append(cur)
+    for root in list(out):
+        main = _main_worktree(root)
+        if main:
+            try:
+                rel = os.path.relpath(main, os.path.realpath(root))
+                alias = os.path.normpath(os.path.join(root, rel))
+            except ValueError:
+                alias = main
+            for cur in (alias, main, os.path.realpath(main)):
+                if cur not in seen:
+                    seen.add(cur)
+                    out.append(cur)
     return out
 
 
-def collect(start, count, session=None, full=False):
-    """Entries for `start`, newest first. `full` is the detailed list: hidden
-    kinds stay (tagged) and choice-box questions are not cut."""
+def collect(start, count, session=None, full=False, origin=None):
+    """Entries for `start`, newest first. `full` keeps hidden kinds (tagged)
+    and cuts no choice question; `origin` locates the session's history project."""
     cands = candidates(start)
+    if any(_main_worktree(c) for c in cands):
+        proj = session_project(origin or session)
+        if proj:
+            head = candidates(proj)
+            cands = head + [c for c in cands if c not in head]
     found = scan_back(cands, count, session, hidden=full)
     for cand in cands:
         if found.get(cand):

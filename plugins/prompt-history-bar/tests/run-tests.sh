@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dependency-free checks for the Prompt History Bar package.
+# Checks for the Prompt History Bar package (requires python3 and git).
 # Everything runs under a throwaway HOME; the real ~/.claude is never touched.
 set -euo pipefail
 

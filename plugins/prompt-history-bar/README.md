@@ -94,7 +94,9 @@ the current session's prompts (up to 200), newest first.
 of the project instead, in segments under a header with the session's start
 time (its earliest prompt among the 200 scanned; the current session is
 marked). Wheel or arrow keys scroll the pane; Esc closes it. It runs
-`history_bar.py --full <dir> [--session ID]` from the plugin folder and applies
+`history_bar.py --full <dir> [--session ID] [--origin ID]` from the plugin folder
+(the current session id is passed as `--origin` so the project lookup also works
+inside a git worktree) and applies
 the same noise filters as the bar, with two differences: inputs the bar hides
 are listed dimmed under a tag (`[cancelled]` Esc-cancelled prompts, `[bash]`
 `!...` inputs, `[shell]` bare commands such as `ls`, `[pasted output]`, `[ui
@@ -150,10 +152,11 @@ with `python3` when you type it and reads the same files as the bar.
 
 | Read | When | Why |
 |---|---|---|
-| `~/.claude/history.jsonl` | every render | the prompts shown in the bar |
+| `~/.claude/history.jsonl` | every render | the prompts shown in the bar; inside a linked git worktree, the last 4 MiB is also scanned for the session's newest `project` entry |
 | `~/.claude/paste-cache/<hash>.txt` | only with `CLAUDE_HISTORY_PASTE=1` | paste preview |
 | `~/.claude/projects/*/<session>.jsonl` | every render, unless `CLAUDE_HISTORY_CHOICES=0`, `CLAUDE_HISTORY_PEERS=0` and `CLAUDE_HISTORY_CANCELLED=0` are all set; also with `CLAUDE_HISTORY_PASTE=1` | choice-box answers and Esc-cancelled prompts (last 4 MiB scanned), cross-session messages (last 64 MiB scanned); with the paste preview, the agent's first reply line to a paste |
 | `~/.claude/settings.json` | install/uninstall only | register/remove `statusLine` |
+| `<worktree>/.git` and its gitdir's `commondir` | every render inside a linked git worktree | map the worktree to the main worktree root for history lookup |
 | `git -C <project> rev-parse` | every render | branch name on the left |
 
 `history.jsonl` contains prompt text. The bar displays it; avoid screen-sharing
@@ -182,6 +185,10 @@ entries for the current project, so cost does not grow with the file size. The
 status line uses the session's launch directory (`workspace.project_dir`) for
 history lookup, falling back to `current_dir`, so a `cd` in the session does not
 lose the project's history; the left path and branch follow `current_dir`.
+Inside a linked git worktree, the lookup also tries the project recorded for
+the session's newest `history.jsonl` entry (the last 4 MiB is scanned; Claude
+Code keeps writing prompts under the launch directory after `EnterWorktree`
+relocates the session), and offers the main worktree root as a parent.
 It matches both the logical project path and its realpath, tries parents up to
 the git root (four levels at most; none when there is no `.git`), and ignores bash-mode inputs (`!...`), UI commands (`/effort`,
 `/model`, ...), exit words, stray inputs of at most two characters with no
@@ -256,7 +263,10 @@ and is cut with `…` only when those rows run out.
   `history.jsonl` is missing. Any prompt in that directory creates entries.
 - **Prompts from a parent directory.** Intentional inside a git repository: when
   the exact directory has no entries, parents are tried up to the git root (four
-  levels at most). A directory with no `.git` above it matches only itself.
+  levels at most). A directory with no `.git` above it matches only itself. A
+  linked git worktree also falls back to the main worktree root; a session
+  moved into a worktree mid-session is found under its launch directory through
+  the session id.
 - **`[paste]` instead of text.** Set `CLAUDE_HISTORY_PASTE=1`. The preview is
   the agent's first reply line from the session transcript; a shell
   transcript previews as the command after its prompt. `[paste]` remains only
@@ -291,8 +301,9 @@ bash tests/run-tests.sh
 claude plugin validate .
 ```
 
-The tests use a throwaway HOME and cover rendering, language labels, paste
-privacy, install, reinstall, force replacement, uninstall, and syntax.
+The tests use a throwaway HOME, require `python3` and `git`, and cover
+rendering, language labels, paste privacy, install, reinstall, force
+replacement, uninstall, worktrees, and syntax.
 
 To build a package for skill hubs (ModelScope Skills and any hub using the
 Agent Skills layout):
