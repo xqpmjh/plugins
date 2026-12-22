@@ -48,16 +48,19 @@ adapter_run() {
 
   if (( ${AD_DRY_RUN:-0} )); then
     AD_DRY_BIN="$bin" AD_PROMPT="$AD_PROMPT" AD_MODEL="$AD_MODEL" AD_EFFORT="$AD_EFFORT" \
-    AD_CWD="$AD_CWD" AD_PERM="$AD_PERM" AD_MAX_TURNS="$AD_MAX_TURNS" python3 -I -c '
+    AD_CWD="$AD_CWD" AD_PERM="$AD_PERM" AD_MAX_TURNS="$AD_MAX_TURNS" \
+    AD_RESUME_SESSION="${AD_RESUME_SESSION:-}" python3 -I -c '
 import json, os
 e = os.environ
 cmd = [e["AD_DRY_BIN"], "-p", e["AD_PROMPT"], "-o", "json", "-w", e["AD_CWD"], "--permission-mode", e["AD_PERM"]]
+if e.get("AD_RESUME_SESSION"): cmd += ["-r", e["AD_RESUME_SESSION"]]
 if e.get("AD_MODEL"): cmd += ["-m", e["AD_MODEL"]]
 if e.get("AD_EFFORT"): cmd += ["--reasoning-effort", e["AD_EFFORT"]]
 if e.get("AD_MAX_TURNS"): cmd += ["--max-turns", e["AD_MAX_TURNS"]]
 print(json.dumps({"dry_run": True, "agent": "qoder", "command": cmd,
                   "model": e.get("AD_MODEL") or None,
                   "reasoning_effort": e.get("AD_EFFORT") or None,
+                  "resume_session": e.get("AD_RESUME_SESSION") or None,
                   "cwd": e.get("AD_CWD"), "permission_mode": e.get("AD_PERM")},
                  ensure_ascii=False))
 '
@@ -66,6 +69,7 @@ print(json.dumps({"dry_run": True, "agent": "qoder", "command": cmd,
 
   local -a args
   args=(-p "$AD_PROMPT" -o json -w "$AD_CWD" --permission-mode "$AD_PERM")
+  [[ -n "${AD_RESUME_SESSION:-}" ]] && args+=(-r "$AD_RESUME_SESSION")
   [[ -n "$AD_MODEL" ]] && args+=(-m "$AD_MODEL")
   [[ -n "$AD_EFFORT" ]] && args+=(--reasoning-effort "$AD_EFFORT")
   [[ -n "$AD_MAX_TURNS" ]] && args+=(--max-turns "$AD_MAX_TURNS")
@@ -158,6 +162,7 @@ out = {
     "duration_ms": num("duration_ms"),
     "duration_api_ms": num("duration_api_ms"),
     "credits": credits,
+    "credits_scope": "session",
     "cost_usd": cost,
     "usage_source": "reported" if credits is not None else "unknown",
     "models": models,

@@ -75,6 +75,8 @@ assert_contains "success model" "$out" '"model": "DeepSeek-Flash"'
 assert_contains "success effort" "$out" '"reasoning_effort": "high"'
 assert_contains "success result" "$out" '"result": "pong-fixture-7f3a"'
 assert_contains "success credits" "$out" '"credits": 0.5'
+assert_contains "success credits_run" "$out" '"credits_run": 0.5'
+assert_contains "success credits_scope" "$out" '"credits_scope": "session"'
 assert_contains "success usage_source" "$out" '"usage_source": "reported"'
 assert_contains "success models" "$out" '"dfmodel"'
 assert_contains "success perm" "$out" '"permission_mode": "accept_edits"'
@@ -104,6 +106,8 @@ assert rec["label"] == "read-test"
 assert rec["ok"] is True
 assert rec["is_error"] is False
 assert rec["credits"] == 0.5
+assert rec["credits_run"] == 0.5
+assert rec["credits_scope"] == "session"
 assert rec["models"] == ["dfmodel"]
 assert "prompt_preview" not in rec
 assert "result" not in rec
@@ -219,6 +223,68 @@ rc=$?
 assert_eq "bypass perm rc" "$rc" 2
 assert_contains "bypass perm msg" "$out" "permission mode 'bypass_permissions' is not allowed for qoder"
 [[ ! -e "$TOP/args-perm" ]] && ok || bad "rejected permission mode invoked the CLI"
+
+# --- 13. session key reuse ---------------------------------------------------
+out="$(FAKE_QODER_JSON="$SUCCESS_JSON" FAKE_QODER_ARGS_FILE="$TOP/args-s1" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-sess" \
+  "$RUN" -k worker -w "$FIXTURES" -l s1 -- "first task")"
+rc=$?
+assert_eq "session first rc" "$rc" 0
+assert_contains "session first resumed" "$out" '"resumed": false'
+assert_contains "session first key" "$out" '"session_key": "worker"'
+args="$(cat "$TOP/args-s1")"
+print -r -- "$args" | grep -Fxq -- "-r" && bad "session first unexpected resume" || ok
+python3 -I - "$TOP/state-sess/sessions/qoder/worker.json" "$TOP/state-sess/sessions/qoder" <<'PY' && ok || bad "session mapping after first run"
+import json, os, stat, sys
+p, d = sys.argv[1], sys.argv[2]
+doc = json.load(open(p, encoding="utf-8"))
+assert doc["session_id"] == "sess-1" and doc["runs"] == 1 and doc["agent"] == "qoder"
+assert doc["credits_total"] == 0.5
+assert stat.S_IMODE(os.stat(p).st_mode) == 0o600
+assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
+PY
+
+SECOND_JSON='{"type":"result","subtype":"success","is_error":false,"result":"second","duration_ms":700,"duration_api_ms":500,"total_credits":1.25,"total_cost_usd":0,"session_id":"sess-1","num_turns":1,"stop_reason":"end_turn","errors":null,"error_code":null,"modelUsage":{"dfmodel":{}}}'
+out="$(FAKE_QODER_JSON="$SECOND_JSON" FAKE_QODER_ARGS_FILE="$TOP/args-s2" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-sess" \
+  "$RUN" -k worker -w "$FIXTURES" -l s2 -- "second task")"
+rc=$?
+assert_eq "session second rc" "$rc" 0
+assert_contains "session second resumed" "$out" '"resumed": true'
+assert_contains "session second total" "$out" '"credits": 1.25'
+assert_contains "session second delta" "$out" '"credits_run": 0.75'
+args="$(cat "$TOP/args-s2")"
+has_line() { print -r -- "$args" | grep -Fxq -- "$2" && ok || bad "$1: missing arg line [$2]"; }
+has_line "session second -r" "-r"
+has_line "session second id" "sess-1"
+python3 -I - "$TOP/state-sess/sessions/qoder/worker.json" <<'PY' && ok || bad "session mapping runs counter"
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+assert doc["session_id"] == "sess-1" and doc["runs"] == 2 and doc["credits_total"] == 1.25
+PY
+
+out="$(FAKE_QODER_ARGS_FILE="$TOP/args-s3" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-sess" \
+  "$RUN" --dry-run -k worker -w "$FIXTURES" -- "dry")"
+rc=$?
+assert_eq "session dry rc" "$rc" 0
+assert_contains "session dry resume id" "$out" '"sess-1"'
+
+out="$(FAKE_QODER_JSON="$SUCCESS_JSON" FAKE_QODER_ARGS_FILE="$TOP/args-s4" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-sess" \
+  "$RUN" -k worker --new-session -w "$FIXTURES" -l s4 -- "fresh task")"
+rc=$?
+assert_eq "session new rc" "$rc" 0
+assert_contains "session new resumed" "$out" '"resumed": false'
+args="$(cat "$TOP/args-s4")"
+print -r -- "$args" | grep -Fxq -- "-r" && bad "new-session unexpected resume" || ok
+
+out="$("$RUN" -k 'bad key' -w "$FIXTURES" -- "x" 2>&1)"
+rc=$?
+assert_eq "bad session key rc" "$rc" 2
+assert_contains "bad session key msg" "$out" 'invalid session key'
+
+[[ ! -e "$TOP/state-ok/sessions" ]] && ok || bad "no -k should not create session state"
 
 # --- summary -----------------------------------------------------------------
 print -- "$PASS passed, $FAIL failed"

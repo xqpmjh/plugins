@@ -32,14 +32,22 @@ Do not delegate ordinary work this session can finish itself.
    ```
 
    Options: `-m MODEL`, `-r low|medium|high|xhigh|max`, `-P accept_edits|dont_ask`,
-   `-t MAX_TURNS`, `-l LABEL`, `--dry-run` (prints the resolved command, spends nothing).
+   `-k SESSION_KEY` (reuse a named agent session), `--new-session`, `-t MAX_TURNS`,
+   `-l LABEL`, `--dry-run` (prints the resolved command, spends nothing).
    For a long task use Bash `run_in_background: true` on the same bare command; its completion
    notification arrives on its own — do not poll.
-4. Read the JSON result: `ok`, `is_error`, `error`, `result`, `credits`, `usage_source`,
-   `models`, `session_id`, `duration_ms`. `ok:false` exits 1; report the error as-is.
-5. Verify real effects (files changed, commands run) before telling the user the task is done —
+4. Follow-up tasks in the same workstream: reuse the session with the same `-k <key>`
+   (first call creates the session; later calls resume it and cost far fewer Credits —
+   measured 0.046–0.062 vs 1.556 Credits fresh on Qoder CN). Session history carries over,
+   so use a distinct key per workstream; do not reuse a key for unrelated tasks, and pass
+   `--new-session` to start that key over.
+5. Read the JSON result: `ok`, `is_error`, `error`, `result`, `credits_run`, `credits`,
+   `usage_source`, `models`, `session_id`, `resumed`, `duration_ms`. `credits` is the
+   adapter-reported amount (session-cumulative for Qoder); `credits_run` is this call's
+   incremental cost. `ok:false` exits 1; report the error as-is.
+6. Verify real effects (files changed, commands run) before telling the user the task is done —
    a `result` string is the agent's claim, not proof.
-6. Report: agent, model, what changed, credits spent, and any unverified part.
+7. Report: agent, model, what changed, `credits_run` spent, and any unverified part.
 
 ## Budget and safety
 
@@ -47,7 +55,7 @@ Do not delegate ordinary work this session can finish itself.
   shows 300 Credits on qoder.cn). Sum recent spend before large batches:
 
   ```bash
-  python3 -I -c "import json; print(sum(json.loads(l).get('credits') or 0 for l in open('$HOME/Codes/xqpmjh/plugins/plugins/agent-delegate/state/runs.jsonl')))"
+  python3 -I -c "import json; print(sum((r.get('credits_run') if r.get('credits_run') is not None else r.get('credits')) or 0 for r in map(json.loads, open('$HOME/Codes/xqpmjh/plugins/plugins/agent-delegate/state/runs.jsonl'))))"
   ```
 
 - Prompts leave the machine to the agent's cloud; `state/runs.jsonl` keeps metadata only

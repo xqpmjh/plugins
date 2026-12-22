@@ -5,8 +5,12 @@
 #
 # Usage:
 #   agent-run [-a AGENT] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]
-#             [-t MAX_TURNS] [-l LABEL] [--dry-run] [--list-agents] [--list-models] [--] PROMPT
+#             [-k SESSION_KEY] [--new-session] [-t MAX_TURNS] [-l LABEL]
+#             [--dry-run] [--list-agents] [--list-models] [--] PROMPT
 #   echo PROMPT | agent-run ...
+#
+# -k SESSION_KEY reuses a named session across runs (state/sessions/<agent>/<key>.json)
+# so later tasks resume the conversation and prompt cache instead of starting fresh.
 #
 # Adapters live in scripts/adapters/<agent>.sh and are sourced here.
 set -u
@@ -19,7 +23,8 @@ LOG="${STATE_DIR}/runs.jsonl"
 
 usage() {
   print -u2 -- "usage: agent-run [-a AGENT] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]"
-  print -u2 -- "                 [-t MAX_TURNS] [-l LABEL] [--dry-run] [--list-agents] [--list-models] [--] PROMPT"
+  print -u2 -- "                 [-k SESSION_KEY] [--new-session] [-t MAX_TURNS] [-l LABEL]"
+  print -u2 -- "                 [--dry-run] [--list-agents] [--list-models] [--] PROMPT"
 }
 die() { print -u2 -- "agent-run: $*"; exit 2 }
 
@@ -30,6 +35,8 @@ cwd=""
 perm=""
 max_turns=""
 label=""
+session_key=""
+new_session=0
 dry_run=0
 list_agents=0
 list_models=0
@@ -40,11 +47,13 @@ while (( $# > 0 )); do
     --list-agents) list_agents=1; shift ;;
     --list-models) list_models=1; shift ;;
     --dry-run) dry_run=1; shift ;;
+    --new-session) new_session=1; shift ;;
     -a) (( $# >= 2 )) || die "-a needs a value"; agent="$2"; shift 2 ;;
     -m) (( $# >= 2 )) || die "-m needs a value"; model="$2"; shift 2 ;;
     -r) (( $# >= 2 )) || die "-r needs a value"; effort="$2"; shift 2 ;;
     -w) (( $# >= 2 )) || die "-w needs a value"; cwd="$2"; shift 2 ;;
     -P) (( $# >= 2 )) || die "-P needs a value"; perm="$2"; shift 2 ;;
+    -k) (( $# >= 2 )) || die "-k needs a value"; session_key="$2"; shift 2 ;;
     -t) (( $# >= 2 )) || die "-t needs a value"; max_turns="$2"; shift 2 ;;
     -l) (( $# >= 2 )) || die "-l needs a value"; label="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -97,6 +106,22 @@ cwd="${cwd:-$PWD}"
 [[ -d "$cwd" ]] || die "cwd is not a directory: $cwd"
 cwd="${cwd:A}"
 
+session_file=""
+resume_session=""
+if [[ -n "$session_key" ]]; then
+  if [[ "$session_key" == *[^A-Za-z0-9._-]* ]]; then
+    die "invalid session key: ${session_key} (allowed: letters, digits, . _ -)"
+  fi
+  session_file="${STATE_DIR}/sessions/${agent}/${session_key}.json"
+  if (( ! new_session )) && [[ -f "$session_file" ]]; then
+    resume_session="$(python3 -I -c 'import json, sys
+try:
+    print(json.load(open(sys.argv[1], encoding="utf-8")).get("session_id") or "")
+except Exception:
+    print("")' "$session_file")"
+  fi
+fi
+
 if (( $# > 0 )); then
   prompt="$*"
 else
@@ -112,6 +137,7 @@ AD_CWD="$cwd"
 AD_PERM="$perm"
 AD_MAX_TURNS="$max_turns"
 AD_DRY_RUN=$dry_run
+AD_RESUME_SESSION="$resume_session"
 
 tmp_out="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.out.XXXXXX")" || die "mktemp failed"
 tmp_err="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.err.XXXXXX")" || die "mktemp failed"
@@ -128,6 +154,7 @@ fi
 
 AG_AGENT="$agent" AG_LABEL="$label" AG_MODEL="$model" AG_EFFORT="$effort" \
 AG_CWD="$cwd" AG_PERM="$perm" AG_PREVIEW="$preview" AG_RC="$adapter_rc" \
+AG_SESSION_KEY="$session_key" AG_RESUME_SESSION="$resume_session" AG_SESSION_FILE="$session_file" \
 python3 -I - "$tmp_out" "$LOG" <<'PY'
 import datetime, json, os, sys
 
@@ -151,6 +178,7 @@ defaults = {
     "is_error": True, "result": None, "error": None, "error_code": None,
     "subtype": None, "stop_reason": None, "num_turns": None,
     "duration_ms": None, "duration_api_ms": None, "credits": None,
+    "credits_scope": "run",
     "cost_usd": None, "usage_source": "unknown", "models": [], "session_id": None,
 }
 for k, v in defaults.items():
@@ -164,6 +192,32 @@ if rc != 0 and not parsed.get("is_error"):
 is_error = bool(parsed.get("is_error"))
 ok = (not is_error) and rc == 0
 
+resumed = bool(os.environ.get("AG_RESUME_SESSION"))
+session_file_env = os.environ.get("AG_SESSION_FILE", "")
+prev_doc = {}
+if session_file_env:
+    try:
+        prev_doc = json.load(open(session_file_env, encoding="utf-8"))
+    except Exception:
+        prev_doc = {}
+if not isinstance(prev_doc, dict):
+    prev_doc = {}
+previous_total = prev_doc.get("credits_total")
+if not isinstance(previous_total, (int, float)) or isinstance(previous_total, bool):
+    previous_total = None
+raw_credits = parsed.get("credits")
+if not isinstance(raw_credits, (int, float)) or isinstance(raw_credits, bool):
+    raw_credits = None
+if parsed.get("credits_scope") == "session" and raw_credits is not None:
+    if not resumed:
+        credits_run = raw_credits
+    elif previous_total is not None and raw_credits >= previous_total:
+        credits_run = raw_credits - previous_total
+    else:
+        credits_run = None
+else:
+    credits_run = raw_credits
+
 rec = {
     "ts": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "agent": os.environ.get("AG_AGENT", ""),
@@ -175,6 +229,9 @@ rec = {
     "prompt_preview": os.environ.get("AG_PREVIEW", ""),
     "exit_code": rc,
     "ok": ok,
+    "session_key": os.environ.get("AG_SESSION_KEY") or None,
+    "resumed": resumed,
+    "credits_run": credits_run,
     **parsed,
 }
 
@@ -199,6 +256,48 @@ try:
         f.write(json.dumps(log_rec, ensure_ascii=False) + "\n")
 except OSError as exc:
     sys.stderr.write("agent-run: cannot write state log %s: %s\n" % (log_path, exc))
+
+session_file = os.environ.get("AG_SESSION_FILE", "")
+session_key = os.environ.get("AG_SESSION_KEY", "")
+sid = rec.get("session_id") if isinstance(rec.get("session_id"), str) and rec.get("session_id") else None
+if session_file and session_key and sid:
+    try:
+        sdir = os.path.dirname(session_file)
+        os.makedirs(sdir, mode=0o700, exist_ok=True)
+        state_dir = os.path.dirname(os.path.dirname(sdir))
+        for d in (state_dir, os.path.dirname(sdir), sdir):
+            if os.path.isdir(d):
+                try:
+                    os.chmod(d, 0o700)
+                except OSError:
+                    pass
+        runs = 1
+        if isinstance(prev_doc.get("runs"), int):
+            runs = prev_doc["runs"] + 1
+        credits_total = raw_credits if parsed.get("credits_scope") == "session" and raw_credits is not None else previous_total
+        doc = {
+            "session_id": sid,
+            "agent": rec.get("agent", ""),
+            "cwd": rec.get("cwd", ""),
+            "updated_ts": rec.get("ts", ""),
+            "runs": runs,
+            "credits_total": credits_total,
+        }
+        tmp = session_file + ".tmp.%d" % os.getpid()
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+        os.replace(tmp, session_file)
+        try:
+            os.chmod(session_file, 0o600)
+        except OSError:
+            pass
+    except OSError as exc:
+        sys.stderr.write("agent-run: cannot write session state %s: %s\n" % (session_file, exc))
 
 sys.exit(0 if ok else 1)
 PY

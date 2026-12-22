@@ -22,10 +22,14 @@ The user's task is the argument to this skill. Follow the contract in the
   Kimi-K3.1-Pro, MiniMax-M3.1-Flash, MiMo-V2.6-Pro as of 2026-12-21; the
   `--list-models` command is authoritative).
 - Before spending, `--dry-run` prints the resolved command and costs nothing.
+- Related follow-up tasks: add `-k <workstream>` to reuse one Qoder session (about 1/25–1/34
+  the Credits of a fresh session); `--new-session` starts it over. Keep unrelated tasks on
+  different keys.
 - The task prompt must be self-contained (Qoder does not see this conversation):
   state the cwd, goal, files, constraints, acceptance checks, and expected output.
 - Long task: run the same bare command with Bash `run_in_background: true`; wait for the
   completion notification instead of polling.
-- Check `ok`, `is_error`, `error`, `result`, `credits`, `models`, `session_id` in the
-  output and verify any file changes before reporting success.
+- Check `ok`, `is_error`, `error`, `result`, `credits_run`, `credits`, `models`, `session_id`
+  in the output and verify any file changes before reporting success. Report `credits_run`
+  (this call's cost); `credits` is the session cumulative total.
 - Never run concurrent Qoder calls by default; stagger starts 1–2 s apart.
