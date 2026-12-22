@@ -112,6 +112,34 @@ labels), `paste` (the paste preview, like `CLAUDE_HISTORY_PASTE=1`), `color`
 default blue) and `italic` (default on). Rows tagged as hidden from the status
 line stay dimmed whatever `color` is. A skill-only install (copied into `~/.claude/skills/`) has no command.
 
+## Git worktrees
+
+Prompt History Bar follows the session's project directory when Claude Code
+uses a git worktree:
+
+- **Relocated mid-session (`EnterWorktree`).** Claude Code keeps recording the
+  session's prompts in `history.jsonl` under the launch directory while
+  `workspace.project_dir`/`current_dir` point at the worktree. The status line
+  and the history pane resolve the session's newest history entry, so they keep
+  showing the launch project's prompts; the left path and branch show the
+  worktree. Choice-box answers, paste previews, and cross-session messages are
+  still read from the session transcript.
+- **Started inside a worktree.** A session launched directly in a linked
+  worktree shows that worktree's own history; when it has no history of its
+  own, it falls back to the main worktree root.
+- **Linked worktrees only.** Detection reads the worktree's `.git` file and its
+  gitdir's `commondir`. A submodule's gitdir has no `commondir` and is not
+  treated as a worktree.
+- **Without a session id.** `history_bar.py <dir> [count]` (the tmux line) and
+  `history_bar.py --full <dir>` have no session id, so a session relocated from
+  a subdirectory of the repository into a worktree cannot be mapped back to
+  that subdirectory and falls back to the main worktree root. Pass `--origin
+  <session id>` to `--full` to resolve the session's launch project; the plugin
+  pane adds it automatically.
+- **Scan bound.** Resolving the session's project scans at most the last 4 MiB
+  of `history.jsonl`; if the session has no entry in that window, the lookup
+  falls back to the path candidates.
+
 ## Requirements
 
 - Claude Code with status line support.
@@ -346,3 +374,5 @@ bash ~/.claude/skills/prompt-history-bar/scripts/install.sh --lang zh
 安装脚本会先备份 `~/.claude/settings.json`，只改 `statusLine` 一个键。
 默认不读粘贴内容；需要显示粘贴首行时加 `--paste`。装完开新会话生效。
 不联网、不收集遥测；状态栏本身不加 hook。装成插件后多一个 `/prompt-history-bar:prompt-history-bar` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history-bar:prompt-history-bar full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。
+
+在 git worktree 里同样可用：会话中途用 `EnterWorktree` 进入 worktree 后，状态栏和面板继续显示会话启动目录的历史，左侧路径和分支跟随 worktree；直接在 worktree 里启动的会话显示该 worktree 自己的历史，没有历史时回退到主 worktree 根。独立的 `history_bar.py <dir>`（tmux 单行用法）和未带 `--origin` 的 `--full <dir>` 没有会话 id，中途从仓库子目录移入 worktree 的会话只能回退到主 worktree 根；插件面板会自动把当前会话 id 作为 `--origin` 传入。
