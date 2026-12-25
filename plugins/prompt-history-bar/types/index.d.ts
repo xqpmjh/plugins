@@ -1,6 +1,7 @@
 declare module 'claude-code' {
   interface PluginState {
     'prompt-history-bar': {
+      folded: boolean
       view: Shaped<{
         isFull: boolean
         current: string

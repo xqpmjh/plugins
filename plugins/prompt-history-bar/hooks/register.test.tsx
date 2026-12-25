@@ -107,3 +107,63 @@ test('the skill command passes --install and --uninstall on to the skill', async
   expect(argvs.length).toBe(0)
   expect(reached).toEqual(['--install', '--uninstall'])
 })
+
+const STATUS = {
+  plugin: 'prompt-history-bar',
+  component: 'StatusLine',
+  requestId: 'statusline',
+  surface: 'terminal',
+  props: {
+    text: 'row-one\nrow-two',
+    isManaged: false,
+    isWorking: false,
+    maxRows: 5,
+    columns: 80,
+  },
+} as const
+
+const BESIDE = {
+  plugin: 'prompt-history-bar',
+  component: 'BesidePrompt',
+  requestId: 'beside',
+  surface: 'terminal',
+  props: {
+    maxColumns: 40,
+    floatRows: 4,
+    floatColumns: 80,
+    isWorking: false,
+    view: {},
+  },
+} as const
+
+test('the footer toggle folds and unfolds the status line', async ($: any, on: any) => {
+  // Stands in for the engine drawing the statusLine command's text.
+  on('ui.render', { component: 'StatusLine' }, (engine$: any, e: any) => {
+    const { Box, Text } = engine$.ui.resolve(e)
+    return e.props.text ? <Text>{e.props.text}</Text> : <Box />
+  })
+  const status = await $.ui.mount(STATUS)
+  const beside = await $.ui.mount(BESIDE)
+  expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(true)
+  expect(!!(await beside.find({ type: 'Text', text: '[-]', in: 'fold' }))).toBe(true)
+
+  const click = async () => {
+    await beside.pointer({ type: 'down', x: 0, y: 0, button: 'left' })
+    await beside.pointer({ type: 'up', x: 0, y: 0, button: 'left' })
+  }
+  await click()
+  expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(false)
+  expect(!!(await beside.find({ type: 'Text', text: '[+]', in: 'fold' }))).toBe(true)
+  await click()
+  expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(true)
+  expect(!!(await beside.find({ type: 'Text', text: '[-]', in: 'fold' }))).toBe(true)
+
+  await status.unmount()
+  await beside.unmount()
+})
+
+test('the toggle is left out when the footer has fewer than three columns', async ($: any) => {
+  const beside = await $.ui.mount({ ...BESIDE, props: { ...BESIDE.props, maxColumns: 2 } })
+  expect(!!(await beside.find({ type: 'Text', text: /\[-\]/ }))).toBe(false)
+  await beside.unmount()
+})

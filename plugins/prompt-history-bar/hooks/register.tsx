@@ -6,6 +6,7 @@ const SCRIPT = 'skills/prompt-history-bar/scripts/history_bar.py'
 const LIMIT = 200
 const SKILL_COMMAND = 'prompt-history-bar:prompt-history-bar'
 const FULL_ARGS = new Set(['full', 'all', '--full'])
+const FOLD_WIDTH = 3
 
 type Row = readonly [string, string, string]
 type Group = { session: string; start: string; rows: Row[] }
@@ -36,6 +37,8 @@ const view = atom(
   { isFull: false, current: '', groups: [], error: '' },
   { shape: 'view-2' },
 )
+
+const folded = atom({ plugin: 'prompt-history-bar', key: 'folded' } as const, false)
 
 async function showPane($: any, isFull: boolean, lang: string, paste: unknown) {
   const current = await $.session.id()
@@ -84,6 +87,29 @@ export const register: Register = (on, options) => {
     const arg = e.args.trim().toLowerCase()
     if (arg && !FULL_ARGS.has(arg)) return next(e)
     return showPane($, FULL_ARGS.has(arg), lang, options.paste)
+  })
+
+  // StatusLine accepts only Box, Text and Link, so the toggle itself is a
+  // BesidePrompt Client; this hook just hides the bar while folded.
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    if (!(await read($, folded))) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
+    if (e.props.maxColumns < FOLD_WIDTH) return next(e)
+    const { Client } = $.ui.resolve(e)
+    const isFolded = await read($, folded)
+    return <Client key="fold" module="./fold.tsx" props={{ folded: isFolded }} width={FOLD_WIDTH} />
+  })
+
+  on('ui.message', async ($, e, next) => {
+    if (e.component === 'BesidePrompt' && e.element === 'fold') {
+      await update($, folded, value => !value)
+    }
+    return next(e)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

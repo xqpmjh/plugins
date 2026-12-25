@@ -41,14 +41,20 @@ side keeps the path, branch (inside a git checkout), model, effort, and context
 information, one item per row.
 
 Data comes from `<config>/history.jsonl`, which Claude Code writes locally. The
-status line script makes no network requests and registers no hooks; when
-installed as a plugin, the plugin's only hook is the
-`/prompt-history-bar:prompt-history-bar` command. With no argument it opens a
-pane with the current session's prompts (newest first, up to 200; Esc closes),
-and `/prompt-history-bar:prompt-history-bar full` lists the project's history
-from the newest 200 entries, in segments headed by each session's start time
-(its earliest prompt in that window); it runs the bundled script on demand. Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
-as Esc-cancelled prompts, `!` bash inputs and `/model`-style commands.
+status line script makes no network requests and registers no hooks. When
+installed as a plugin, the mod hooks are the
+`/prompt-history-bar:prompt-history-bar` command and the fold toggle
+(`StatusLine`, `BesidePrompt`, `ui.message`). The command with no argument
+opens a pane with the current session's prompts (newest first, up to 200; Esc
+closes), and `/prompt-history-bar:prompt-history-bar full` lists the project's
+history from the newest 200 entries, in segments headed by each session's start
+time (its earliest prompt in that window); it runs the bundled script on demand.
+Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
+as Esc-cancelled prompts, `!` bash inputs and `/model`-style commands. In the
+fullscreen terminal layout the fold toggle draws a 3-cell `[-]` at the right
+end of the prompt footer (beside the mode line); clicking it hides the status
+line output and shows `[+]` instead, and clicking again unfolds. The fold is
+per session and starts unfolded; the toggle hooks read and write no files.
 
 ## Install
 
@@ -144,6 +150,10 @@ elsewhere.
 - **Nothing appears.** Accept the workspace trust prompt. Check
   `disableAllHooks: true` in settings (it disables the status line too), and
   check that managed settings are not overriding `statusLine`.
+- **No fold toggle.** The toggle needs the plugin install and the fullscreen
+  terminal layout (`"tui": "fullscreen"`); the classic main-screen layout has
+  no prompt-footer slot for it, and the status line script alone does not draw
+  it. The toggle also needs at least 3 columns of footer room.
 - **Only the left column appears.** The current project has no entries in
   `history.jsonl` after filtering, the file is missing, or the pane is too narrow
   for a history column (see "How it works"). Entering a prompt creates entries.
@@ -192,8 +202,9 @@ transcript inode and scanned offset) so unchanged or extended transcripts are
 not rescanned from the start. Set `CLAUDE_HISTORY_PEERS=0` to stop reading
 cross-session messages and writing their cache; delete the directory to clear it.
 
-Nothing is uploaded. The history column displays prompt text on screen, so be
-careful when screen-sharing or recording.
+Nothing is uploaded. The fold toggle hooks read and write no files; the folded
+flag lives in the current session only. The history column displays prompt
+text on screen, so be careful when screen-sharing or recording.
 
 ## How it works
 
@@ -266,7 +277,8 @@ signals, so script comments and quoted lines still preview.
 
 With enough entries the history uses up to five columns (each 36–60 cells;
 the minimum is about a sixth of the pane width, clamped to 36–52; gap 6),
-aligned to the terminal edge; the column count grows with the pane
+right-aligned with the last 3 cells clear for the fold toggle's `BesidePrompt`
+cell; the column count grows with the pane
 width. With fewer it is a single column that starts right after the left rows
 and takes the remaining width. A long prompt wraps onto spare rows of its column (newest first)
 and is cut with `…` only when the rows run out. If the pane is too narrow it

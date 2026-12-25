@@ -65,15 +65,20 @@ security scan per version, and human review for a new listing.
 ## Short description
 
 Show recent prompts for the current project in a right-side column of the
-Claude Code status line. Reads local files only (prompt history, paste preview,
-and session transcripts); no network or telemetry.
+Claude Code status line, with a footer toggle to fold it. Reads local files only
+(prompt history, paste preview, and session transcripts); no network or
+telemetry.
 
 ## Long description
 
 Prompt History Bar adds a right-side column to the Claude Code status line with
 the most recent prompts entered in the current project, newest at the bottom,
 each with an age. The left side keeps the path, branch (inside a git checkout),
-model, effort, and context information, one item per row.
+model, effort, and context information, one item per row. In Claude Code's
+fullscreen terminal layout the plugin draws a small 3-cell `[-]` / `[+]` toggle
+at the right end of the prompt footer (beside the mode line); clicking it folds
+the bar, hiding the status line output until clicked again, and the folded
+state lasts for the current session.
 
 It is project-scoped: each repository shows its own recent inputs. If the exact
 directory has no entries, it tries parent directories up to four levels. In a
@@ -88,15 +93,17 @@ session transcript `<config>/projects/*/<session>.jsonl` for choice-box answers
 session (`CLAUDE_HISTORY_PEERS=0`, last 64 MiB) and Esc-cancelled prompts
 (`CLAUDE_HISTORY_CANCELLED=0`). Paste previews are opt-in and read
 `<config>/paste-cache` and the transcript (the agent's reply line); by default a paste is shown as
-`[paste]`. The status line registers no hooks; the plugin's only hook is the
-`/prompt-history-bar:prompt-history-bar` command. There are no network calls, telemetry, MCP servers,
+`[paste]`. The status line script registers no hooks; the plugin's mod hooks
+are the `/prompt-history-bar:prompt-history-bar` command and the fold toggle
+(`StatusLine` hides the output while folded, `BesidePrompt` and `ui.message`
+draw the toggle and flip the in-session flag). There are no network calls, telemetry, MCP servers,
 or background processes. Installation writes one `statusLine` key to
 `settings.json`, after backing the file up; uninstall removes only that key.
 
 ## Security and privacy answers
 
 - **Network access:** none.
-- **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history-bar:prompt-history-bar`, which runs the bundled script on demand.
+- **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history-bar:prompt-history-bar`, which runs the bundled script on demand, and the fold toggle hooks (`ui.render` for `StatusLine` and `BesidePrompt`, `ui.message`); they draw the 3-cell footer toggle, hide the status line output while folded, and read or write no files.
 - **Telemetry / analytics:** none.
 - **Data read at runtime:** `<config>/history.jsonl` (the prompts displayed; inside a linked git worktree, the last 4 MiB is also scanned for the session's newest `project` entry),
   the tail of the session transcript `<config>/projects/*/<session>.jsonl`
