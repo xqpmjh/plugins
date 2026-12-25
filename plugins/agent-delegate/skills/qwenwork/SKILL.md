@@ -35,6 +35,8 @@ The user's task is the argument to this skill. Follow the contract in the
 - Check `ok`, `is_error`, `error`, `result`, `session_id`, `usage_source` and verify any file
   changes before reporting success. The headless event stream does not report QwenWork credits,
   so `credits` and `credits_run` are `null` and `usage_source` is `"unknown"`; report that
-  instead of inventing a credit amount.
+  instead of inventing a credit amount. On pnpm strict installs DSH may print a non-fatal
+  `typert-loader ... Cannot find package 'zod'` warning to stderr; judge success from the JSON
+  record (`ok: true`), not the warning.
 - Run one QwenWork/DSH call at a time by default and leave 1–2 s between starts; do not fan out
   concurrent calls without user approval.

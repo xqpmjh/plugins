@@ -40,7 +40,7 @@ claude plugin validate .         # non-strict; the root CLAUDE.md triggers a str
 - **The adapter does not run the CLI in dry-run**, and `agent-run` does not create `state/` in dry-run.
 - **No polling in the runner.** It is synchronous; Claude Code can start it with Bash `run_in_background: true` and wait for the completion notification.
 - **No network or real CLI in tests.** Stub only; the `qwenwork-models` test points `QWENWORK_CREDENTIAL_FILE` at a missing temp path so it never reads the real credential file. Real smoke tests belong in the README/status evidence, not the suite.
-- **Adapter scope is verified headless calls only.** `dsh` is added because its headless NDJSON stream is implemented and stub-tested; its live QwenWork/QwenWork-Connect smoke is still pending DSH upgrade and login. Do not claim credits reporting for `dsh`: headless events do not carry QwenWork credits, so `credits` stays `null` until a verified source exists. Add other agents (Codex, Cursor, Trae) only after verifying a headless call, a JSON result, and a usage field.
+- **Adapter scope is verified headless calls only.** `dsh` is verified end-to-end as of 2026-12-25: the headless NDJSON stream and `agent-run -a dsh` returned `pong` through QwenWork/model `qwenwork/deepseek-flash`. Do not claim credits reporting for `dsh`: headless events do not carry QwenWork credits, so `credits` stays `null` until a verified source exists. Add other agents (Codex, Cursor, Trae) only after verifying a headless call, a JSON result, and a usage field.
 - The prompt is passed to `qoderclicn` via `-p <prompt>` (argv), so very large prompts are bounded by the OS argument limit; `dsh` receives it on stdin via `-`.
 
 ## Docs that restate behaviour

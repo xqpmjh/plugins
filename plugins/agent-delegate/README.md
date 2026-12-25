@@ -5,7 +5,7 @@ Delegate self-contained tasks to local external agent CLIs through one headless 
 - `qoder` — Qoder CLI CN (`qoderclicn`, bundled with the QwenWorkCN desktop app), which spends the Qoder CN account's own Credits.
 - `dsh` — DeepSeek Harness headless mode (`dsh --profile headless`) with the vendored MIT copy of QwenWork Connect, which spends the 千问办公 (QwenWork) account's credits.
 
-Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. The test suite drives fake CLI stubs and spends no Credits. The `dsh` adapter, vendored connector and model-list helper pass the stub suite as of 2026-12-25; a live QwenWork/DSH smoke test is still pending the DSH upgrade, connector install and login in "QwenWork via DSH" below.
+Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. DSH/QwenWork was verified 2026-12-25 outside the sandbox: `--list-models` returned 16 models for the logged-in account including `qwenwork/deepseek-flash`, a direct `dsh --profile headless --json` run returned `final` with `reason.kind: "completed"` and text `pong`, and `agent-run -a dsh` returned `ok: true`, `result: "pong"`, `credits: null`, `usage_source: "unknown"`. The test suite drives fake CLI stubs and spends no Credits.
 
 ## Skills
 
@@ -17,7 +17,7 @@ Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through 
 
 - `zsh` and `python3` (standard library only) are required by the runner and adapters.
 - Qoder CLI CN is installed and logged in: `/Applications/QwenWorkCN.app/Contents/Resources/bin/qoderclicn status` reports the account, and `--list-models` lists models. Set `QODERCLICN_BIN` to point at another `qoderclicn` binary.
-- For `dsh`: DeepSeek Harness `dsh` matching the vendored connector (`^0.3.0-rc.1` or `^0.4.0-alpha.1`), Node.js `>=24.22.3`, and `pnpm` on `PATH` for `dsh plugin`. Set `DSH_BIN` to point at another `dsh` binary.
+- For `dsh`: DeepSeek Harness `dsh` matching the vendored connector (`^0.3.0-rc.1` or `^0.4.0-alpha.1`), Node.js `>=24.22.3`, and `pnpm` on `PATH` for `dsh plugin`. Set `DSH_BIN` to point at another `dsh` binary. If `dsh` itself is installed with pnpm, keep optional dependencies enabled: the headless loader needs the platform package `node-addon-require-builtin-<platform>`, so `--no-optional` leaves it missing and `dsh` aborts during host preparation.
 - The checkout lives at `~/Codes/xqpmjh/plugins` (the sandbox exemption needs a stable path; the plugin cache path changes with every version).
 - In `~/.claude/settings.json`:
 
@@ -49,6 +49,8 @@ The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect
 
    ```bash
    npm install -g @deepseek-ai/dsh@latest
+   # or, with pnpm (keep optional dependencies):
+   pnpm add -g @deepseek-ai/dsh@latest
    ```
 
 2. Install the vendored connector into the `headless` profile:
@@ -83,17 +85,19 @@ The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect
        model: <model-id>
    ```
 
-   Use `provider: qwenwork-intl` for the international site. The model ID is the part after `qwenwork/` (or `qwenwork-intl/`).
+   Use `provider: qwenwork-intl` for the international site. The model ID is the part after `qwenwork/` (or `qwenwork-intl/`). For the catalog's default model this is `provider: qwenwork`, `model: deepseek-flash` (`qwenwork/deepseek-flash`).
 
 6. Verify the profile and then the adapter:
 
    ```bash
-   dsh --profile headless --json "只回答 pong"
+   dsh --profile headless --json --permission-mode read-only --approval-policy never "只回答 pong"
    zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh --dry-run -w . -- "只回答 pong"
    zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w . -l first-qwenwork -- "只回答 pong"
    ```
 
-   DSH headless disables the host credential store, so the vendored plugin falls back to the CLI credential file written in step 3. These steps were written against DSH 0.2.2-rc.5's documented profile format and the connector 3.6.0 package docs; re-check `--list-models` and the headless event stream after the DSH upgrade.
+   The direct run is successful when the NDJSON stream ends with `"type":"final"`, `reason.kind` is `"completed"` and `text` is the answer; `agent-run` is successful when the record has `"ok": true` and `"result": "pong"`. DSH headless disables the host credential store, so the vendored plugin falls back to the CLI credential file written in step 3.
+
+   Verified 2026-12-25 against DSH 0.3 and the vendored connector. On a pnpm strict install DSH may print a non-fatal warning to stderr (`typert-loader ... @deepseek-ai/dsh-web ... Cannot find package 'zod'`); the headless turn still completes and `agent-run` returns `ok: true`. Re-check `--list-models` and the headless event stream after a DSH upgrade.
 
 ## Usage
 
