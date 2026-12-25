@@ -16,5 +16,5 @@ A monorepo of independent Claude Code plugins. Each plugin under `plugins/<name>
 ## Git
 
 - Commit identity is the GitHub noreply one (`xqpmjh`), never a company identity.
-- After a finished change (checks passing, versions bumped), commit and `git push` to `origin main` without asking: the marketplace installs from GitHub, so an unpushed change cannot be installed. Send `git push` as a bare command, then give the user the update commands.
+- After a finished change (checks passing, versions bumped, and the code-review/security/simplify review channels run before the commit), commit and `git push` to `origin main` without asking: the marketplace installs from GitHub, so an unpushed change cannot be installed. Before pushing, run bare `git ls-remote origin HEAD` with a 15–20 s timeout; if it fails or times out, report that the push channel is unreachable and do not push. Send `git push` as a bare command, then give the user the update commands.
 - Do not create remote repositories or archive other repositories without the user's explicit instruction.
