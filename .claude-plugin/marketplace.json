@@ -54,7 +54,7 @@
       "name": "agent-delegate",
       "source": "./plugins/agent-delegate",
       "description": "Delegate self-contained tasks to local external agent CLIs through one headless runner and normalized quota ledger. Adapters: Qoder CN CLI (qoderclicn, its own Credits; default DeepSeek-Flash, effort high; /agent-delegate:qoder) and DSH headless with the vendored MIT QwenWork Connect plugin (千问办公 credits; /agent-delegate:qwenwork).",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "author": {
         "name": "xqpmjh",
         "url": "https://github.com/xqpmjh"

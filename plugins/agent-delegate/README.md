@@ -17,7 +17,7 @@ Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through 
 
 - `zsh` and `python3` (standard library only) are required by the runner and adapters.
 - Qoder CLI CN is installed and logged in: `/Applications/QwenWorkCN.app/Contents/Resources/bin/qoderclicn status` reports the account, and `--list-models` lists models. Set `QODERCLICN_BIN` to point at another `qoderclicn` binary.
-- For `dsh`: DeepSeek Harness `dsh` matching the vendored connector (`^0.3.0-rc.1` or `^0.4.0-alpha.1`), Node.js `>=24.22.3`, and `pnpm` on `PATH` for `dsh plugin`. Set `DSH_BIN` to point at another `dsh` binary. If `dsh` itself is installed with pnpm, keep optional dependencies enabled: the headless loader needs the platform package `node-addon-require-builtin-<platform>`, so `--no-optional` leaves it missing and `dsh` aborts during host preparation.
+- For `dsh`: DeepSeek Harness `dsh` matching the vendored connector (`^0.3.0-rc.1` or `^0.4.0-alpha.1`), Node.js `>=24.22.3`, and `pnpm` on `PATH` for `dsh plugin`. Set `DSH_BIN` to point at another `dsh` binary. If `dsh` itself is installed with pnpm, keep optional dependencies enabled and use `--node-linker=hoisted` (step 1): the headless loader needs the platform package `node-addon-require-builtin-<platform>`, and the isolated linker also leaves `@deepseek-ai/dsh-web`'s undeclared `zod` import unresolved.
 - The checkout lives at `~/Codes/xqpmjh/plugins` (the sandbox exemption needs a stable path; the plugin cache path changes with every version).
 - In `~/.claude/settings.json`:
 
@@ -49,8 +49,8 @@ The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect
 
    ```bash
    npm install -g @deepseek-ai/dsh@latest
-   # or, with pnpm (keep optional dependencies):
-   pnpm add -g @deepseek-ai/dsh@latest
+   # or, with pnpm (keep optional dependencies; hoisted layout):
+   pnpm add -g @deepseek-ai/dsh@latest --node-linker=hoisted
    ```
 
    Check the connector's accepted `engines.dsh` range in `vendor/dsh-qwenwork-connect/package.json` (also summarized in Prerequisites). `@latest` is valid only while it stays inside that range; pin a compatible version when it does not.
@@ -99,7 +99,7 @@ The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect
 
    The direct run is successful when the NDJSON stream ends with `"type":"final"`, `reason.kind` is `"completed"` and `text` is the answer; `agent-run` is successful when the record has `"ok": true` and `"result": "pong"`. DSH headless disables the host credential store, so the vendored plugin falls back to the CLI credential file written in step 3.
 
-   Verified 2026-12-25 against DSH 0.3 and the vendored connector. On a pnpm strict install DSH may print a non-fatal warning to stderr (`typert-loader ... @deepseek-ai/dsh-web ... Cannot find package 'zod'`); the headless turn still completes and `agent-run` returns `ok: true`. Re-check `--list-models` and the headless event stream after a DSH upgrade.
+   Verified 2026-12-25 against DSH 0.3 and the vendored connector. With pnpm's default isolated linker DSH prints a non-fatal warning to stderr (`typert-loader ... @deepseek-ai/dsh-web ... Cannot find package 'zod'`); installing with `--node-linker=hoisted` (step 1) avoids it. Re-check `--list-models` and the headless event stream after a DSH upgrade.
 
 ## Usage
 
