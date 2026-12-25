@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this repo is
 
 One Claude Code plugin, **agent-output-formatter** (this directory, `plugins/agent-output-formatter/` in the plugins repository): a per-session toggle that injects an evidence-bound output contract for Chinese/English technical writing, with an auto-start switch and an optional HTML sub-mode. It lives in the `xqpmjh/plugins` monorepo; the repository-level rules are in the root `CLAUDE.md`.

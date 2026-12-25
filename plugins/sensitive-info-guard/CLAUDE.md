@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 ## What this is
 
 One Claude Code plugin, **sensitive-info-guard** (this directory, `plugins/sensitive-info-guard/` in the `xqpmjh/plugins` monorepo). It scans the diff a `git commit` or `git push` is about to send out and wakes the session when it finds personal literals or credential shapes. Repository-level rules are in the root `CLAUDE.md`.

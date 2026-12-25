@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 A monorepo of independent Claude Code plugins. Each plugin under `plugins/<name>/` has its own `CLAUDE.md` with architecture, invariants and test commands; read it before editing that plugin. Rules here apply to the repository as a whole.
 
 ## Layout and conventions

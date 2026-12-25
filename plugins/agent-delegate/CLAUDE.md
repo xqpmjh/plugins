@@ -1,7 +1,5 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
 One Claude Code plugin, **agent-delegate** (this directory, `plugins/agent-delegate/` in the `xqpmjh/plugins` monorepo). It delegates self-contained tasks to local external agent CLIs through one headless runner and logs normalized usage. Two adapters: `qoder` (Qoder CLI CN, `qoderclicn`, bundled with QwenWorkCN, using that account's own Credits) and `dsh` (DeepSeek Harness headless mode with the vendored MIT copy of `dsh-qwenwork-connect` under `vendor/`, using 千问办公/QwenWork credits). Repository-level rules are in the root `CLAUDE.md`.
 
 ## Commands
@@ -46,4 +44,4 @@ claude plugin validate .         # non-strict; the root CLAUDE.md triggers a str
 
 ## Docs that restate behaviour
 
-`README.md` and all three `SKILL.md` files describe options, defaults, record fields and the sandbox exemption. A behaviour change needs matching edits in the README, the affected SKILL.md, and this file. The version is duplicated in `.claude-plugin/plugin.json` and the repository-root `.claude-plugin/marketplace.json`; bump both, and update the plugin row in the root `README.md`.
+`README.md` and all three `SKILL.md` files describe options, defaults, record fields and the sandbox exemption. A behaviour change needs matching edits in the README, the affected SKILL.md, and this file. The version is duplicated in `.claude-plugin/plugin.json` and the repository-root `.claude-plugin/marketplace.json`; bump both (checked by `python3 scripts/check-marketplace-sync.py`), and update the root `README.md` per the root `CLAUDE.md` rule.
