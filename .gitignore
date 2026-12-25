@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 dist/
+# Vendored runtime code is committed; build output elsewhere stays ignored.
+!plugins/agent-delegate/vendor/dsh-qwenwork-connect/dist/
 # Claude Code session scratch
 .claude/
 # Untracked reference material and stray files (large or third-party)

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <title>QwenWork Connect</title>
+  <defs>
+    <linearGradient id="qwc-loop" x1="8" y1="25" x2="23" y2="7" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8057DB" />
+      <stop offset="1" stop-color="#547BEB" />
+    </linearGradient>
+    <linearGradient id="qwc-link" x1="17" y1="17" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#35C6C0" />
+      <stop offset="1" stop-color="#298DDB" />
+    </linearGradient>
+  </defs>
+  <g stroke-width="5.2" stroke-linecap="round">
+    <path d="M26.5 16C26.5 10.4 22.8 7 16.8 7S7 10.8 7 16.8S10.4 26.5 16 26.5" stroke="url(#qwc-loop)" />
+    <path d="M17 17L28 28" stroke="url(#qwc-link)" />
+  </g>
+</svg>

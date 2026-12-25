@@ -1,18 +1,23 @@
 # agent-delegate
 
-Delegate self-contained tasks to local external agent CLIs through one headless runner and a normalized quota ledger. v0.1 ships one adapter, `qoder`: Qoder CLI CN (`qoderclicn`, bundled with the QwenWorkCN desktop app), which spends the Qoder CN account's own Credits.
+Delegate self-contained tasks to local external agent CLIs through one headless runner and a normalized quota ledger. Adapters:
 
-Status: verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. The test suite drives a fake CLI and spends no Credits.
+- `qoder` — Qoder CLI CN (`qoderclicn`, bundled with the QwenWorkCN desktop app), which spends the Qoder CN account's own Credits.
+- `dsh` — DeepSeek Harness headless mode (`dsh --profile headless`) with the vendored MIT copy of QwenWork Connect, which spends the 千问办公 (QwenWork) account's credits.
+
+Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. The test suite drives fake CLI stubs and spends no Credits. The `dsh` adapter, vendored connector and model-list helper pass the stub suite as of 2026-12-25; a live QwenWork/DSH smoke test is still pending the DSH upgrade, connector install and login in "QwenWork via DSH" below.
 
 ## Skills
 
-- `agent-delegate:delegate` — auto-triggered when a task should be handed to Qoder or another local agent; also callable as `/agent-delegate:delegate`.
+- `agent-delegate:delegate` — auto-triggered when a task should be handed to Qoder, DSH/QwenWork or another local agent; also callable as `/agent-delegate:delegate`.
 - `agent-delegate:qoder` — explicit Qoder delegation: `/agent-delegate:qoder <task>` (defaults: `DeepSeek-Flash`, effort `high`, permission `accept_edits`).
+- `agent-delegate:qwenwork` — explicit 千问办公 delegation through DSH headless: `/agent-delegate:qwenwork <task>`.
 
 ## Prerequisites
 
 - `zsh` and `python3` (standard library only) are required by the runner and adapters.
 - Qoder CLI CN is installed and logged in: `/Applications/QwenWorkCN.app/Contents/Resources/bin/qoderclicn status` reports the account, and `--list-models` lists models. Set `QODERCLICN_BIN` to point at another `qoderclicn` binary.
+- For `dsh`: DeepSeek Harness `dsh` matching the vendored connector (`^0.3.0-rc.1` or `^0.4.0-alpha.1`), Node.js `>=24.22.3`, and `pnpm` on `PATH` for `dsh plugin`. Set `DSH_BIN` to point at another `dsh` binary.
 - The checkout lives at `~/Codes/xqpmjh/plugins` (the sandbox exemption needs a stable path; the plugin cache path changes with every version).
 - In `~/.claude/settings.json`:
 
@@ -21,7 +26,7 @@ Status: verified 2026-12-22 inside Claude Code's Bash sandbox through the exclud
   "sandbox": { "excludedCommands": ["zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run *"] }
   ```
 
-  The runner command must be the entire Bash command — no `cd` prefix, no pipes, no `;` — or the exemption does not match and `qoderclicn` cannot open its login store inside the sandbox.
+  The runner command must be the entire Bash command — no `cd` prefix, no pipes, no `;` — or the exemption does not match and the selected CLI cannot access its login store or `~/.dsh` state inside the sandbox.
 
 ## Install
 
@@ -36,27 +41,86 @@ Run the plugin directly from the checkout without installing it:
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --help
 ```
 
+## QwenWork via DSH
+
+The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect/` (MIT; source, tag and local changes in `UPSTREAM.md`). Nothing is installed from the `dsh-qwenwork-connect` npm package. Run these steps in your own terminal, outside Claude Code's Bash sandbox, because DSH initializes and writes `~/.dsh`:
+
+1. Upgrade DSH to a release accepted by the vendored connector:
+
+   ```bash
+   npm install -g @deepseek-ai/dsh@latest
+   ```
+
+2. Install the vendored connector into the `headless` profile:
+
+   ```bash
+   dsh plugin --profile headless add "file:$HOME/Codes/xqpmjh/plugins/plugins/agent-delegate/vendor/dsh-qwenwork-connect"
+   ```
+
+3. Log in with the browser device flow (writes `~/.dsh/qwenwork-desktop.json`; add `--site intl` for the international site):
+
+   ```bash
+   node ~/Codes/xqpmjh/plugins/plugins/agent-delegate/vendor/dsh-qwenwork-connect/dist/cli/login.mjs login
+   node ~/Codes/xqpmjh/plugins/plugins/agent-delegate/vendor/dsh-qwenwork-connect/dist/cli/login.mjs status --json
+   ```
+
+   For a PAT, export `QWENWORK_PAT` in that terminal and run `login`; never pass the token as a `--pat` argument or paste it into a chat.
+
+4. List the model IDs available to that login:
+
+   ```bash
+   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh --list-models
+   ```
+
+   Set `QWENWORK_SITE=intl` for the international site. The helper reads the CLI credential file and prints `provider/model-id`; it does not print tokens.
+
+5. Set the `headless` profile default model in `~/.dsh/profiles/headless/cordis.patch.yml`, keeping any existing rows and substituting a model ID from step 4:
+
+   ```yaml
+   - id: agent-default-model
+     config:
+       provider: qwenwork
+       model: <model-id>
+   ```
+
+   Use `provider: qwenwork-intl` for the international site. The model ID is the part after `qwenwork/` (or `qwenwork-intl/`).
+
+6. Verify the profile and then the adapter:
+
+   ```bash
+   dsh --profile headless --json "只回答 pong"
+   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh --dry-run -w . -- "只回答 pong"
+   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w . -l first-qwenwork -- "只回答 pong"
+   ```
+
+   DSH headless disables the host credential store, so the vendored plugin falls back to the CLI credential file written in step 3. These steps were written against DSH 0.2.2-rc.5's documented profile format and the connector 3.6.0 package docs; re-check `--list-models` and the headless event stream after the DSH upgrade.
+
 ## Usage
 
 ```bash
 # list adapters and their defaults
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --list-agents
 
-# current models for an adapter
+# current models for an adapter (Qoder CLI, or the QwenWork account used by DSH)
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder --list-models
+zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh --list-models
 
 # resolve the command without spending Credits
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder --dry-run -w /path/to/cwd -- "task"
+zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh --dry-run -w /path/to/cwd -- "task"
 
-# run a task (defaults: DeepSeek-Flash, effort high, accept_edits)
+# run a task (qoder defaults: DeepSeek-Flash, effort high, accept_edits)
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder -w /path/to/cwd -l my-task -- "task"
+
+# run a task through DSH headless + vendored QwenWork Connect (model from headless profile)
+zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w /path/to/cwd -l my-task -- "task"
 ```
 
-Options: `-a AGENT` (default `qoder`), `-m MODEL`, `-r low|medium|high|xhigh|max`, `-w DIR` (default current directory), `-P accept_edits|dont_ask` (adapter allowlist; anything else is rejected), `-k SESSION_KEY` (reuse a named session), `--new-session` (ignore the stored session id for `-k`), `-t MAX_TURNS`, `-l LABEL`, `--dry-run`, `--list-agents`, `--list-models`, `--` before a prompt that starts with `-`. A prompt can also be piped on stdin.
+Options: `-a AGENT` (default `qoder`), `-m MODEL`, `-r low|medium|high|xhigh|max`, `-w DIR` (default current directory), `-P PERMISSION_MODE` (adapter allowlist; anything else is rejected), `-k SESSION_KEY` (reuse a named session), `--new-session` (ignore the stored session id for `-k`), `-t MAX_TURNS`, `-l LABEL`, `--dry-run`, `--list-agents`, `--list-models`, `--` before a prompt that starts with `-`. A prompt can also be piped on stdin. `qoder` allows `accept_edits|dont_ask` and accepts `-m/-r/-t`; `dsh` allows `read-only|workspace-write` and rejects `-m/-r/-t` (the model is selected in the DSH headless profile).
 
 ## Session reuse (`-k`)
 
-Related tasks can share one agent session: pass `-k <name>`. The first run creates a session and records its id in `state/sessions/<agent>/<name>.json` (0600, inside 0700 dirs); later runs pass `--resume <id>` (`-r <id>` for `qoder`). `--new-session` ignores the stored id and starts a fresh session. Session history carries over, so keep one key per workstream and do not mix unrelated tasks.
+Related tasks can share one agent session: pass `-k <name>`. The first run creates a session and records its id in `state/sessions/<agent>/<name>.json` (0600, inside 0700 dirs); later runs pass `-r <id>` for `qoder` or `--session-id <id>` for `dsh`. `--new-session` ignores the stored id and starts a fresh session. Session history carries over, so keep one key per workstream and do not mix unrelated tasks. DSH rejects a resumed session when the working directory differs from the one recorded for that session; keep `-w` consistent for a `-k` key.
 
 Measured 2026-12-22 on Qoder CN with `DeepSeek-Flash` + effort `high` (cwd `tests/fixtures`):
 
@@ -74,11 +138,17 @@ Printed record fields: `ts`, `agent`, `label`, `model`, `reasoning_effort`, `cwd
 
 ## Adapters
 
-v0.1 has `qoder` only. Other local agents (Codex, Cursor, Trae) and the QwenWork CLI do not yet have a verified headless call plus usage output, so they are not adapters. `scripts/adapters/_template.sh` is the starting stub: globals `adapter_name`, `adapter_default_model`, `adapter_default_effort`, `adapter_default_permission`, `adapter_allowed_permissions`; required function `adapter_run` (inputs `AD_PROMPT`, `AD_MODEL`, `AD_EFFORT`, `AD_CWD`, `AD_PERM`, `AD_MAX_TURNS`, `AD_DRY_RUN`, `AD_RESUME_SESSION`); optional `adapter_list_models`. `adapter_run` prints one normalized JSON object with keys `is_error`, `result`, `error`, `error_code`, `subtype`, `stop_reason`, `num_turns`, `duration_ms`, `duration_api_ms`, `credits`, `credits_scope` (`run` or `session`, cumulative), `cost_usd`, `usage_source`, `models`, `session_id`, and exits with the underlying CLI's status. When `AD_DRY_RUN=1` it must not call the CLI and prints `{"dry_run": true, "agent": "<name>", "command": [...]}`. `agent-run` validates the agent name, prompt, cwd, permission mode and session key, calls the adapter, augments metadata (adapter keys cannot override runner metadata), prints the record and logs it.
+`qoder` and `dsh` are available. Other local agents (Codex, Cursor, Trae) and the QwenWork local CLI do not yet have a verified headless call plus usage output, so they are not adapters.
+
+- `qoder`: resolves `qoderclicn` (`QODERCLICN_BIN`, the QwenWorkCN app bundle, then `PATH`), runs it with `-p <prompt> -o json -w <cwd> --permission-mode <perm>`, and normalizes its result JSON. `total_credits` is session-cumulative, so the adapter emits `credits_scope: "session"`.
+- `dsh`: resolves `dsh` (`DSH_BIN` or `PATH`), runs `dsh --profile headless --json --permission-mode <read-only|workspace-write> --approval-policy never`, pipes the prompt through stdin, and parses the NDJSON stream from `session` to `final`. Sessions resume with `--session-id`; `-w` becomes the process cwd. `--approval-policy never` prevents unattended prompts from waiting on approvals; actions that would require approval are refused. The model/provider comes from the headless profile (`agent-default-model`), so `-m/-r/-t` are rejected. DSH headless events report token usage on `step_end` but not QwenWork credits, so `credits` stays `null`, `usage_source` is `"unknown"`, `models` is `[]`, and `duration_ms` is measured wall time.
+
+`scripts/adapters/_template.sh` is the starting stub: globals `adapter_name`, `adapter_default_model`, `adapter_default_effort`, `adapter_default_permission`, `adapter_allowed_permissions`; required function `adapter_run` (inputs `AD_PROMPT`, `AD_MODEL`, `AD_EFFORT`, `AD_CWD`, `AD_PERM`, `AD_MAX_TURNS`, `AD_DRY_RUN`, `AD_RESUME_SESSION`); optional `adapter_list_models`. `adapter_run` prints one normalized JSON object with keys `is_error`, `result`, `error`, `error_code`, `subtype`, `stop_reason`, `num_turns`, `duration_ms`, `duration_api_ms`, `credits`, `credits_scope` (`run` or `session`, cumulative), `cost_usd`, `usage_source`, `models`, `session_id`, and exits with the underlying CLI's status. When `AD_DRY_RUN=1` it must not call the CLI and prints `{"dry_run": true, "agent": "<name>", "command": [...]}`. `agent-run` validates the agent name, prompt, cwd, permission mode and session key, calls the adapter, augments metadata (adapter keys cannot override runner metadata), prints the record and logs it.
 
 ## Limits
 
-- Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field log `usage_source: "unknown"` and `credits: null`.
+- Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field (`dsh` in this version) log `usage_source: "unknown"` and `credits: null`.
+- `dsh` still requires the DeepSeek Harness runtime and Node.js; only the `dsh-qwenwork-connect` package itself is vendored. The vendored copy's upstream license and attribution are in `vendor/dsh-qwenwork-connect/LICENSE` and `UPSTREAM.md`.
 - The prompt is passed to `qoderclicn` as an argument (`-p`); extremely large prompts are bounded by the OS argument limit.
 - Long tasks can be launched with `run_in_background: true` from Claude Code; the runner itself is synchronous and does not poll.
 - `state/` holds local run history (`runs.jsonl`) and named session maps (`sessions/<agent>/<key>.json`), is written 0600 inside 0700 directories, keeps metadata only by default (`AGENT_DELEGATE_LOG_CONTENT=1` opts into storing prompt/result/error text), and is never committed. `AGENT_DELEGATE_STATE_DIR` overrides the `state/` location.
