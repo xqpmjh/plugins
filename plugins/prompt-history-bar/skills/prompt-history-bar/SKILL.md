@@ -52,8 +52,8 @@ time (its earliest prompt in that window); it runs the bundled script on demand.
 Unlike the bar, it also lists (dimmed, tagged) inputs the bar hides, such
 as Esc-cancelled prompts, `!` bash inputs and `/model`-style commands. On the
 terminal the fold toggle draws the mode/hint line under the prompt with a
-`[-]` Button at its end after a ` · ` separator; clicking it hides the status line output and shows
-`[+]` instead, and clicking again unfolds. In the fullscreen layout Claude Code keeps
+`prompt history bar [-]` Button at its end after a ` · ` separator; clicking it hides the status line output and shows
+`prompt history bar [+]` instead, and clicking again unfolds. In the fullscreen layout Claude Code keeps
 one blank row for the configured status line command while folded. The fold is
 per session and starts unfolded; the toggle hooks read and write no files.
 
@@ -151,7 +151,7 @@ elsewhere.
 - **Nothing appears.** Accept the workspace trust prompt. Check
   `disableAllHooks: true` in settings (it disables the status line too), and
   check that managed settings are not overriding `statusLine`.
-- **No fold toggle.** The toggle (`[-]` / `[+]` at the end of the mode/hint
+- **No fold toggle.** The toggle (`prompt history bar [-]` / `prompt history bar [+]` at the end of the mode/hint
   line under the prompt) is drawn by the plugin's mod hooks on the terminal
   surface; check that the plugin itself (not only the status line script) is
   installed and enabled. Desktop and mobile surfaces do not show it.

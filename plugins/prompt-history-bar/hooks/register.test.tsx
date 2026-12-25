@@ -149,14 +149,14 @@ test('the mode-line toggle folds and unfolds the status line', async ($: any, on
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(true)
   expect(!!(await hint.find({ type: 'Text', text: /auto mode on/ }))).toBe(true)
   expect(!!(await hint.find({ type: 'Text', text: ' · ' }))).toBe(true)
-  expect(!!(await hint.find({ type: 'Button', text: '[-]' }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Button', text: 'prompt history bar [-]' }))).toBe(true)
 
   await hint.press({ key: 'fold' })
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(false)
-  expect(!!(await hint.find({ type: 'Button', text: '[+]' }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Button', text: 'prompt history bar [+]' }))).toBe(true)
   await hint.press({ key: 'fold' })
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(true)
-  expect(!!(await hint.find({ type: 'Button', text: '[-]' }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Button', text: 'prompt history bar [-]' }))).toBe(true)
 
   await status.unmount()
   await hint.unmount()

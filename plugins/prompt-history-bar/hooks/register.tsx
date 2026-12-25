@@ -112,7 +112,7 @@ export const register: Register = (on, options) => {
           key="fold"
           plain
           dimColor
-          label={isFolded ? '[+]' : '[-]'}
+          label={`prompt history bar ${isFolded ? '[+]' : '[-]'}`}
           onPress={() => update($, folded, value => !value)}
         />
       </Box>
