@@ -75,7 +75,7 @@ Prompt History Bar adds a right-side column to the Claude Code status line with
 the most recent prompts entered in the current project, newest at the bottom,
 each with an age. The left side keeps the path, branch (inside a git checkout),
 model, effort, and context information, one item per row. On the terminal the
-plugin appends a small inline `[-]` / `[+]` toggle to the end of the mode/hint
+plugin shows a small inline `[-]` / `[+]` toggle at the end of the mode/hint
 line under the prompt; clicking it folds the bar, hiding the status line output
 until clicked again, and the folded state lasts for the current session (in the
 fullscreen layout Claude Code keeps one blank row for the configured status
@@ -96,15 +96,15 @@ session (`CLAUDE_HISTORY_PEERS=0`, last 64 MiB) and Esc-cancelled prompts
 `<config>/paste-cache` and the transcript (the agent's reply line); by default a paste is shown as
 `[paste]`. The status line script registers no hooks; the plugin's mod hooks
 are the `/prompt-history-bar:prompt-history-bar` command and the fold toggle
-(`StatusLine` hides the output while folded, `PromptHint` appends the `[-]` /
-`[+]` Button to the mode line and flips the in-session flag). There are no network calls, telemetry, MCP servers,
+(`StatusLine` hides the output while folded, `PromptHint` draws the mode line
+with the `[-]` / `[+]` Button in the same row and flips the in-session flag). There are no network calls, telemetry, MCP servers,
 or background processes. Installation writes one `statusLine` key to
 `settings.json`, after backing the file up; uninstall removes only that key.
 
 ## Security and privacy answers
 
 - **Network access:** none.
-- **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history-bar:prompt-history-bar`, which runs the bundled script on demand, and the fold toggle hooks (`ui.render` for `StatusLine` and `PromptHint`); they append the inline `[-]` / `[+]` toggle to the mode line, hide the status line output while folded, and read or write no files.
+- **Hooks:** none in the skill package. The Claude Code plugin adds one slash command, `/prompt-history-bar:prompt-history-bar`, which runs the bundled script on demand, and the fold toggle hooks (`ui.render` for `StatusLine` and `PromptHint`); they draw the mode line with the inline `[-]` / `[+]` toggle, hide the status line output while folded, and read or write no files.
 - **Telemetry / analytics:** none.
 - **Data read at runtime:** `<config>/history.jsonl` (the prompts displayed; inside a linked git worktree, the last 4 MiB is also scanned for the session's newest `project` entry),
   the tail of the session transcript `<config>/projects/*/<session>.jsonl`

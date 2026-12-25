@@ -96,13 +96,15 @@ export const register: Register = (on, options) => {
     return <Box display="none" />
   })
 
+  // The engine's hint node spans the row, so a Button beside it wraps to the
+  // next line; draw the hint text and the Button in one row instead.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
-    const { Box, Button } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const isFolded = await read($, folded)
     return (
       <Box flexDirection="row" gap={1}>
-        {await next(e)}
+        <Text>{e.props.hint}</Text>
         <Button
           key="fold"
           plain
