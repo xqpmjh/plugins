@@ -76,7 +76,7 @@ the most recent prompts entered in the current project, newest at the bottom,
 each with an age. The left side keeps the path, branch (inside a git checkout),
 model, effort, and context information, one item per row. On the terminal the
 plugin shows a small inline `prompt history bar [-]` / `prompt history bar [+]` toggle at the end of the mode/hint
-line under the prompt, separated by ` · `; clicking it folds the bar, hiding the status line output
+line under the prompt, separated by ` · ` and drawn in the plugin's `color` (default `#87afff`); clicking it folds the bar, hiding the status line output
 until clicked again, and the folded state lasts for the current session (in the
 fullscreen layout Claude Code keeps one blank row for the configured status
 line command).
