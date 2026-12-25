@@ -10,13 +10,14 @@ branch (inside a git checkout), model, effort level, and context budget. The
 right side answers a different question:
 *what was I just working on here?*
 
-With the plugin installed and Claude Code in its fullscreen terminal layout, a
-small `[-]` toggle sits at the right end of the prompt footer, beside the mode
-line. Click it to fold the bar: the status line output is hidden and only
-Claude Code's own mode line and a `[+]` toggle remain. Click again to unfold.
-The fold lasts for the current session; a new session starts unfolded. The
-classic main-screen layout has no footer slot for the toggle, so it is absent
-there and the bar stays as before.
+With the plugin installed, a small inline `[-]` toggle sits at the end of the
+mode/hint line under the prompt (`▶▶ auto mode on (shift+tab to cycle)`). Click
+it to fold the bar: the status line output is hidden and the line ends with
+`[+]` instead. Click again to unfold. The fold lasts for the current session;
+a new session starts unfolded. In the fullscreen layout Claude Code keeps one
+blank row for the configured status line command while folded. The toggle is
+drawn by the plugin's mod hooks, so the status-line-script-only install has no
+toggle.
 
 ## Why
 
@@ -151,8 +152,7 @@ uses a git worktree:
 ## Requirements
 
 - Claude Code with status line support. The fold toggle needs the plugin
-  install and the fullscreen terminal layout (`"tui": "fullscreen"`); the
-  status line script alone works without it.
+  install; the status line script alone works without it.
 - Python 3.8+ (`python3` on `PATH`).
 - macOS or Linux. Windows is not tested.
 - tmux is optional but recommended: it gives the exact pane width. Claude Code
@@ -188,8 +188,9 @@ The status line script registers no hooks. The plugin's mod hooks are the
 `/prompt-history-bar:prompt-history-bar` command (see below), which runs the
 bundled `history_bar.py` with `python3` when you type it and reads the same
 files as the bar, and the fold toggle: `StatusLine` hides the command's output
-while folded, and `BesidePrompt` plus `ui.message` draw the 3-cell toggle and
-flip the in-session `folded` flag. The toggle hooks read and write no files.
+while folded, and `PromptHint` appends a `[-]` / `[+]` Button to the mode line
+and flips the in-session `folded` flag. The toggle hooks read and write no
+files.
 
 | Read | When | Why |
 |---|---|---|
@@ -287,8 +288,7 @@ signals, so script comments and quoted lines still preview.
 
 With enough entries the history uses up to five columns (each 36–60 cells;
 the minimum is about a sixth of the pane width, clamped to 36–52; gap 6),
-right-aligned, with the last 3 cells clear for the fold toggle's `BesidePrompt`
-cell (the footer gives those columns up); the column
+right-aligned to the terminal edge; the column
 count grows with the pane width. With fewer it uses a single column that
 starts right after the left rows
 and takes all the remaining width, so the middle of the pane is not left empty.
@@ -302,12 +302,13 @@ and is cut with `…` only when those rows run out.
 - **No status line at all.** Accept workspace trust. Check `disableAllHooks`
   in settings; it disables the status line too. Managed settings can also
   override `statusLine`.
-- **No fold toggle.** The toggle is drawn by the plugin's mod hooks in the
-  prompt footer, which exists only in the fullscreen terminal layout. Check
-  `"tui": "fullscreen"`, that the plugin (not only the status line script) is
-  installed, and that the terminal is at least 3 columns wide. In the classic
-  main-screen layout, or with the skill-only install, the bar cannot be folded
-  from the screen.
+- **No fold toggle.** The toggle (`[-]` / `[+]` at the end of the mode/hint
+  line under the prompt) is drawn by the plugin's mod hooks on the terminal
+  surface; check that the plugin itself (not only the status line script) is
+  installed and enabled. Desktop and mobile surfaces do not show it.
+- **A blank row remains when folded.** Expected in Claude Code's fullscreen
+  layout, which keeps one row for the configured status line command even
+  while the hook hides its output.
 - **Only the left columns.** The current project has no entries yet, or
   `history.jsonl` is missing. Any prompt in that directory creates entries.
 - **Prompts from a parent directory.** Intentional inside a git repository: when
@@ -395,6 +396,6 @@ bash ~/.claude/skills/prompt-history-bar/scripts/install.sh --lang zh
 
 安装脚本会先备份 `~/.claude/settings.json`，只改 `statusLine` 一个键。
 默认不读粘贴内容；需要显示粘贴首行时加 `--paste`。装完开新会话生效。
-不联网、不收集遥测；状态栏脚本本身不加 hook。装成插件后多一个 `/prompt-history-bar:prompt-history-bar` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history-bar:prompt-history-bar full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。插件还带一个折叠开关：终端处于 fullscreen 布局时，prompt 页脚右端（模式行右侧）显示 `[-]`，点击后隐藏状态栏输出，只留模式行和 `[+]`，再点恢复；折叠只对当前会话生效，新会话默认展开。
+不联网、不收集遥测；状态栏脚本本身不加 hook。装成插件后多一个 `/prompt-history-bar:prompt-history-bar` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history-bar:prompt-history-bar full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。插件还带一个折叠开关：在模式行（`▶▶ auto mode on (shift+tab to cycle)`）行尾显示 `[-]`，点击后隐藏状态栏输出、行尾变为 `[+]`，再点恢复；fullscreen 布局下状态栏位置会保留 1 行空白。折叠只对当前会话生效，新会话默认展开。
 
 在 git worktree 里同样可用：会话中途用 `EnterWorktree` 进入 worktree 后，状态栏和面板继续显示会话启动目录的历史，左侧路径和分支跟随 worktree；直接在 worktree 里启动的会话显示该 worktree 自己的历史，没有历史时回退到主 worktree 根。独立的 `history_bar.py <dir>`（tmux 单行用法）和未带 `--origin` 的 `--full <dir>` 没有会话 id，中途从仓库子目录移入 worktree 的会话只能回退到主 worktree 根；插件面板会自动把当前会话 id 作为 `--origin` 传入。

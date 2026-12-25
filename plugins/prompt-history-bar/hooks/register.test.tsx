@@ -122,48 +122,52 @@ const STATUS = {
   },
 } as const
 
-const BESIDE = {
+const HINT = {
   plugin: 'prompt-history-bar',
-  component: 'BesidePrompt',
-  requestId: 'beside',
+  component: 'PromptHint',
+  requestId: 'hint',
   surface: 'terminal',
   props: {
-    maxColumns: 40,
-    floatRows: 4,
-    floatColumns: 80,
+    isDraft: false,
     isWorking: false,
-    view: {},
+    hint: 'auto mode on (shift+tab to cycle)',
   },
 } as const
 
-test('the footer toggle folds and unfolds the status line', async ($: any, on: any) => {
-  // Stands in for the engine drawing the statusLine command's text.
+test('the mode-line toggle folds and unfolds the status line', async ($: any, on: any) => {
+  // Stand in for the engine drawing the command's text and the hint line.
   on('ui.render', { component: 'StatusLine' }, (engine$: any, e: any) => {
-    const { Box, Text } = engine$.ui.resolve(e)
-    return e.props.text ? <Text>{e.props.text}</Text> : <Box />
+    const { Text } = engine$.ui.resolve(e)
+    return <Text>{e.props.text}</Text>
+  })
+  on('ui.render', { component: 'PromptHint' }, (engine$: any, e: any) => {
+    const { Text } = engine$.ui.resolve(e)
+    return <Text>{e.props.hint}</Text>
   })
   const status = await $.ui.mount(STATUS)
-  const beside = await $.ui.mount(BESIDE)
+  const hint = await $.ui.mount(HINT)
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(true)
-  expect(!!(await beside.find({ type: 'Text', text: '[-]', in: 'fold' }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Text', text: /auto mode on/ }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Button', text: '[-]' }))).toBe(true)
 
-  const click = async () => {
-    await beside.pointer({ type: 'down', x: 0, y: 0, button: 'left' })
-    await beside.pointer({ type: 'up', x: 0, y: 0, button: 'left' })
-  }
-  await click()
+  await hint.press({ key: 'fold' })
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(false)
-  expect(!!(await beside.find({ type: 'Text', text: '[+]', in: 'fold' }))).toBe(true)
-  await click()
+  expect(!!(await hint.find({ type: 'Button', text: '[+]' }))).toBe(true)
+  await hint.press({ key: 'fold' })
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(true)
-  expect(!!(await beside.find({ type: 'Text', text: '[-]', in: 'fold' }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Button', text: '[-]' }))).toBe(true)
 
   await status.unmount()
-  await beside.unmount()
+  await hint.unmount()
 })
 
-test('the toggle is left out when the footer has fewer than three columns', async ($: any) => {
-  const beside = await $.ui.mount({ ...BESIDE, props: { ...BESIDE.props, maxColumns: 2 } })
-  expect(!!(await beside.find({ type: 'Text', text: /\[-\]/ }))).toBe(false)
-  await beside.unmount()
+test('the mode line is untouched on surfaces without the status line', async ($: any, on: any) => {
+  on('ui.render', { component: 'PromptHint' }, (engine$: any, e: any) => {
+    const { Text } = engine$.ui.resolve(e)
+    return <Text>{e.props.hint}</Text>
+  })
+  const hint = await $.ui.mount({ ...HINT, surface: 'desktop' })
+  expect(!!(await hint.find({ type: 'Text', text: /auto mode on/ }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Button', key: 'fold' }))).toBe(false)
+  await hint.unmount()
 })

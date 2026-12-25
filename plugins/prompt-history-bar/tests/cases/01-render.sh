@@ -11,13 +11,6 @@ for line in sys.stdin.read().splitlines():
     w = sum(2 if unicodedata.east_asian_width(c) in (\"W\", \"F\") else 1 for c in ansi.sub(\"\", line))
     assert w <= 100, (w, line)
 "'
-check "leaves the last 3 cells clear for the fold toggle" 'printf "%s" "$OUT" | python3 -c "
-import sys, unicodedata, re
-ansi = re.compile(r\"\x1b\[[0-9;]*m\")
-for line in sys.stdin.read().splitlines():
-    w = sum(2 if unicodedata.east_asian_width(c) in (\"W\", \"F\") else 1 for c in ansi.sub(\"\", line))
-    assert w <= 97, (w, line)
-"'
 # One column starts right after the left rows instead of the pane edge, and may
 # use all the remaining width (more than the 60-cell two-column cap).
 ONE_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPTS/statusline.py" | sed 's/\x1b\[[0-9;]*m//g')"

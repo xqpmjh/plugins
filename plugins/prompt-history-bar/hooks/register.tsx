@@ -6,7 +6,6 @@ const SCRIPT = 'skills/prompt-history-bar/scripts/history_bar.py'
 const LIMIT = 200
 const SKILL_COMMAND = 'prompt-history-bar:prompt-history-bar'
 const FULL_ARGS = new Set(['full', 'all', '--full'])
-const FOLD_WIDTH = 3
 
 type Row = readonly [string, string, string]
 type Group = { session: string; start: string; rows: Row[] }
@@ -89,27 +88,30 @@ export const register: Register = (on, options) => {
     return showPane($, FULL_ARGS.has(arg), lang, options.paste)
   })
 
-  // StatusLine accepts only Box, Text and Link, so the toggle itself is a
-  // BesidePrompt Client; this hook just hides the bar while folded.
+  // StatusLine accepts only Box, Text and Link, so the toggle lives inline at
+  // the end of the mode/hint line; this hook hides the bar while folded.
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
     if (!(await read($, folded))) return next(e)
     const { Box } = $.ui.resolve(e)
-    return <Box />
+    return <Box display="none" />
   })
 
-  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
-    if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
-    if (e.props.maxColumns < FOLD_WIDTH) return next(e)
-    const { Client } = $.ui.resolve(e)
+  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
+    if (e.surface !== 'terminal') return next(e)
+    const { Box, Button } = $.ui.resolve(e)
     const isFolded = await read($, folded)
-    return <Client key="fold" module="./fold.tsx" props={{ folded: isFolded }} width={FOLD_WIDTH} />
-  })
-
-  on('ui.message', async ($, e, next) => {
-    if (e.component === 'BesidePrompt' && e.element === 'fold') {
-      await update($, folded, value => !value)
-    }
-    return next(e)
+    return (
+      <Box flexDirection="row" gap={1}>
+        {await next(e)}
+        <Button
+          key="fold"
+          plain
+          dimColor
+          label={isFolded ? '[+]' : '[-]'}
+          onPress={() => update($, folded, value => !value)}
+        />
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

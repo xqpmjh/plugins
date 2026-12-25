@@ -40,8 +40,6 @@ RESET = "\033[0m"
 MIN_TWO_COL = 36
 MIN_TWO_COL_CAP = 52
 MAX_COLS = 5
-# Rightmost cells kept clear for the mod's fold toggle in the prompt footer.
-FOLD_RESERVE = 3
 
 
 def tmux_escape(text):
@@ -296,7 +294,7 @@ def render_statusline(lefts, project, session=None):
         return
 
     rows = len(lefts)
-    width = max(1, pane_width() - FOLD_RESERVE)
+    width = pane_width()
     # Column minimum scales with pane width (36..52): narrow panes get more columns, wide ones stay readable.
     min_col = max(MIN_TWO_COL, min(MIN_TWO_COL_CAP, width // 6))
     scoped = session if SCOPE == "session" and session else None
