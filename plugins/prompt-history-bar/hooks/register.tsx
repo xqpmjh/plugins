@@ -104,7 +104,7 @@ export const register: Register = (on, options) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const isFolded = await read($, folded)
     const hint = e.props.hint || ''
-    const label = `prompt history bar ${isFolded ? '[+]' : '[-]'}`
+    const label = `ph-bar ${isFolded ? '[+]' : '[-]'}`
     return (
       <Box flexDirection="row">
         <Text>{hint}</Text>

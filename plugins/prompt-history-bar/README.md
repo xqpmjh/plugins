@@ -10,11 +10,11 @@ branch (inside a git checkout), model, effort level, and context budget. The
 right side answers a different question:
 *what was I just working on here?*
 
-With the plugin installed, a small inline `prompt history bar [-]` toggle sits
+With the plugin installed, a small inline `ph-bar [-]` toggle (short for Prompt History Bar) sits
 at the end of the mode/hint line under the prompt
 (`auto mode on (shift+tab to cycle)`), separated from the hint text by ` · `. Click it to fold the
 bar: the status line output is hidden and the label ends with
-`prompt history bar [+]` instead. The label is drawn in the plugin's `color`
+`ph-bar [+]` instead. The label is drawn in the plugin's `color`
 (default `#87afff`, the same as the bar's prompts). Click again to unfold. The fold lasts for the current session;
 a new session starts unfolded. In the fullscreen layout Claude Code keeps one
 blank row for the configured status line command while folded. The toggle is
@@ -190,7 +190,7 @@ The status line script registers no hooks. The plugin's mod hooks are the
 `/prompt-history-bar:prompt-history-bar` command (see below), which runs the
 bundled `history_bar.py` with `python3` when you type it and reads the same
 files as the bar, and the fold toggle: `StatusLine` hides the command's output
-while folded, and `PromptHint` draws the mode/hint line with a `prompt history bar [-]` / `prompt history bar [+]`
+while folded, and `PromptHint` draws the mode/hint line with a `ph-bar [-]` / `ph-bar [+]`
 Button in the same row, separated from the hint text by ` · `, and flips the in-session `folded` flag. The toggle hooks read and write no
 files.
 
@@ -304,7 +304,7 @@ and is cut with `…` only when those rows run out.
 - **No status line at all.** Accept workspace trust. Check `disableAllHooks`
   in settings; it disables the status line too. Managed settings can also
   override `statusLine`.
-- **No fold toggle.** The toggle (`prompt history bar [-]` / `prompt history bar [+]` at the end of the mode/hint
+- **No fold toggle.** The toggle (`ph-bar [-]` / `ph-bar [+]` at the end of the mode/hint
   line under the prompt) is drawn by the plugin's mod hooks on the terminal
   surface; check that the plugin itself (not only the status line script) is
   installed and enabled. Desktop and mobile surfaces do not show it.
@@ -398,6 +398,6 @@ bash ~/.claude/skills/prompt-history-bar/scripts/install.sh --lang zh
 
 安装脚本会先备份 `~/.claude/settings.json`，只改 `statusLine` 一个键。
 默认不读粘贴内容；需要显示粘贴首行时加 `--paste`。装完开新会话生效。
-不联网、不收集遥测；状态栏脚本本身不加 hook。装成插件后多一个 `/prompt-history-bar:prompt-history-bar` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history-bar:prompt-history-bar full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。插件还带一个折叠开关：在模式行（`auto mode on (shift+tab to cycle)`）行尾与提示文字之间用 ` · ` 隔开显示 `prompt history bar [-]`，文字颜色用插件的 `color`（默认 `#87afff`，与历史条目的字色一致）；点击后隐藏状态栏输出、文字变为 `prompt history bar [+]`，再点恢复；fullscreen 布局下状态栏位置会保留 1 行空白。折叠只对当前会话生效，新会话默认展开。
+不联网、不收集遥测；状态栏脚本本身不加 hook。装成插件后多一个 `/prompt-history-bar:prompt-history-bar` 命令：弹出面板看当前会话的输入历史（最多 200 条），`/prompt-history-bar:prompt-history-bar full` 按会话分段列出整个项目的历史，Esc 关闭（`lang`、`paste`、`color`、`italic` 在插件配置里设）。插件还带一个折叠开关：在模式行（`auto mode on (shift+tab to cycle)`）行尾与提示文字之间用 ` · ` 隔开显示 `ph-bar [-]`，文字颜色用插件的 `color`（默认 `#87afff`，与历史条目的字色一致）；点击后隐藏状态栏输出、文字变为 `ph-bar [+]`，再点恢复；fullscreen 布局下状态栏位置会保留 1 行空白。折叠只对当前会话生效，新会话默认展开。
 
 在 git worktree 里同样可用：会话中途用 `EnterWorktree` 进入 worktree 后，状态栏和面板继续显示会话启动目录的历史，左侧路径和分支跟随 worktree；直接在 worktree 里启动的会话显示该 worktree 自己的历史，没有历史时回退到主 worktree 根。独立的 `history_bar.py <dir>`（tmux 单行用法）和未带 `--origin` 的 `--full <dir>` 没有会话 id，中途从仓库子目录移入 worktree 的会话只能回退到主 worktree 根；插件面板会自动把当前会话 id 作为 `--origin` 传入。
