@@ -41,6 +41,14 @@ rc=$?
 assert_eq "dsh missing bin rc" "$rc" 1
 assert_contains "dsh missing bin error" "$out" 'dsh not found'
 
+out="$(cd "$TOP" && FAKE_DSH_NDJSON_FILE="$DATA/dsh-ok.ndjson" FAKE_DSH_ARGS_FILE="$TOP/args-dsh-rel" \
+  FAKE_DSH_STDIN_FILE="$TOP/stdin-dsh-rel" DSH_BIN=./fake-dsh \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-dsh-rel" \
+  "$RUN" -a dsh -w "$FIXTURES" -- "relative bin")"
+rc=$?
+assert_eq "dsh relative bin rc" "$rc" 0
+assert_contains "dsh relative bin ok" "$out" '"ok": true'
+
 out="$(DSH_BIN="$DSH_STUB" "$RUN" -a dsh --dry-run -m foo -w "$FIXTURES" -- "x" 2>&1)"
 rc=$?
 assert_eq "dsh unsupported -m rc" "$rc" 1

@@ -41,6 +41,7 @@ adapter_run() {
     print -r -- '{"is_error":true,"error":"dsh not found; install DeepSeek Harness or set DSH_BIN","usage_source":"unknown"}'
     return 127
   fi
+  bin="${bin:A}"
   if dsh_unsupported_option; then
     return 2
   fi
