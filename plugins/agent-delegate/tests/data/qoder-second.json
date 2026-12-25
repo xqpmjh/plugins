@@ -1,0 +1,1 @@
+{"type":"result","subtype":"success","is_error":false,"result":"second","duration_ms":700,"duration_api_ms":500,"total_credits":1.25,"total_cost_usd":0,"session_id":"sess-1","num_turns":1,"stop_reason":"end_turn","errors":null,"error_code":null,"modelUsage":{"dfmodel":{}}}

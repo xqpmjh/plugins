@@ -8,12 +8,13 @@ One Claude Code plugin, **agent-delegate** (this directory, `plugins/agent-deleg
 
 ```zsh
 zsh tests/run.sh                 # prints "N passed, M failed"; exit 1 on failure
+zsh tests/cases/12-dsh-errors.sh # one case file; prints its own summary
 for f in scripts/agent-run scripts/adapters/qoder.sh scripts/adapters/dsh.sh scripts/adapters/_template.sh; do zsh -n "$f" || exit 1; done
 node --check scripts/qwenwork-models.mjs
 claude plugin validate .         # non-strict; the root CLAUDE.md triggers a strict-mode warning
 ```
 
-`tests/run.sh` drives `scripts/agent-run` against fake `qoderclicn` and `dsh` stubs (created under `mktemp -d` and removed on exit). It never calls the real CLIs, reads the real QwenWork credential file, or spends Credits.
+`tests/run.sh` runs each `tests/cases/*.sh` file and sums their counts. Each case sources `tests/harness.zsh` for paths, assertions, a temp dir and fake `qoderclicn`/`dsh` stubs; shared CLI fixture files live in `tests/data/`. The suite never calls the real CLIs, reads the real QwenWork credential file, or spends Credits.
 
 ## Architecture
 

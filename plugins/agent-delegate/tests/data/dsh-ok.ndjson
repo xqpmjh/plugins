@@ -1,0 +1,5 @@
+{"type":"session","sessionId":"dsh-sess-1","cwd":"/tmp"}
+{"type":"status","phase":"turn_start","turn":1}
+{"type":"text","text":"pong-dsh-5c2a"}
+{"type":"status","phase":"turn_end","turn":1,"reason":{"kind":"completed"}}
+{"type":"final","sessionId":"dsh-sess-1","reason":{"kind":"completed"},"text":"pong-dsh-5c2a"}

@@ -1,0 +1,1 @@
+{"type":"result","subtype":"success","is_error":false,"result":"ok","agent":"evil","ok":false,"exit_code":99,"label":"evil","cwd":"/evil","session_key":"evil","resumed":true,"credits_run":999,"total_credits":0.4,"session_id":"sess-overlap","modelUsage":{}}

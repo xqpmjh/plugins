@@ -1,0 +1,57 @@
+#!/bin/zsh
+# Shared harness for tests/cases/*.sh: paths, assertions, temp dir and CLI stubs.
+set -u
+
+HERE="${${(%):-%x}:A:h}"
+PLUGIN="${HERE:h}"
+RUN="${PLUGIN}/scripts/agent-run"
+FIXTURES="${HERE}/fixtures"
+DATA="${HERE}/data"
+
+PASS=0
+FAIL=0
+ok() { PASS=$((PASS + 1)); }
+bad() { FAIL=$((FAIL + 1)); print -u2 -- "FAIL: $*"; }
+assert_eq() { [[ "$2" == "$3" ]] && ok || bad "$1: expected [$3], got [$2]"; }
+assert_contains() { [[ "$2" == *"$3"* ]] && ok || bad "$1: missing [$3] in [$2]"; }
+has_line() { print -r -- "$args" | grep -Fxq -- "$2" && ok || bad "$1: missing arg line [$2]"; }
+fixture() { cat "$DATA/$1"; }
+
+TOP="$(mktemp -d "${TMPDIR:-/tmp}/agent-delegate-test.XXXXXX")" || exit 1
+trap 'rm -rf "$TOP"' EXIT
+
+# Fake qoderclicn: records argv, prints warning on stderr + canned stdout.
+STUB="${TOP}/fake-qoderclicn"
+cat >"$STUB" <<'STUB_EOF'
+#!/bin/zsh
+printf '%s\n' "$@" > "$FAKE_QODER_ARGS_FILE"
+if [[ "${1:-}" == "--list-models" ]]; then
+  printf 'MODEL\nDeepSeek-Flash\nAuto\n'
+  exit 0
+fi
+[[ "${FAKE_QODER_STDOUT_WARN:-0}" == 1 ]] && print -r -- "1 warning loading skill configs. Use /skills to see details."
+[[ -n "${FAKE_QODER_JSON:-}" ]] && print -r -- "$FAKE_QODER_JSON"
+exit "${FAKE_QODER_EXIT:-0}"
+STUB_EOF
+chmod +x "$STUB"
+
+# Fake dsh: records argv and stdin, replays an NDJSON event file.
+DSH_STUB="${TOP}/fake-dsh"
+cat >"$DSH_STUB" <<'STUB_EOF'
+#!/bin/zsh
+printf '%s\n' "$@" > "$FAKE_DSH_ARGS_FILE"
+cat > "$FAKE_DSH_STDIN_FILE"
+[[ -n "${FAKE_DSH_NDJSON_FILE:-}" ]] && cat "$FAKE_DSH_NDJSON_FILE"
+exit "${FAKE_DSH_EXIT:-0}"
+STUB_EOF
+chmod +x "$DSH_STUB"
+
+# Print counts (or append them for tests/run.sh) and exit nonzero on failure.
+finish() {
+  if [[ -n "${AGENT_DELEGATE_TEST_COUNTS:-}" ]]; then
+    print -r -- "$PASS $FAIL" >> "$AGENT_DELEGATE_TEST_COUNTS"
+  else
+    print -- "$PASS passed, $FAIL failed"
+  fi
+  (( FAIL == 0 ))
+}

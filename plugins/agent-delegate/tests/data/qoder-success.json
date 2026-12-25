@@ -1,0 +1,1 @@
+{"type":"result","subtype":"success","is_error":false,"result":"pong-fixture-7f3a","duration_ms":1234,"duration_api_ms":1000,"total_credits":0.5,"total_cost_usd":0,"session_id":"sess-1","num_turns":2,"stop_reason":"end_turn","errors":null,"error_code":null,"modelUsage":{"dfmodel":{}}}
