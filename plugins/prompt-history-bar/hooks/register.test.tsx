@@ -148,6 +148,7 @@ test('the mode-line toggle folds and unfolds the status line', async ($: any, on
   const hint = await $.ui.mount(HINT)
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(true)
   expect(!!(await hint.find({ type: 'Text', text: /auto mode on/ }))).toBe(true)
+  expect(!!(await hint.find({ type: 'Text', text: ' · ' }))).toBe(true)
   expect(!!(await hint.find({ type: 'Button', text: '[-]' }))).toBe(true)
 
   await hint.press({ key: 'fold' })

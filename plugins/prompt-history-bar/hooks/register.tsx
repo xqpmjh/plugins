@@ -97,14 +97,17 @@ export const register: Register = (on, options) => {
   })
 
   // The engine's hint node spans the row, so a Button beside it wraps to the
-  // next line; draw the hint text and the Button in one row instead.
+  // next line; draw the hint text and the Button in one row instead, joined
+  // by the same " · " separator the mode line uses.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
     const isFolded = await read($, folded)
+    const hint = e.props.hint || ''
     return (
-      <Box flexDirection="row" gap={1}>
-        <Text>{e.props.hint}</Text>
+      <Box flexDirection="row">
+        <Text>{hint}</Text>
+        {hint ? <Text dimColor> · </Text> : null}
         <Button
           key="fold"
           plain

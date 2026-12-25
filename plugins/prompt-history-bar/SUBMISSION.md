@@ -76,7 +76,7 @@ the most recent prompts entered in the current project, newest at the bottom,
 each with an age. The left side keeps the path, branch (inside a git checkout),
 model, effort, and context information, one item per row. On the terminal the
 plugin shows a small inline `[-]` / `[+]` toggle at the end of the mode/hint
-line under the prompt; clicking it folds the bar, hiding the status line output
+line under the prompt, separated by ` · `; clicking it folds the bar, hiding the status line output
 until clicked again, and the folded state lasts for the current session (in the
 fullscreen layout Claude Code keeps one blank row for the configured status
 line command).
@@ -97,7 +97,7 @@ session (`CLAUDE_HISTORY_PEERS=0`, last 64 MiB) and Esc-cancelled prompts
 `[paste]`. The status line script registers no hooks; the plugin's mod hooks
 are the `/prompt-history-bar:prompt-history-bar` command and the fold toggle
 (`StatusLine` hides the output while folded, `PromptHint` draws the mode line
-with the `[-]` / `[+]` Button in the same row and flips the in-session flag). There are no network calls, telemetry, MCP servers,
+with the `[-]` / `[+]` Button after a ` · ` separator in the same row and flips the in-session flag). There are no network calls, telemetry, MCP servers,
 or background processes. Installation writes one `statusLine` key to
 `settings.json`, after backing the file up; uninstall removes only that key.
 
