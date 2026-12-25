@@ -149,7 +149,9 @@ if isinstance(reason_error, dict):
     if err_msg and error_code is not None and str(error_code) not in err_msg:
         err_msg = "%s (code %s)" % (err_msg, error_code)
 if is_error and err_msg is None:
-    if final is None:
+    if error_event is not None:
+        err_msg = "dsh emitted an error event"
+    elif final is None:
         tail = (err_text.strip().splitlines() or [""])[-1][:300]
         err_msg = "dsh produced no final event (exit %d)%s" % (rc, (": " + tail) if tail else "")
     elif reason_kind and reason_kind != "completed":

@@ -45,7 +45,7 @@ Do not delegate ordinary work this session can finish itself.
    notification arrives on its own — do not poll.
 4. Follow-up tasks in the same workstream: reuse the session with the same `-k <key>`
    (first call creates the session; later calls resume it and cost far fewer Credits —
-   measured 0.046–0.062 vs 1.556 Credits fresh on Qoder CN). Session history carries over,
+   measured 2026-12-22: 0.046–0.062 vs 1.556 Credits fresh on Qoder CN). Session history carries over,
    so use a distinct key per workstream; do not reuse a key for unrelated tasks, and pass
    `--new-session` to start that key over. For `dsh`, keep the same `-w` cwd when resuming.
 5. Read the JSON result: `ok`, `is_error`, `error`, `result`, `credits_run`, `credits`,

@@ -45,13 +45,15 @@ zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --help
 
 The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect/` (MIT; source, tag and local changes in `UPSTREAM.md`). Nothing is installed from the `dsh-qwenwork-connect` npm package. Run these steps in your own terminal, outside Claude Code's Bash sandbox, because DSH initializes and writes `~/.dsh`:
 
-1. Upgrade DSH to a release accepted by the vendored connector:
+1. Install or upgrade DSH to a release accepted by the vendored connector:
 
    ```bash
    npm install -g @deepseek-ai/dsh@latest
    # or, with pnpm (keep optional dependencies):
    pnpm add -g @deepseek-ai/dsh@latest
    ```
+
+   Check the connector's accepted `engines.dsh` range in `vendor/dsh-qwenwork-connect/package.json` (also summarized in Prerequisites). `@latest` is valid only while it stays inside that range; pin a compatible version when it does not.
 
 2. Install the vendored connector into the `headless` profile:
 
@@ -151,7 +153,7 @@ Printed record fields: `ts`, `agent`, `label`, `model`, `reasoning_effort`, `cwd
 
 ## Limits
 
-- Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field (`dsh` in this version) log `usage_source: "unknown"` and `credits: null`.
+- Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field (`dsh`) log `usage_source: "unknown"` and `credits: null`.
 - `dsh` still requires the DeepSeek Harness runtime and Node.js; only the `dsh-qwenwork-connect` package itself is vendored. The vendored copy's upstream license and attribution are in `vendor/dsh-qwenwork-connect/LICENSE` and `UPSTREAM.md`.
 - The prompt is passed to `qoderclicn` as an argument (`-p`); extremely large prompts are bounded by the OS argument limit.
 - Long tasks can be launched with `run_in_background: true` from Claude Code; the runner itself is synchronous and does not poll.

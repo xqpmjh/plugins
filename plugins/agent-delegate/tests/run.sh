@@ -348,11 +348,21 @@ assert_contains "dsh dry stdin" "$out" '"stdin": "只回答 pong"'
 [[ ! -e "$TOP/args-dsh-dry" && ! -e "$TOP/state-dsh-dry/runs.jsonl" ]] && ok || bad "dsh dry-run invoked CLI or wrote state"
 
 if command -v node >/dev/null 2>&1; then
-  out="$(QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json" "$RUN" -a dsh --list-models 2>&1)"
+  out="$(QWENWORK_SITE=cn QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json" \
+    QWENWORK_INTL_CREDENTIAL_FILE="$TOP/no-qwenwork-cred-intl.json" \
+    "$RUN" -a dsh --list-models 2>&1)"
   rc=$?
   assert_eq "dsh list-models signed-out rc" "$rc" 1
   assert_contains "dsh list-models signed-out msg" "$out" 'not signed in for QwenWork'
-  out="$(QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json" node "$PLUGIN/scripts/qwenwork-models.mjs" --site nope 2>&1)"
+  out="$(QWENWORK_SITE=intl QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json" \
+    QWENWORK_INTL_CREDENTIAL_FILE="$TOP/no-qwenwork-cred-intl.json" \
+    "$RUN" -a dsh --list-models 2>&1)"
+  rc=$?
+  assert_eq "dsh list-models intl signed-out rc" "$rc" 1
+  assert_contains "dsh list-models intl signed-out msg" "$out" 'not signed in for QwenWork Global'
+  out="$(QWENWORK_SITE=cn QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json" \
+    QWENWORK_INTL_CREDENTIAL_FILE="$TOP/no-qwenwork-cred-intl.json" \
+    node "$PLUGIN/scripts/qwenwork-models.mjs" --site nope 2>&1)"
   rc=$?
   assert_eq "qwenwork-models bad site rc" "$rc" 1
   assert_contains "qwenwork-models bad site msg" "$out" 'unknown site'
@@ -428,6 +438,21 @@ assert_eq "dsh error rc" "$rc" 1
 assert_contains "dsh error ok" "$out" '"ok": false'
 assert_contains "dsh error msg" "$out" '"error": "profile failed to load"'
 assert_contains "dsh error is_error" "$out" '"is_error": true'
+
+DSH_ERR_NOMSG="$TOP/dsh-err-nomsg.ndjson"
+cat > "$DSH_ERR_NOMSG" <<'EOF'
+{"type":"session","sessionId":"dsh-err-nomsg-sess"}
+{"type":"error","code":"E_UNKNOWN"}
+{"type":"final","sessionId":"dsh-err-nomsg-sess","reason":{"kind":"completed"},"text":"pong"}
+EOF
+out="$(FAKE_DSH_NDJSON_FILE="$DSH_ERR_NOMSG" FAKE_DSH_ARGS_FILE="$TOP/args-dsh-err-nomsg" \
+  FAKE_DSH_STDIN_FILE="$TOP/stdin-dsh-err-nomsg" DSH_BIN="$DSH_STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-dsh-err-nomsg" \
+  "$RUN" -a dsh -w "$FIXTURES" -- "fail")"
+rc=$?
+assert_eq "dsh error no message rc" "$rc" 1
+assert_contains "dsh error no message ok" "$out" '"ok": false'
+assert_contains "dsh error no message fallback" "$out" '"error": "dsh emitted an error event"'
 
 DSH_REASON_ERR="$TOP/dsh-reason-err.ndjson"
 cat > "$DSH_REASON_ERR" <<'EOF'

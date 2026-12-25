@@ -15,7 +15,8 @@ The user's task is the argument to this skill. Follow the contract in the
   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w "<cwd>" -l <label> -- "<task>"
   ```
 
-- Setup prerequisite: DSH `0.3.0-rc.1+` (or `0.4.0-alpha.1+`), the vendored connector installed in
+- Setup prerequisite: DSH matching the vendored connector's `engines.dsh` range
+  (`^0.3.0-rc.1 || ^0.4.0-alpha.1`), the vendored connector installed in
   the `headless` profile, a logged-in QwenWork CLI credential file, and `agent-default-model`
   set to a QwenWork model in the headless profile. See the plugin README section "QwenWork via
   DSH". Do not attempt login or profile edits from inside Claude Code's Bash sandbox.

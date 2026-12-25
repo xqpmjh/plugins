@@ -46,8 +46,8 @@ const runtime = new SiteRuntime({
   store,
   rawConfig: {
     vpc: {
-      caCertPath: process.env.QWENWORK_VPC_CA_CERT ?? "",
-      insecureTls: process.env.QWENWORK_VPC_INSECURE_TLS === "1",
+      caCertPath: "",
+      insecureTls: false,
     },
   },
 });

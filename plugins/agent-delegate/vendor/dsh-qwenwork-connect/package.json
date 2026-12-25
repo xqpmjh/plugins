@@ -6,7 +6,6 @@
   "author": "AaIchhe",
   "type": "module",
   "main": "./dist/host/index.js",
-  "types": "./dist/types/host/index.d.ts",
   "bin": {
     "dsh-qwenwork-connect": "dist/cli/login.mjs"
   },
@@ -43,12 +42,6 @@
     "locale/*.json",
     "icon.svg",
     "cordis.patch.yml",
-    "README.md",
-    "CHANGELOG.md",
-    "docs/*.md",
-    "docs/assets/login.webp",
-    "docs/assets/models.webp",
-    "docs/assets/preferences.webp",
     "LICENSE"
   ],
   "peerDependencies": {
@@ -129,12 +122,10 @@
   },
   "exports": {
     ".": {
-      "types": "./dist/types/host/index.d.ts",
       "default": "./dist/host/index.js"
     },
     "./client": "./dist/client/index.js",
     "./core": {
-      "types": "./dist/types/core/index.d.ts",
       "default": "./dist/core/index.js"
     },
     "./locale/*.json": "./locale/*.json",
