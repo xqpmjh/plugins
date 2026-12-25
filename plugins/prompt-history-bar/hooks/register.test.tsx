@@ -150,6 +150,7 @@ test('the mode-line toggle folds and unfolds the status line', async ($: any, on
   expect(!!(await hint.find({ type: 'Text', text: /auto mode on/ }))).toBe(true)
   expect(!!(await hint.find({ type: 'Text', text: ' · ' }))).toBe(true)
   expect(!!(await hint.find({ type: 'Button', text: 'prompt history bar [-]' }))).toBe(true)
+  expect(((await hint.find({ type: 'Text', text: 'prompt history bar [-]' })) as any)?.props.color).toBe('#87afff')
 
   await hint.press({ key: 'fold' })
   expect(!!(await status.find({ type: 'Text', text: /row-one/ }))).toBe(false)
@@ -170,5 +171,16 @@ test('the mode line is untouched on surfaces without the status line', async ($:
   const hint = await $.ui.mount({ ...HINT, surface: 'desktop' })
   expect(!!(await hint.find({ type: 'Text', text: /auto mode on/ }))).toBe(true)
   expect(!!(await hint.find({ type: 'Button', key: 'fold' }))).toBe(false)
+  await hint.unmount()
+})
+
+test('an empty hint draws the toggle without a separator', async ($: any, on: any) => {
+  on('ui.render', { component: 'PromptHint' }, (engine$: any, e: any) => {
+    const { Text } = engine$.ui.resolve(e)
+    return <Text>{e.props.hint}</Text>
+  })
+  const hint = await $.ui.mount({ ...HINT, props: { ...HINT.props, hint: '' } })
+  expect(!!(await hint.find({ type: 'Text', text: ' · ' }))).toBe(false)
+  expect(!!(await hint.find({ type: 'Button', text: 'prompt history bar [-]' }))).toBe(true)
   await hint.unmount()
 })
