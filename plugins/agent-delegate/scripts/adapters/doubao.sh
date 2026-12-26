@@ -74,10 +74,17 @@ if raw is None:
     sys.exit(1)
 
 errors = raw.get("errors")
-if raw.get("ok") is False or rc != 0 or errors:
+err_obj = raw.get("error") if isinstance(raw.get("error"), dict) else {}
+subtype = raw.get("subtype") if isinstance(raw.get("subtype"), str) else None
+if raw.get("ok") is False or raw.get("is_error") is True or (subtype is not None and subtype != "success") or rc != 0 or errors:
     msg = "; ".join(str(e) for e in errors) if isinstance(errors, list) else (str(errors) if errors else "")
+    if not msg and isinstance(err_obj.get("message"), str):
+        msg = err_obj["message"]
+    code = err_obj.get("code") or raw.get("code")
     if not msg:
-        msg = "model list failed (exit %d)" % rc
+        msg = ("model list failed (exit %d)" % rc) if rc != 0 else (subtype or "model list reported error")
+    if code is not None and str(code) not in msg:
+        msg = "%s (code %s)" % (msg, code)
     print("doubao: %s" % msg, file=sys.stderr)
     sys.exit(1)
 

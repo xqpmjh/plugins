@@ -22,9 +22,9 @@ out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-models" FAKE_DOUBAO_STDIN_FILE="$
   "$RUN" -a doubao --list-models)"
 rc=$?
 assert_eq "doubao list-models rc" "$rc" 0
-assert_contains "doubao list-models id" "$out" "doubao-pro"
-assert_contains "doubao list-models default" "$out" "Doubao Pro (default)"
-assert_contains "doubao list-models efforts" "$out" "efforts: low,medium,high,max"
+assert_contains "doubao list-models id" "$out" "person-deepseek-v4-1-flash-261017"
+assert_contains "doubao list-models default" "$out" "DeepSeek V4.1 Flash (default)"
+assert_contains "doubao list-models efforts" "$out" "efforts: low,medium,high,xhigh,max"
 args="$(cat "$TOP/args-doubao-models")"
 has_line "doubao list-models cmd" "model"
 has_line "doubao list-models list" "list"
@@ -37,6 +37,14 @@ out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-models-err" FAKE_DOUBAO_STDIN_FIL
 rc=$?
 assert_eq "doubao list-models error rc" "$rc" 1
 assert_contains "doubao list-models error msg" "$out" 'login_required'
+
+out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-models-err2" FAKE_DOUBAO_STDIN_FILE="$TOP/stdin-doubao-models-err2" \
+  FAKE_DOUBAO_MODELS='{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["login_required: 请先登录"],"error":{"code":"login_required"}}' \
+  FAKE_DOUBAO_EXIT=4 DOUBAO_BIN="$DOUBAO_STUB" \
+  "$RUN" -a doubao --list-models 2>&1)"
+rc=$?
+assert_eq "doubao list-models result error rc" "$rc" 1
+assert_contains "doubao list-models result error msg" "$out" 'login_required'
 
 out="$(DOUBAO_BIN="$TOP/no-such-doubao" "$RUN" -a doubao --list-models 2>&1)"
 rc=$?
