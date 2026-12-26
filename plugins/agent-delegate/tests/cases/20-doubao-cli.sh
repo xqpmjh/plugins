@@ -12,7 +12,7 @@ assert_contains "doubao dry agent" "$out" '"agent": "doubao"'
 assert_contains "doubao dry cwd" "$out" "\"cwd\": \"$FIXTURES\""
 assert_contains "doubao dry -C" "$out" '"-C"'
 assert_contains "doubao dry stdin prompt" "$out" '"stdin": "只回答 pong"'
-assert_contains "doubao dry permission" "$out" '"permission_mode": "always_allow"'
+assert_contains "doubao dry permission" "$out" '"permission_mode": "ask_risky"'
 assert_contains "doubao dry format" "$out" '"--output-format"'
 assert_contains "doubao dry json" "$out" '"json"'
 [[ ! -e "$TOP/args-doubao-dry" && ! -e "$TOP/state-doubao-dry/runs.jsonl" ]] && ok || bad "doubao dry-run invoked CLI or wrote state"
@@ -73,10 +73,10 @@ rc=$?
 assert_eq "doubao unsupported -t rc" "$rc" 1
 assert_contains "doubao unsupported -t msg" "$out" 'does not support -t'
 
-out="$(DOUBAO_BIN="$DOUBAO_STUB" "$RUN" -a doubao --dry-run -P ask_risky -w "$FIXTURES" -- "x" 2>&1)"
+out="$(DOUBAO_BIN="$DOUBAO_STUB" "$RUN" -a doubao --dry-run -P ask_always -w "$FIXTURES" -- "x" 2>&1)"
 rc=$?
-assert_eq "doubao ask_risky perm rc" "$rc" 2
-assert_contains "doubao ask_risky perm msg" "$out" "permission mode 'ask_risky' is not allowed for doubao"
+assert_eq "doubao ask_always perm rc" "$rc" 2
+assert_contains "doubao ask_always perm msg" "$out" "permission mode 'ask_always' is not allowed for doubao"
 
 out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-perm" FAKE_DOUBAO_STDIN_FILE="$TOP/stdin-doubao-perm" \
   DOUBAO_BIN="$DOUBAO_STUB" \
@@ -84,5 +84,7 @@ out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-perm" FAKE_DOUBAO_STDIN_FILE="$TO
 rc=$?
 assert_eq "doubao always_allow rc" "$rc" 0
 assert_contains "doubao always_allow perm" "$out" '"permission_mode": "always_allow"'
+assert_contains "doubao always_allow arg" "$out" '"--permission-mode"'
+assert_contains "doubao always_allow value" "$out" '"always_allow"'
 
 finish

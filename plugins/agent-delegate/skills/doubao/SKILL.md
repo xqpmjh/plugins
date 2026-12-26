@@ -22,7 +22,10 @@ The user's task is the argument to this skill. Follow the contract in the
 - Defaults: model and reasoning effort come from the CLI/account; override with `-m <id or unique name>`
   and `-r none|minimal|low|medium|high|xhigh|max`. `... agent-run -a doubao --list-models` lists
   the models and efforts available to the logged-in account (authoritative).
-- Permissions: only `-P always_allow` is allowed; headless has no approval channel.
+- Permissions: `-P ask_risky` (default) or `-P always_allow`; anything else is rejected.
+  Headless runs have no approval channel, so under `ask_risky` actions that need confirmation are
+  denied/refused; use `-P always_allow` only when the task is explicitly allowed to run all
+  operations without approval.
 - Before spending, `--dry-run` prints the resolved command, stdin text and costs nothing.
 - Related follow-up tasks: add `-k <workstream>` to resume the same Doubao session; `--new-session`
   starts it over.

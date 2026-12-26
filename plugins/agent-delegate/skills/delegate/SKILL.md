@@ -26,7 +26,8 @@ Do not delegate ordinary work this session can finish itself.
      `... agent-run -a dsh --list-models` to list QwenWork model IDs available to the logged-in
      credential file. The DSH/QwenWork setup steps are in the plugin README.
    - `doubao`: official Doubao CLI (`doubao`) in headless `-p` mode (豆包工作); model/effort default
-     to the CLI/account choice; permission `always_allow`. Run
+     to the CLI/account choice; permissions `ask_risky|always_allow` (default `ask_risky`;
+     `always_allow` needs explicit `-P always_allow`). Run
      `... agent-run -a doubao --list-models` to list the account's models and efforts. The Doubao
      setup steps are in the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
@@ -47,7 +48,7 @@ Do not delegate ordinary work this session can finish itself.
    `-l LABEL`, `--dry-run` (prints the resolved command, spends nothing).
    `qoder` allows `accept_edits|dont_ask` and `-m/-r/-t`; `dsh` allows `read-only|workspace-write`
    and rejects `-m/-r/-t` (select the model in the DSH headless profile); `doubao` allows
-   `always_allow`, accepts `-m/-r`, and rejects `-t`.
+   `ask_risky|always_allow`, accepts `-m/-r`, and rejects `-t`.
    For a long task use Bash `run_in_background: true` on the same bare command; do not poll.
    Tell the user at launch that it runs in the background and the result will follow when it
    completes.
@@ -95,5 +96,6 @@ Do not delegate ordinary work this session can finish itself.
 - Permission modes are allowlisted by the adapter: `qoder` accepts `accept_edits` (default,
   in-cwd edits, shell denied) and `dont_ask` (read-only Q&A); `dsh` accepts `read-only` and
   `workspace-write` (default; passed with `--approval-policy never`, so actions needing manual
-  approval are refused); `doubao` accepts only `always_allow` (headless has no approval channel).
-  The runner rejects any other value.
+  approval are refused); `doubao` accepts `ask_risky` (default; actions needing approval are
+  denied/refused because headless has no approval channel) and `always_allow` only when passed
+  explicitly. The runner rejects any other value.

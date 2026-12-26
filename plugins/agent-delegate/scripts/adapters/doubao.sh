@@ -3,8 +3,8 @@
 adapter_name="doubao"
 adapter_default_model=""
 adapter_default_effort=""
-adapter_default_permission="always_allow"
-adapter_allowed_permissions=(always_allow)
+adapter_default_permission="ask_risky"
+adapter_allowed_permissions=(ask_risky always_allow)
 
 adapter_bin() {
   local b="${DOUBAO_BIN:-}"

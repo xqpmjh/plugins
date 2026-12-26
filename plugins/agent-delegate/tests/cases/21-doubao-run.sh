@@ -19,9 +19,9 @@ assert_contains "doubao success subtype" "$out" '"subtype": "success"'
 assert_contains "doubao success stop" "$out" '"stop_reason": "success"'
 assert_contains "doubao success credits null" "$out" '"credits": null'
 assert_contains "doubao success usage unknown" "$out" '"usage_source": "unknown"'
-assert_contains "doubao success perm" "$out" '"permission_mode": "always_allow"'
+assert_contains "doubao success perm" "$out" '"permission_mode": "ask_risky"'
 args="$(cat "$TOP/args-doubao-ok")"
-for line in -C "$FIXTURES" -p - --permission-mode always_allow --output-format json; do
+for line in -C "$FIXTURES" -p - --permission-mode ask_risky --output-format json; do
   print -r -- "$args" | grep -Fxq -- "$line" && ok || bad "doubao arg missing: $line"
 done
 print -r -- "$args" | grep -Fxq -- "--model" && bad "doubao default unexpected --model" || ok
