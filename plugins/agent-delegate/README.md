@@ -4,20 +4,23 @@ Delegate self-contained tasks to local external agent CLIs through one headless 
 
 - `qoder` — Qoder CLI CN (`qoderclicn`, bundled with the QwenWorkCN desktop app), which spends the Qoder CN account's own Credits.
 - `dsh` — DeepSeek Harness headless mode (`dsh --profile headless`) with the vendored MIT copy of QwenWork Connect, which spends the 千问办公 (QwenWork) account's credits.
+- `doubao` — official Doubao CLI (`doubao`, `@bytedance/doubao-cli`) in headless `-p` mode, which spends the logged-in Doubao account's quota.
 
-Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. DSH/QwenWork was verified 2026-12-25 outside the sandbox: `--list-models` returned 16 models for the logged-in account including `qwenwork/deepseek-flash`, a direct `dsh --profile headless --json` run returned `final` with `reason.kind: "completed"` and text `pong`, and `agent-run -a dsh` returned `ok: true`, `result: "pong"`, `credits: null`, `usage_source: "unknown"`. The test suite drives fake CLI stubs and spends no Credits.
+Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through the excluded-command entry below: `DeepSeek-Flash` + reasoning effort `high` read a fixture file and returned its content (fresh session 1.556 Credits); resumed session calls cost 0.046–0.062 `credits_run`. DSH/QwenWork was verified 2026-12-25 outside the sandbox: `--list-models` returned 16 models for the logged-in account including `qwenwork/deepseek-flash`, a direct `dsh --profile headless --json` run returned `final` with `reason.kind: "completed"` and text `pong`, and `agent-run -a dsh` returned `ok: true`, `result: "pong"`, `credits: null`, `usage_source: "unknown"`. The Doubao adapter is implemented against the documented CLI contract and covered by stub tests (2026-12-26); a real-CLI headless smoke test has not been recorded yet, so do not treat it as verified. The test suite drives fake CLI stubs and spends no Credits.
 
 ## Skills
 
-- `agent-delegate:delegate` — auto-triggered when a task should be handed to Qoder, DSH/QwenWork or another local agent; also callable as `/agent-delegate:delegate`.
+- `agent-delegate:delegate` — auto-triggered when a task should be handed to Qoder, DSH/QwenWork, Doubao or another local agent; also callable as `/agent-delegate:delegate`.
 - `agent-delegate:qoder` — explicit Qoder delegation: `/agent-delegate:qoder <task>` (defaults: `DeepSeek-Flash`, effort `high`, permission `accept_edits`).
 - `agent-delegate:qwenwork` — explicit 千问办公 delegation through DSH headless: `/agent-delegate:qwenwork <task>`.
+- `agent-delegate:doubao` — explicit 豆包工作 delegation through the official Doubao CLI: `/agent-delegate:doubao <task>`.
 
 ## Prerequisites
 
 - `zsh` and `python3` (standard library only) are required by the runner and adapters.
 - Qoder CLI CN is installed and logged in: `/Applications/QwenWorkCN.app/Contents/Resources/bin/qoderclicn status` reports the account, and `--list-models` lists models. Set `QODERCLICN_BIN` to point at another `qoderclicn` binary.
 - For `dsh`: DeepSeek Harness `dsh` matching the vendored connector (`^0.3.0-rc.1` or `^0.4.0-alpha.1`), Node.js `>=24.22.3`, and `pnpm` on `PATH` for `dsh plugin`. Set `DSH_BIN` to point at another `dsh` binary. If `dsh` itself is installed with pnpm, keep optional dependencies enabled and use `--node-linker=hoisted` (step 1): the headless loader needs the platform package `node-addon-require-builtin-<platform>`, and the isolated linker also leaves `@deepseek-ai/dsh-web`'s undeclared `zod` import unresolved.
+- For `doubao`: the official Doubao CLI (`@bytedance/doubao-cli`, Node.js `>=18`, macOS ARM64 / Windows x64 / Linux x64 or ARM64) installed and logged in. Set `DOUBAO_BIN` to point at another `doubao` binary or wrapper.
 - The checkout lives at `~/Codes/xqpmjh/plugins` (the sandbox exemption needs a stable path; the plugin cache path changes with every version).
 - In `~/.claude/settings.json`:
 
@@ -101,32 +104,71 @@ The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect
 
    Verified 2026-12-25 against DSH 0.3 and the vendored connector. With pnpm's default isolated linker DSH prints a non-fatal warning to stderr (`typert-loader ... @deepseek-ai/dsh-web ... Cannot find package 'zod'`); installing with `--node-linker=hoisted` (step 1) avoids it. Re-check `--list-models` and the headless event stream after a DSH upgrade.
 
+## Doubao Work via official CLI
+
+The official `doubao` CLI (`@bytedance/doubao-cli`) is Doubao's terminal/automation entry for 豆包工作. It runs without the desktop client and keeps its own login (separate from the DoubaoWork desktop app). Run the install and login steps in your own terminal, outside Claude Code's Bash sandbox, because they write `~/Library/Application Support/doubao_cli` (macOS), `~/.local/share/doubao_cli` (Linux) or `%LOCALAPPDATA%\doubao_cli` (Windows) and need network access:
+
+1. Install the CLI (Node.js `>=18`; the postinstall downloads and verifies the native runtime):
+
+   ```bash
+   npm install -g @bytedance/doubao-cli --foreground-scripts
+   ```
+
+2. Log in and verify the account:
+
+   ```bash
+   doubao login
+   doubao auth status --verify
+   ```
+
+3. List the models and reasoning efforts available to that account:
+
+   ```bash
+   doubao model list --json
+   ```
+
+4. Verify the adapter without spending quota, then with one real run:
+
+   ```bash
+   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao --dry-run -w . -- "只回答 pong"
+   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao -w . -l first-doubao -- "只回答 pong"
+   ```
+
+   `agent-run` is successful when the record has `"ok": true` and `"result": "pong"`.
+
+The CLI's result JSON has no credits or token-usage field, so the adapter reports `credits: null`, `usage_source: "unknown"` and `models: []`, with wall-time `duration_ms`. Re-check `--list-models` and the result JSON after a CLI upgrade (`doubao update`).
+
 ## Usage
 
 ```bash
 # list adapters and their defaults
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --list-agents
 
-# current models for an adapter (Qoder CLI, or the QwenWork account used by DSH)
+# current models for an adapter (Qoder CLI, the QwenWork account used by DSH, or the Doubao account)
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder --list-models
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh --list-models
+zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao --list-models
 
 # resolve the command without spending Credits
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder --dry-run -w /path/to/cwd -- "task"
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh --dry-run -w /path/to/cwd -- "task"
+zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao --dry-run -w /path/to/cwd -- "task"
 
 # run a task (qoder defaults: DeepSeek-Flash, effort high, accept_edits)
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder -w /path/to/cwd -l my-task -- "task"
 
 # run a task through DSH headless + vendored QwenWork Connect (model from headless profile)
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w /path/to/cwd -l my-task -- "task"
+
+# run a task through the official Doubao CLI (model/effort from the account unless -m/-r is passed)
+zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao -w /path/to/cwd -l my-task -- "task"
 ```
 
-Options: `-a AGENT` (default `qoder`), `-m MODEL`, `-r low|medium|high|xhigh|max`, `-w DIR` (default current directory), `-P PERMISSION_MODE` (adapter allowlist; anything else is rejected), `-k SESSION_KEY` (reuse a named session), `--new-session` (ignore the stored session id for `-k`), `-t MAX_TURNS`, `-l LABEL`, `--dry-run`, `--list-agents`, `--list-models`, `--` before a prompt that starts with `-`. A prompt can also be piped on stdin. `qoder` allows `accept_edits|dont_ask` and accepts `-m/-r/-t`; `dsh` allows `read-only|workspace-write` and rejects `-m/-r/-t` (the model is selected in the DSH headless profile).
+Options: `-a AGENT` (default `qoder`), `-m MODEL`, `-r low|medium|high|xhigh|max`, `-w DIR` (default current directory), `-P PERMISSION_MODE` (adapter allowlist; anything else is rejected), `-k SESSION_KEY` (reuse a named session), `--new-session` (ignore the stored session id for `-k`), `-t MAX_TURNS`, `-l LABEL`, `--dry-run`, `--list-agents`, `--list-models`, `--` before a prompt that starts with `-`. A prompt can also be piped on stdin. `qoder` allows `accept_edits|dont_ask` and accepts `-m/-r/-t`; `dsh` allows `read-only|workspace-write` and rejects `-m/-r/-t` (the model is selected in the DSH headless profile); `doubao` allows `always_allow`, accepts `-m/-r` (effort `none|minimal|low|medium|high|xhigh|max`) and rejects `-t`.
 
 ## Session reuse (`-k`)
 
-Related tasks can share one agent session: pass `-k <name>`. The first run creates a session and records its id in `state/sessions/<agent>/<name>.json` (0600, inside 0700 dirs); later runs pass `-r <id>` for `qoder` or `--session-id <id>` for `dsh`. `--new-session` ignores the stored id and starts a fresh session. Session history carries over, so keep one key per workstream and do not mix unrelated tasks. DSH rejects a resumed session when the working directory differs from the one recorded for that session; keep `-w` consistent for a `-k` key.
+Related tasks can share one agent session: pass `-k <name>`. The first run creates a session and records its id in `state/sessions/<agent>/<name>.json` (0600, inside 0700 dirs); later runs pass `-r <id>` for `qoder`, `--session-id <id>` for `dsh`, or `--resume <id>` for `doubao`. `--new-session` ignores the stored id and starts a fresh session. Session history carries over, so keep one key per workstream and do not mix unrelated tasks. DSH rejects a resumed session when the working directory differs from the one recorded for that session; keep `-w` consistent for a `-k` key (do the same for `doubao`, which runs resumed sessions in the current `-C` directory).
 
 Measured 2026-12-22 on Qoder CN with `DeepSeek-Flash` + effort `high` (cwd `tests/fixtures`):
 
@@ -144,16 +186,18 @@ Printed record fields: `ts`, `agent`, `label`, `model`, `reasoning_effort`, `cwd
 
 ## Adapters
 
-`qoder` and `dsh` are available. Other local agents (Codex, Cursor, Trae) and the QwenWork local CLI do not yet have a verified headless call plus usage output, so they are not adapters.
+`qoder`, `dsh` and `doubao` are available. Other local agents (Codex, Cursor, Trae) do not yet have a verified headless call plus usage output, so they are not adapters.
 
 - `qoder`: resolves `qoderclicn` (`QODERCLICN_BIN`, the QwenWorkCN app bundle, then `PATH`), runs it with `-p <prompt> -o json -w <cwd> --permission-mode <perm>`, and normalizes its result JSON. `total_credits` is session-cumulative, so the adapter emits `credits_scope: "session"`.
 - `dsh`: resolves `dsh` (`DSH_BIN` or `PATH`), runs `dsh --profile headless --json --permission-mode <read-only|workspace-write> --approval-policy never`, pipes the prompt through stdin, and parses the NDJSON stream from `session` to `final`. Sessions resume with `--session-id`; `-w` becomes the process cwd. `--approval-policy never` prevents unattended prompts from waiting on approvals; actions that would require approval are refused. The model/provider comes from the headless profile (`agent-default-model`), so `-m/-r/-t` are rejected. DSH headless events report token usage on `step_end` but not QwenWork credits, so `credits` stays `null`, `usage_source` is `"unknown"`, `models` is `[]`, and `duration_ms` is measured wall time.
+- `doubao`: resolves the official `doubao` binary (`DOUBAO_BIN`, then the installed `doubao_cli/app/current/doubao` runtime, then `PATH`), runs `doubao -C <cwd> [--resume <id>] -p - --permission-mode always_allow --output-format json` with the prompt on stdin, and normalizes the single `result` JSON line (`result.content`, `is_error`, `errors`, `error.code`, `session_id`, `subtype`). `-m`/`-r` map to `--model`/`--effort`; `-t` is rejected. The CLI result JSON has no credits or usage field, so `credits` stays `null`, `usage_source` is `"unknown"`, `models` is `[]`, and `duration_ms` is measured wall time. `always_allow` is the only allowed permission mode because headless runs have no approval channel; the CLI's default `ask_risky` and `ask_always` modes can request approval and are not exposed.
 
 `scripts/adapters/_template.sh` is the starting stub: globals `adapter_name`, `adapter_default_model`, `adapter_default_effort`, `adapter_default_permission`, `adapter_allowed_permissions`; required function `adapter_run` (inputs `AD_PROMPT`, `AD_MODEL`, `AD_EFFORT`, `AD_CWD`, `AD_PERM`, `AD_MAX_TURNS`, `AD_DRY_RUN`, `AD_RESUME_SESSION`); optional `adapter_list_models`. `adapter_run` prints one normalized JSON object with keys `is_error`, `result`, `error`, `error_code`, `subtype`, `stop_reason`, `num_turns`, `duration_ms`, `duration_api_ms`, `credits`, `credits_scope` (`run` or `session`, cumulative), `cost_usd`, `usage_source`, `models`, `session_id`, and exits with the underlying CLI's status. When `AD_DRY_RUN=1` it must not call the CLI and prints `{"dry_run": true, "agent": "<name>", "command": [...]}`. `agent-run` validates the agent name, prompt, cwd, permission mode and session key, calls the adapter, augments metadata (adapter keys cannot override runner metadata), prints the record and logs it.
 
 ## Limits
 
-- Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field (`dsh`) log `usage_source: "unknown"` and `credits: null`.
+- Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field (`dsh`, `doubao`) log `usage_source: "unknown"` and `credits: null`.
+- `doubao` accepts prompts through stdin (`-p -`); the CLI limits stdin input to 1 MiB and the final prompt to 262,144 Unicode code points, and rejects empty input. The CLI shares one background service per account, so run one Doubao call at a time. Its permission mode `always_allow` allows all operations without approval; `ask_always`/`ask_risky` are not exposed because headless runs have no approval channel.
 - `dsh` still requires the DeepSeek Harness runtime and Node.js; only the `dsh-qwenwork-connect` package itself is vendored. The vendored copy's upstream license and attribution are in `vendor/dsh-qwenwork-connect/LICENSE` and `UPSTREAM.md`.
 - The prompt is passed to `qoderclicn` as an argument (`-p`); extremely large prompts are bounded by the OS argument limit.
 - Long tasks can be launched with `run_in_background: true` from Claude Code; the runner itself is synchronous and does not poll. A background task output file ends with the harness footer `[exited with code N]` after the JSON record, so parse the first JSON object with `json.JSONDecoder().raw_decode` instead of `json.loads` on the whole file.

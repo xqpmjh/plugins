@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Shared harness for tests/cases/*.sh: paths, assertions, temp dir and CLI stubs.
+# Shared harness for tests/cases/*.sh: paths, assertions, temp dir and CLI stubs (qoderclicn, dsh, doubao).
 set -u
 
 HERE="${${(%):-%x}:A:h}"
@@ -45,6 +45,22 @@ cat > "$FAKE_DSH_STDIN_FILE"
 exit "${FAKE_DSH_EXIT:-0}"
 STUB_EOF
 chmod +x "$DSH_STUB"
+
+# Fake doubao: records argv and stdin, replays a JSON result or model list.
+DOUBAO_STUB="${TOP}/fake-doubao"
+cat >"$DOUBAO_STUB" <<'STUB_EOF'
+#!/bin/zsh
+printf '%s\n' "$@" > "$FAKE_DOUBAO_ARGS_FILE"
+if [[ "${1:-}" == "model" && "${2:-}" == "list" ]]; then
+  [[ -n "${FAKE_DOUBAO_MODELS:-}" ]] && print -r -- "$FAKE_DOUBAO_MODELS"
+  exit "${FAKE_DOUBAO_EXIT:-0}"
+fi
+cat > "$FAKE_DOUBAO_STDIN_FILE"
+[[ -n "${FAKE_DOUBAO_STDERR:-}" ]] && print -u2 -r -- "$FAKE_DOUBAO_STDERR"
+[[ -n "${FAKE_DOUBAO_JSON:-}" ]] && print -r -- "$FAKE_DOUBAO_JSON"
+exit "${FAKE_DOUBAO_EXIT:-0}"
+STUB_EOF
+chmod +x "$DOUBAO_STUB"
 
 # Print counts (or append them for tests/run.sh) and exit nonzero on failure.
 finish() {

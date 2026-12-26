@@ -1,0 +1,37 @@
+---
+name: doubao
+description: Run one task on 豆包工作 (Doubao Work) through the official Doubao CLI (@bytedance/doubao-cli, `doubao`) using agent-delegate. Use when the user invokes /agent-delegate:doubao or explicitly asks to run a task on 豆包工作 / Doubao / 豆包 CLI.
+argument-hint: "<task for Doubao>"
+---
+
+# Doubao Work delegation
+
+The user's task is the argument to this skill. Follow the contract in the
+`agent-delegate:delegate` skill; Doubao specifics:
+
+- Runner (whole bare Bash command, no `cd`/pipes/`;`):
+
+  ```bash
+  zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao -w "<cwd>" -l <label> -- "<task>"
+  ```
+
+- Setup prerequisite: the official Doubao CLI is installed (`npm install -g @bytedance/doubao-cli`)
+  and logged in (`doubao login`; check with `doubao auth status --verify`). Its login is separate
+  from the DoubaoWork desktop app. Do not attempt install or login from inside Claude Code's Bash
+  sandbox.
+- Defaults: model and reasoning effort come from the CLI/account; override with `-m <id or unique name>`
+  and `-r none|minimal|low|medium|high|xhigh|max`. `... agent-run -a doubao --list-models` lists
+  the models and efforts available to the logged-in account (authoritative).
+- Permissions: only `-P always_allow` is allowed; headless has no approval channel.
+- Before spending, `--dry-run` prints the resolved command, stdin text and costs nothing.
+- Related follow-up tasks: add `-k <workstream>` to resume the same Doubao session; `--new-session`
+  starts it over.
+- The task prompt must be self-contained (Doubao does not see this conversation): state the cwd,
+  goal, files, constraints, acceptance checks, and expected output.
+- Long task: run the same bare command with Bash `run_in_background: true`; background launching,
+  result parsing and verification follow the `agent-delegate:delegate` contract.
+- Check `ok`, `is_error`, `error`, `result`, `session_id`, `usage_source` before reporting success.
+  The CLI result JSON has no credits or token usage field, so `credits` and `credits_run` are `null`
+  and `usage_source` is `"unknown"`; report that instead of inventing a credit amount.
+- Run one Doubao call at a time by default and leave 1–2 s between starts; the CLI uses a shared
+  background service per account, and concurrent instances can collide on its lock.

@@ -1,6 +1,6 @@
 #!/bin/zsh
-# agent-delegate tests: run every tests/cases/*.sh against fake qoderclicn and
-# dsh stubs. No network, no real agent CLIs, no Credits spent.
+# agent-delegate tests: run every tests/cases/*.sh against fake qoderclicn,
+# dsh and doubao stubs. No network, no real agent CLIs, no Credits spent.
 set -u
 
 HERE="${0:A:h}"

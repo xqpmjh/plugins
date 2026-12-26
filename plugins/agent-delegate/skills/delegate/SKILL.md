@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Delegate a self-contained task to a local external agent CLI through agent-delegate, using that agent's own quota. Adapters: Qoder CN CLI (Qoder Credits) and DSH headless with the vendored QwenWork Connect plugin (千问办公 credits). Use when the user asks to hand a task to Qoder, DSH, QwenWork/千问办公 or another local agent, use another agent's credits/quota, run work in parallel with another agent, or get an independent implementation or second opinion from a different agent. Not for ordinary tasks this session should do itself.
+description: Delegate a self-contained task to a local external agent CLI through agent-delegate, using that agent's own quota. Adapters: Qoder CN CLI (Qoder Credits), DSH headless with the vendored QwenWork Connect plugin (千问办公 credits), and the official Doubao CLI (豆包工作). Use when the user asks to hand a task to Qoder, DSH, QwenWork/千问办公, 豆包工作/Doubao or another local agent, use another agent's credits/quota, run work in parallel with another agent, or get an independent implementation or second opinion from a different agent. Not for ordinary tasks this session should do itself.
 ---
 
 # Delegate
@@ -11,7 +11,7 @@ Each run is synchronous, returns one JSON object, and appends the same record to
 
 ## When to use
 
-- The user names Qoder / Qoder CN, DSH, QwenWork / 千问办公额度, or another local agent, or asks to
+- The user names Qoder / Qoder CN, DSH, QwenWork / 千问办公额度, 豆包工作 / Doubao, or another local agent, or asks to
   outsource, parallelize, or get a second agent's implementation or review.
 - The task is self-contained and worth spending the other agent's quota.
 
@@ -25,6 +25,10 @@ Do not delegate ordinary work this session can finish itself.
      comes from the DSH headless profile; permissions `read-only|workspace-write`. Run
      `... agent-run -a dsh --list-models` to list QwenWork model IDs available to the logged-in
      credential file. The DSH/QwenWork setup steps are in the plugin README.
+   - `doubao`: official Doubao CLI (`doubao`) in headless `-p` mode (豆包工作); model/effort default
+     to the CLI/account choice; permission `always_allow`. Run
+     `... agent-run -a doubao --list-models` to list the account's models and efforts. The Doubao
+     setup steps are in the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
 2. Write a self-contained prompt for the delegated agent — it cannot see this conversation.
    Include cwd, goal, files to touch, constraints (including any known obstacle), acceptance
@@ -42,7 +46,8 @@ Do not delegate ordinary work this session can finish itself.
    `-k SESSION_KEY` (reuse a named agent session), `--new-session`, `-t MAX_TURNS`,
    `-l LABEL`, `--dry-run` (prints the resolved command, spends nothing).
    `qoder` allows `accept_edits|dont_ask` and `-m/-r/-t`; `dsh` allows `read-only|workspace-write`
-   and rejects `-m/-r/-t` (select the model in the DSH headless profile).
+   and rejects `-m/-r/-t` (select the model in the DSH headless profile); `doubao` allows
+   `always_allow`, accepts `-m/-r`, and rejects `-t`.
    For a long task use Bash `run_in_background: true` on the same bare command; do not poll.
    Tell the user at launch that it runs in the background and the result will follow when it
    completes.
@@ -50,12 +55,13 @@ Do not delegate ordinary work this session can finish itself.
    (first call creates the session; later calls resume it and cost far fewer Credits —
    measured 2026-12-22: 0.046–0.062 vs 1.556 Credits fresh on Qoder CN). Session history carries over,
    so use a distinct key per workstream; do not reuse a key for unrelated tasks, and pass
-   `--new-session` to start that key over. For `dsh`, keep the same `-w` cwd when resuming.
+   `--new-session` to start that key over. For `dsh`, keep the same `-w` cwd when resuming; for
+   `doubao`, keep the same `-w` cwd as well.
 5. Read the JSON result: `ok`, `is_error`, `error`, `result`, `credits_run`, `credits`,
    `usage_source`, `models`, `session_id`, `resumed`, `duration_ms`. `credits` is the
    adapter-reported amount (session-cumulative for Qoder); `credits_run` is this call's
-   incremental cost. `dsh` currently reports `usage_source: "unknown"` and `credits: null`
-   (DSH headless events do not include QwenWork credits); do not invent a credit amount.
+   incremental cost. `dsh` and `doubao` currently report `usage_source: "unknown"` and
+   `credits: null` (their headless outputs do not include credits); do not invent a credit amount.
    `ok:false` exits 1; report the error as-is. For a background task, the task output file ends
    with the harness footer `[exited with code N]`; parse the first JSON object with
    `json.JSONDecoder().raw_decode` rather than `json.loads` on the whole file, and print the
@@ -71,7 +77,8 @@ Do not delegate ordinary work this session can finish itself.
 ## Budget and safety
 
 - Credits belong to the adapter's own account. qoder uses Qoder CN Credits (current trial plan
-  shows 300 Credits on qoder.cn); dsh uses the logged-in 千问办公 account's credits. Sum recent
+  shows 300 Credits on qoder.cn); dsh uses the logged-in 千问办公 account's credits; doubao uses
+  the logged-in Doubao account's quota. Sum recent
   spend before large batches:
 
   ```bash
@@ -81,9 +88,12 @@ Do not delegate ordinary work this session can finish itself.
 - Prompts leave the machine to the agent's cloud; `state/runs.jsonl` keeps metadata only
   by default (credits, model, ok, duration), not prompt or result text. Never put
   credentials or secrets in a prompt.
-- External agent APIs are rate-limited: run Qoder and QwenWork/DSH calls one at a time by default
-  and leave 1–2 s between starts; do not fan out concurrent calls without user approval.
+- External agent APIs are rate-limited: run Qoder, QwenWork/DSH and Doubao calls one at a time by
+  default and leave 1–2 s between starts; do not fan out concurrent calls without user approval.
+  Doubao CLI uses a shared background service per account, so concurrent instances can collide on
+  its lock.
 - Permission modes are allowlisted by the adapter: `qoder` accepts `accept_edits` (default,
   in-cwd edits, shell denied) and `dont_ask` (read-only Q&A); `dsh` accepts `read-only` and
   `workspace-write` (default; passed with `--approval-policy never`, so actions needing manual
-  approval are refused). The runner rejects any other value.
+  approval are refused); `doubao` accepts only `always_allow` (headless has no approval channel).
+  The runner rejects any other value.

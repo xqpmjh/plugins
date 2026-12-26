@@ -1,0 +1,1 @@
+{"ok":true,"result":{"type":"model_list","models":[{"id":"doubao-pro","name":"Doubao Pro","is_default":true,"efforts":["low","medium","high","max"],"default_effort":"medium"},{"id":"deepseek-v4","name":"DeepSeek V4","is_default":false,"efforts":["low","high"],"default_effort":"high"}]}}
