@@ -25,11 +25,11 @@ Do not delegate ordinary work this session can finish itself.
      comes from the DSH headless profile; permissions `read-only|workspace-write`. Run
      `... agent-run -a dsh --list-models` to list QwenWork model IDs available to the logged-in
      credential file. The DSH/QwenWork setup steps are in the plugin README.
-   - `doubao`: official Doubao CLI (`doubao`) in headless `-p` mode (豆包工作); model/effort default
-     to the CLI/account choice; permissions `ask_risky|always_allow` (default `ask_risky`;
-     `always_allow` needs explicit `-P always_allow`). Run
-     `... agent-run -a doubao --list-models` to list the account's models and efforts. The Doubao
-     setup steps are in the plugin README.
+   - `doubao`: official Doubao CLI (`doubao`) in headless `-p` mode (豆包工作); defaults to
+     DeepSeek V4.1 Flash (`person-deepseek-v4-1-flash-261017`) and effort `high`; permissions
+     `ask_risky|always_allow` (default `ask_risky`; `always_allow` needs explicit
+     `-P always_allow`). Run `... agent-run -a doubao --list-models` to list the account's models
+     and efforts. The Doubao setup steps are in the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
 2. Write a self-contained prompt for the delegated agent — it cannot see this conversation.
    Include cwd, goal, files to touch, constraints (including any known obstacle), acceptance

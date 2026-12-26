@@ -1,8 +1,8 @@
 # doubao adapter for scripts/agent-run (sourced, not executed directly).
 # Drives the official Doubao CLI (@bytedance/doubao-cli, `doubao`) in headless -p mode.
 adapter_name="doubao"
-adapter_default_model=""
-adapter_default_effort=""
+adapter_default_model="person-deepseek-v4-1-flash-261017"
+adapter_default_effort="high"
 adapter_default_permission="ask_risky"
 adapter_allowed_permissions=(ask_risky always_allow)
 
@@ -283,11 +283,12 @@ out = {
 print(json.dumps(out, ensure_ascii=False))
 PY
   norm_rc=$?
-  cat "$err" >&2
-  rm -f "$prompt_file" "$tmp" "$err"
   if (( norm_rc != 0 )); then
+    cat "$err" >&2
+    rm -f "$prompt_file" "$tmp" "$err"
     print -r -- '{"is_error":true,"error":"doubao output normalization failed","usage_source":"unknown"}'
     return 1
   fi
+  rm -f "$prompt_file" "$tmp" "$err"
   return $rc
 }

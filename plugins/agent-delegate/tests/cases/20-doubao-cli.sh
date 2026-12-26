@@ -12,6 +12,10 @@ assert_contains "doubao dry agent" "$out" '"agent": "doubao"'
 assert_contains "doubao dry cwd" "$out" "\"cwd\": \"$FIXTURES\""
 assert_contains "doubao dry -C" "$out" '"-C"'
 assert_contains "doubao dry stdin prompt" "$out" '"stdin": "只回答 pong"'
+assert_contains "doubao dry default model" "$out" '"model": "person-deepseek-v4-1-flash-261017"'
+assert_contains "doubao dry default effort" "$out" '"reasoning_effort": "high"'
+assert_contains "doubao dry model arg" "$out" '"--model"'
+assert_contains "doubao dry effort arg" "$out" '"--effort"'
 assert_contains "doubao dry permission" "$out" '"permission_mode": "ask_risky"'
 assert_contains "doubao dry format" "$out" '"--output-format"'
 assert_contains "doubao dry json" "$out" '"json"'
@@ -66,15 +70,15 @@ assert_contains "doubao relative bin ok" "$out" '"ok": true'
 
 out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-mr" FAKE_DOUBAO_STDIN_FILE="$TOP/stdin-doubao-mr" \
   DOUBAO_BIN="$DOUBAO_STUB" \
-  "$RUN" -a doubao --dry-run -m doubao-pro -r high -w "$FIXTURES" -- "x")"
+  "$RUN" -a doubao --dry-run -m doubao-pro -r low -w "$FIXTURES" -- "x")"
 rc=$?
 assert_eq "doubao overrides dry rc" "$rc" 0
 assert_contains "doubao overrides model" "$out" '"model": "doubao-pro"'
-assert_contains "doubao overrides effort" "$out" '"reasoning_effort": "high"'
+assert_contains "doubao overrides effort" "$out" '"reasoning_effort": "low"'
 assert_contains "doubao overrides model arg" "$out" '"--model"'
 assert_contains "doubao overrides model value" "$out" '"doubao-pro"'
 assert_contains "doubao overrides effort arg" "$out" '"--effort"'
-assert_contains "doubao overrides effort value" "$out" '"high"'
+assert_contains "doubao overrides effort value" "$out" '"low"'
 
 out="$(DOUBAO_BIN="$DOUBAO_STUB" "$RUN" -a doubao --dry-run -t 5 -w "$FIXTURES" -- "x" 2>&1)"
 rc=$?

@@ -7,7 +7,7 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 | [`prompt-history-bar`](plugins/prompt-history-bar/) | Right-side column of recent prompts in the Claude Code status line | Has its own installer and skill-hub package |
 | [`agent-output-formatter`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
 | [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | Verification status: see its README |
-| [`agent-delegate`](plugins/agent-delegate/) | Delegates self-contained tasks to local external agent CLIs through one runner and quota ledger (adapters: Qoder CN CLI, DSH headless with vendored QwenWork Connect, official Doubao CLI) | Qoder verified 2026-12-22 against Qoder CN CLI 1.1.75 (`DeepSeek-Flash` + `high`); DSH/QwenWork verified 2026-12-25 (headless smoke returned `pong`); Doubao adapter added 2026-12-26 (real-CLI smoke pending); see its README |
+| [`agent-delegate`](plugins/agent-delegate/) | Delegates self-contained tasks to local external agent CLIs through one runner and quota ledger (adapters: Qoder CN CLI, DSH headless with vendored QwenWork Connect, official Doubao CLI) | Qoder verified 2026-12-22 against Qoder CN CLI 1.1.75 (`DeepSeek-Flash` + `high`); DSH/QwenWork verified 2026-12-25 (headless smoke returned `pong`); Doubao verified 2026-12-26 (headless smoke returned `pong`; default DeepSeek V4.1 Flash); see its README |
 
 ## Layout
 
