@@ -20,7 +20,8 @@ The user's task is the argument to this skill. Follow the contract in the
   from the DoubaoWork desktop app. Do not attempt install or login from inside Claude Code's Bash
   sandbox.
 - Defaults: model `person-deepseek-v4-1-flash-261017` (DeepSeek V4.1 Flash) and effort `high`;
-  override with `-m <id or unique name>` and `-r none|minimal|low|medium|high|xhigh|max`.
+  override with `-m <id or unique name>` and `-r none|minimal|low|medium|high|xhigh|max`
+  (subject to the model's supported values).
   `... agent-run -a doubao --list-models` lists the models and efforts available to the logged-in
   account (authoritative).
 - Permissions: `-P ask_risky` (default) or `-P always_allow`; anything else is rejected.

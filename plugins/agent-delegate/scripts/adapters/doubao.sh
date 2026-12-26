@@ -56,6 +56,7 @@ text = open(out_path, encoding="utf-8", errors="replace").read()
 err_text = open(err_path, encoding="utf-8", errors="replace").read()
 
 raw = None
+fallback = None
 for line in reversed(text.splitlines()):
     line = line.strip()
     if not line.startswith("{"):
@@ -64,9 +65,15 @@ for line in reversed(text.splitlines()):
         cand = json.loads(line)
     except Exception:
         continue
-    if isinstance(cand, dict):
+    if not isinstance(cand, dict):
+        continue
+    if fallback is None:
+        fallback = cand
+    if cand.get("type") == "result":
         raw = cand
         break
+if raw is None:
+    raw = fallback
 
 if raw is None:
     tail = (err_text.strip().splitlines() or [""])[-1][:300]

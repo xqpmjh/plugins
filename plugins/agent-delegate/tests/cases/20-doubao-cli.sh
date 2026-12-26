@@ -34,6 +34,14 @@ has_line "doubao list-models cmd" "model"
 has_line "doubao list-models list" "list"
 has_line "doubao list-models json" "--json"
 
+out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-models-tail" FAKE_DOUBAO_STDIN_FILE="$TOP/stdin-doubao-models-tail" \
+  FAKE_DOUBAO_MODELS="$(fixture doubao-models.json)
+{\"type\":\"diagnostic\",\"note\":\"trailing\"}" DOUBAO_BIN="$DOUBAO_STUB" \
+  "$RUN" -a doubao --list-models)"
+rc=$?
+assert_eq "doubao list-models trailing json rc" "$rc" 0
+assert_contains "doubao list-models trailing json id" "$out" "person-deepseek-v4-1-flash-261017"
+
 out="$(FAKE_DOUBAO_ARGS_FILE="$TOP/args-doubao-models-err" FAKE_DOUBAO_STDIN_FILE="$TOP/stdin-doubao-models-err" \
   FAKE_DOUBAO_MODELS='{"ok":false,"errors":["login_required: 请先登录"],"code":"login_required"}' \
   FAKE_DOUBAO_EXIT=4 DOUBAO_BIN="$DOUBAO_STUB" \
