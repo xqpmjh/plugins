@@ -108,10 +108,10 @@ The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect
 
 The official `doubao` CLI (`@bytedance/doubao-cli`) is Doubao's terminal/automation entry for 豆包工作. It runs without the desktop client and keeps its own login (separate from the DoubaoWork desktop app). Run the install and login steps in your own terminal, outside Claude Code's Bash sandbox, because they write `~/Library/Application Support/doubao_cli` (macOS), `~/.local/share/doubao_cli` (Linux) or `%LOCALAPPDATA%\doubao_cli` (Windows) and need network access:
 
-1. Install the CLI (Node.js `>=18`; the postinstall downloads and verifies the native runtime):
+1. Install the CLI (Node.js `>=18`; the postinstall downloads and verifies the native runtime; npm 12 blocks install scripts unless allowed, so allowlist this package's postinstall):
 
    ```bash
-   npm install -g @bytedance/doubao-cli --foreground-scripts
+   npm install -g @bytedance/doubao-cli --allow-scripts=@bytedance/doubao-cli --foreground-scripts
    ```
 
 2. Log in and verify the account:

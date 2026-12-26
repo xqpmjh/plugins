@@ -15,8 +15,9 @@ The user's task is the argument to this skill. Follow the contract in the
   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao -w "<cwd>" -l <label> -- "<task>"
   ```
 
-- Setup prerequisite: the official Doubao CLI is installed (`npm install -g @bytedance/doubao-cli`)
-  and logged in (`doubao login`; check with `doubao auth status --verify`). Its login is separate
+- Setup prerequisite: the official Doubao CLI is installed (`npm install -g @bytedance/doubao-cli
+  --allow-scripts=@bytedance/doubao-cli --foreground-scripts`; npm 12 blocks the postinstall download
+  unless the package is allowlisted) and logged in (`doubao login`; check with `doubao auth status --verify`). Its login is separate
   from the DoubaoWork desktop app. Do not attempt install or login from inside Claude Code's Bash
   sandbox.
 - Defaults: model `person-deepseek-v4-1-flash-261017` (DeepSeek V4.1 Flash) and effort `high`;
