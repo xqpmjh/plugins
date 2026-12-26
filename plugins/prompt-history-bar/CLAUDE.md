@@ -19,7 +19,7 @@ claude plugin validate .       # manifest/skill check; passed with a warning abo
 
   `CLAUDE_HISTORY_WIDTH` pins the width; `DEBUG=1` logs the width source and re-raises render exceptions instead of falling back.
 - Syntax gates live inside the suite: `python3 -m py_compile` on the Python files and `bash -n` on `install.sh`, `uninstall.sh`, `tests/run-tests.sh`, and `tests/cases/*.sh`.
-- `claude plugin validate . --strict` fails on a warning that a root `CLAUDE.md` is not recognised as plugin content (it is developer context). Use non-strict validation unless the packaging decision changes.
+- `claude plugin validate . --strict` fails on a warning that the plugin's `CLAUDE.md` is not recognised as plugin content (it is developer context). Use non-strict validation unless the packaging decision changes.
 
 ## Architecture
 

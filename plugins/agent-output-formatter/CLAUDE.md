@@ -35,7 +35,7 @@ Env flags: `AOF_DISABLE=1` (silent no-op, for `claude -p` evals), `AOF_DEBUG=1` 
 
 ## Invariants to preserve when editing the hook
 
-- Every path exits 0, and a missing `jq`, a missing `HOME`, missing rule files or garbage stdin produce no output. agent-output-formatter must never block a prompt or a session.
+- Every path exits 0. A missing `jq`, a missing `HOME` or garbage stdin produce no output; missing rule files are silent on SessionStart and ordinary prompts, and only the `/agent-output-formatter …` toggle command emits one line saying the rules are missing. agent-output-formatter must never block a prompt or a session.
 - The script runs under macOS `/bin/bash` 3.2: no associative arrays, no `${var,,}`, no `mapfile`. Bash pattern substitution keeps quotes literally there, so `{{TEMPLATE}}` is substituted with awk `index()` instead of sed or `${//}`. This keeps `|`, `&` and `\` in paths literal.
 - The bash 3.2 target above covers the existing plugin scripts; new one-off shell commands follow the global zsh preference.
 - Host truncation: Claude Code spills an `additionalContext` payload over 10,000 chars to a file and passes only a 2,000-char preview to the model. Tests assert `contract.md` is under 9,000 chars and the largest injection is under 9,500; keep the core rules within the first 2,000 chars.
