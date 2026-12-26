@@ -27,8 +27,8 @@ The user's task is the argument to this skill. Follow the contract in the
   account (authoritative).
 - Permissions: `-P ask_risky` (default) or `-P always_allow`; anything else is rejected.
   Headless runs have no approval channel, so under `ask_risky` actions that need confirmation are
-  denied/refused; use `-P always_allow` only when the task is explicitly allowed to run all
-  operations without approval.
+  denied/refused; use `-P always_allow` only when the user explicitly asks for full-access
+  permission in this request.
 - Before spending, `--dry-run` prints the resolved command, stdin text and costs nothing.
 - Related follow-up tasks: add `-k <workstream>` to resume the same Doubao session; `--new-session`
   starts it over.
