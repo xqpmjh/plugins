@@ -31,11 +31,11 @@ The user's task is the argument to this skill. Follow the contract in the
   `-w` cwd when resuming; `--new-session` starts it over.
 - The task prompt must be self-contained (the DSH agent does not see this conversation):
   state the cwd, goal, files, constraints, acceptance checks, and expected output.
-- Long task: run the same bare command with Bash `run_in_background: true`; wait for the
-  completion notification instead of polling.
-- Check `ok`, `is_error`, `error`, `result`, `session_id`, `usage_source` and verify any file
-  changes before reporting success. The headless event stream does not report QwenWork credits,
-  so `credits` and `credits_run` are `null` and `usage_source` is `"unknown"`; report that
+- Long task: run the same bare command with Bash `run_in_background: true`; background launching,
+  result parsing and verification follow the `agent-delegate:delegate` contract.
+- Check `ok`, `is_error`, `error`, `result`, `session_id`, `usage_source` before reporting
+  success. The headless event stream does not report QwenWork credits, so `credits` and
+  `credits_run` are `null` and `usage_source` is `"unknown"`; report that
   instead of inventing a credit amount. With pnpm's isolated DSH install DSH may print a
   non-fatal `typert-loader ... Cannot find package 'zod'` warning to stderr; judge success
   from the JSON record (`ok: true`), not the warning.

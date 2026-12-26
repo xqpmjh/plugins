@@ -156,7 +156,7 @@ Printed record fields: `ts`, `agent`, `label`, `model`, `reasoning_effort`, `cwd
 - Credits are logged only when the adapter reports them (`usage_source: "reported"`); adapters without a usage field (`dsh`) log `usage_source: "unknown"` and `credits: null`.
 - `dsh` still requires the DeepSeek Harness runtime and Node.js; only the `dsh-qwenwork-connect` package itself is vendored. The vendored copy's upstream license and attribution are in `vendor/dsh-qwenwork-connect/LICENSE` and `UPSTREAM.md`.
 - The prompt is passed to `qoderclicn` as an argument (`-p`); extremely large prompts are bounded by the OS argument limit.
-- Long tasks can be launched with `run_in_background: true` from Claude Code; the runner itself is synchronous and does not poll.
+- Long tasks can be launched with `run_in_background: true` from Claude Code; the runner itself is synchronous and does not poll. A background task output file ends with the harness footer `[exited with code N]` after the JSON record, so parse the first JSON object with `json.JSONDecoder().raw_decode` instead of `json.loads` on the whole file.
 - `state/` holds local run history (`runs.jsonl`) and named session maps (`sessions/<agent>/<key>.json`), is written 0600 inside 0700 directories, keeps metadata only by default (`AGENT_DELEGATE_LOG_CONTENT=1` opts into storing prompt/result/error text), and is never committed. `AGENT_DELEGATE_STATE_DIR` overrides the `state/` location.
 - `--dry-run` exits 1 when the adapter cannot resolve its CLI or prints an error object (no state is written).
 - Reusing a session key carries the conversation history into later calls; use a separate key or `--new-session` when the task must not see earlier context.

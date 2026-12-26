@@ -27,7 +27,9 @@ Do not delegate ordinary work this session can finish itself.
      credential file. The DSH/QwenWork setup steps are in the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
 2. Write a self-contained prompt for the delegated agent — it cannot see this conversation.
-   Include cwd, goal, files to touch, constraints, acceptance criteria, and the output format.
+   Include cwd, goal, files to touch, constraints (including any known obstacle), acceptance
+   criteria, and the output format. Once delegation is chosen, do not pre-solve or pre-fetch
+   the task in this session; launch promptly.
 3. Call the runner. The command must be the entire Bash command — no `cd` prefix, no pipes, no `;`
    — otherwise the sandbox exclusion does not match and the selected CLI cannot access its login
    store or `~/.dsh` state:
@@ -41,8 +43,9 @@ Do not delegate ordinary work this session can finish itself.
    `-l LABEL`, `--dry-run` (prints the resolved command, spends nothing).
    `qoder` allows `accept_edits|dont_ask` and `-m/-r/-t`; `dsh` allows `read-only|workspace-write`
    and rejects `-m/-r/-t` (select the model in the DSH headless profile).
-   For a long task use Bash `run_in_background: true` on the same bare command; its completion
-   notification arrives on its own — do not poll.
+   For a long task use Bash `run_in_background: true` on the same bare command; do not poll.
+   Tell the user at launch that it runs in the background and the result will follow when it
+   completes.
 4. Follow-up tasks in the same workstream: reuse the session with the same `-k <key>`
    (first call creates the session; later calls resume it and cost far fewer Credits —
    measured 2026-12-22: 0.046–0.062 vs 1.556 Credits fresh on Qoder CN). Session history carries over,
@@ -53,9 +56,15 @@ Do not delegate ordinary work this session can finish itself.
    adapter-reported amount (session-cumulative for Qoder); `credits_run` is this call's
    incremental cost. `dsh` currently reports `usage_source: "unknown"` and `credits: null`
    (DSH headless events do not include QwenWork credits); do not invent a credit amount.
-   `ok:false` exits 1; report the error as-is.
-6. Verify real effects (files changed, commands run) before telling the user the task is done —
-   a `result` string is the agent's claim, not proof.
+   `ok:false` exits 1; report the error as-is. For a background task, the task output file ends
+   with the harness footer `[exited with code N]`; parse the first JSON object with
+   `json.JSONDecoder().raw_decode` rather than `json.loads` on the whole file, and print the
+   metadata and result in one command.
+6. Verify real effects only when the task was allowed or expected to produce them: file changes
+   for `workspace-write`/`accept_edits` tasks or requested output files. A read-only research
+   task needs no `git status` check; in a repo shared with other sessions, compare modification
+   times with the launch time rather than treating every modified file as the delegated agent's.
+   A `result` string is the agent's claim, not proof.
 7. Report: agent, model (when known), what changed, `credits_run` spent (or that credits are
    unreported), and any unverified part.
 
