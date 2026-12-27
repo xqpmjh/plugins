@@ -12,9 +12,11 @@ The user's task is the argument to this skill. Follow the contract in the
 - Runner (whole bare Bash command, no `cd`/pipes/`;`):
 
   ```bash
-  zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w "<cwd>" -l <label> -- "<task>"
+  zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w "<cwd>" -l <label> --prompt-file <path>
   ```
 
+- Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
+  never inline a multi-line, backtick or `$` prompt in a double-quoted shell argument.
 - Setup prerequisite: DSH matching the vendored connector's `engines.dsh` range
   (`^0.3.0-rc.1 || ^0.4.0-alpha.1`), the vendored connector installed in
   the `headless` profile, a logged-in QwenWork CLI credential file, and `agent-default-model`
@@ -27,12 +29,22 @@ The user's task is the argument to this skill. Follow the contract in the
   DSH headless is invoked with `--approval-policy never`, so actions needing manual approval are
   refused.
 - Before spending, `--dry-run` prints the resolved command, stdin text and costs nothing.
+  `... agent-run -a dsh --credits` queries the live QwenWork balance (remaining/total/used when the
+  connector can read it) and shows the history estimate; report the balance and whether it covers
+  the estimated next run before spending.
 - Related follow-up tasks: add `-k <workstream>` to resume the same DSH session; keep the same
-  `-w` cwd when resuming; `--new-session` starts it over.
+  `-w` cwd when resuming; `--new-session` starts it over. When DSH's result needs fixes, send the
+  follow-up back to DSH with the same `-k` and concrete evidence instead of editing locally; take
+  over locally only when the user asks or for trivial verification/glue.
+- Split work into small chunks (for example 1–2 generated images per call) and verify each
+  result before the next; state the chunk plan and estimate for large tasks.
 - The task prompt must be self-contained (the DSH agent does not see this conversation):
   state the cwd, goal, files, constraints, acceptance checks, and expected output.
-- Long task: run the same bare command with Bash `run_in_background: true`; background launching,
-  result parsing and verification follow the `agent-delegate:delegate` contract.
+- Small chunks run in the foreground (visible running shell). Long tasks: run the same bare
+  command with Bash `run_in_background: true`, then follow progress with `... agent-run --watch`
+  (or `--status`); the runner writes heartbeat lines every 5 seconds. Do not sit idle on a
+  silent background call. Background launching, result parsing and verification follow the
+  `agent-delegate:delegate` contract.
 - Check `ok`, `is_error`, `error`, `result`, `session_id`, `usage_source` before reporting
   success. The headless event stream does not report QwenWork credits, so `credits` and
   `credits_run` are `null` and `usage_source` is `"unknown"`; report that

@@ -10,3 +10,7 @@ adapter_run() {
   print -u2 -- "adapter _template is not implemented"
   return 2
 }
+
+# Optional: adapter_balance prints one JSON object
+# {"available":true,"remaining":<number>,"total":<number|null>,"used":<number|null>,"source":"<name>"}
+# or {"available":false,"error":"<reason>"}; it is read by `--credits` and `-a auto`.

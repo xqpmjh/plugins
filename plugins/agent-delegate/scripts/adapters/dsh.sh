@@ -20,8 +20,19 @@ adapter_bin() {
   return 1
 }
 
+dsh_has_node() { command -v -- node >/dev/null 2>&1 }
+
+# Optional: prints one JSON balance object for `agent-run --credits` / `-a auto`.
+adapter_balance() {
+  if ! dsh_has_node; then
+    print -r -- '{"available":false,"error":"node not found; cannot query QwenWork balance"}'
+    return 127
+  fi
+  node "$SCRIPT_DIR/qwenwork-balance.mjs"
+}
+
 adapter_list_models() {
-  if ! command -v -- node >/dev/null 2>&1; then
+  if ! dsh_has_node; then
     print -u2 -- "dsh: node not found; install Node.js >= 24.22.3 for the vendored QwenWork Connect helper"
     return 127
   fi

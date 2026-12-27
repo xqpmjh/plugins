@@ -4,29 +4,103 @@
 # (metadata only by default; set AGENT_DELEGATE_LOG_CONTENT=1 to keep prompt/result/error text).
 #
 # Usage:
-#   agent-run [-a AGENT] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]
+#   agent-run [-a AGENT|auto] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]
 #             [-k SESSION_KEY] [--new-session] [-t MAX_TURNS] [-l LABEL]
-#             [--dry-run] [--list-agents] [--list-models] [--] PROMPT
+#             [--prompt-file PATH] [--dry-run] [--list-agents] [--list-models]
+#             [--credits] [--status] [--watch] [--interval SEC] [--json] [--] PROMPT
 #   echo PROMPT | agent-run ...
 #
 # -k SESSION_KEY reuses a named session across runs (state/sessions/<agent>/<key>.json)
 # so later tasks resume the same conversation instead of starting fresh.
+# --prompt-file reads the prompt from a file instead of argv/stdin (no shell quoting/expansion).
+# -a auto picks an adapter: highest known remaining balance, else least recently used.
+# --credits prints balance (when an adapter has a source) and credit history/estimate.
+# --status / --watch read heartbeat records under state/running/.
 #
 # Adapters live in scripts/adapters/<agent>.sh and are sourced here.
 set -u
+setopt no_bg_nice
 
 SCRIPT_DIR="${0:A:h}"
 PLUGIN_DIR="${SCRIPT_DIR:h}"
 ADAPTERS_DIR="${SCRIPT_DIR}/adapters"
 STATE_DIR="${AGENT_DELEGATE_STATE_DIR:-${PLUGIN_DIR}/state}"
 LOG="${STATE_DIR}/runs.jsonl"
+STATE_HELPER="${SCRIPT_DIR}/agent-state.py"
 
 usage() {
-  print -u2 -- "usage: agent-run [-a AGENT] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]"
-  print -u2 -- "                 [-k SESSION_KEY] [--new-session] [-t MAX_TURNS] [-l LABEL]"
-  print -u2 -- "                 [--dry-run] [--list-agents] [--list-models] [--] PROMPT"
+  print -u2 -- "usage: agent-run [-a AGENT|auto] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]"
+  print -u2 -- "                 [-k SESSION_KEY] [--new-session] [-t MAX_TURNS] [-l LABEL] [--prompt-file PATH]"
+  print -u2 -- "                 [--dry-run] [--list-agents] [--list-models] [--credits] [--status]"
+  print -u2 -- "                 [--watch [--interval SEC]] [--json] [--] PROMPT"
 }
 die() { print -u2 -- "agent-run: $*"; exit 2 }
+
+tmp_out=""
+tmp_err=""
+bal_dir=""
+run_file=""
+hb_pid=""
+cleanup() {
+  if [[ -n "$hb_pid" ]]; then
+    kill "$hb_pid" 2>/dev/null
+    hb_pid=""
+  fi
+  [[ -n "$tmp_out" ]] && rm -f "$tmp_out"
+  [[ -n "$tmp_err" ]] && rm -f "$tmp_err"
+  [[ -n "$run_file" ]] && rm -f "$run_file"
+  if [[ -n "$bal_dir" && -d "$bal_dir" ]]; then
+    local f
+    for f in "$bal_dir"/*.json(N); do rm -f "$f"; done
+    rmdir "$bal_dir" 2>/dev/null
+  fi
+}
+trap cleanup EXIT
+
+# True when the adapter's CLI resolves (adapters without adapter_bin are assumed available).
+adapter_available() {
+  local a="$1"
+  (
+    source "${ADAPTERS_DIR}/${a}.sh" 2>/dev/null || exit 1
+    if (( $+functions[adapter_bin] )); then
+      adapter_bin >/dev/null 2>&1 || exit 1
+    fi
+    exit 0
+  )
+}
+
+# Writes one balance JSON for AGENT into OUTFILE by sourcing its adapter in a subshell.
+write_balance_file() {
+  local a="$1" out="$2" raw
+  raw="$( (
+    source "${ADAPTERS_DIR}/${a}.sh" 2>/dev/null || exit 0
+    if (( $+functions[adapter_balance] )); then
+      adapter_balance
+    fi
+  ) 2>/dev/null )"
+  if [[ -z "$raw" ]]; then
+    print -r -- '{"available": false}' > "$out"
+  else
+    print -r -- "$raw" > "$out"
+  fi
+}
+
+init_balances() {
+  bal_dir="$(mktemp -d "${TMPDIR:-/tmp}/agent-delegate-bal.XXXXXX")" || die "mktemp failed"
+  local a
+  for a in "$@"; do
+    write_balance_file "$a" "$bal_dir/${a}.json"
+  done
+}
+
+validate_agent() {
+  local a="$1"
+  if [[ -z "$a" || "$a" == *[^A-Za-z0-9_-]* ]]; then
+    die "invalid agent: ${a} (allowed: letters, digits, _ -)"
+  fi
+}
+
+zmodload zsh/datetime 2>/dev/null || true
 
 agent="qoder"
 model=""
@@ -36,18 +110,30 @@ perm=""
 max_turns=""
 label=""
 session_key=""
+prompt_file=""
 new_session=0
 dry_run=0
 list_agents=0
 list_models=0
+action_credits=0
+action_status=0
+action_watch=0
+json_out=0
+watch_interval=5
 
 while (( $# > 0 )); do
   case "$1" in
     --) shift; break ;;
     --list-agents) list_agents=1; shift ;;
     --list-models) list_models=1; shift ;;
+    --credits) action_credits=1; shift ;;
+    --status) action_status=1; shift ;;
+    --watch) action_watch=1; shift ;;
+    --json) json_out=1; shift ;;
     --dry-run) dry_run=1; shift ;;
     --new-session) new_session=1; shift ;;
+    --prompt-file) (( $# >= 2 )) || die "--prompt-file needs a value"; prompt_file="$2"; shift 2 ;;
+    --interval) (( $# >= 2 )) || die "--interval needs a value"; watch_interval="$2"; shift 2 ;;
     -a) (( $# >= 2 )) || die "-a needs a value"; agent="$2"; shift 2 ;;
     -m) (( $# >= 2 )) || die "-m needs a value"; model="$2"; shift 2 ;;
     -r) (( $# >= 2 )) || die "-r needs a value"; effort="$2"; shift 2 ;;
@@ -63,6 +149,23 @@ while (( $# > 0 )); do
   esac
 done
 
+if (( action_status || action_watch )); then
+  if (( action_status && action_watch )); then
+    die "choose one of --status or --watch"
+  fi
+  if [[ "$watch_interval" != <-> ]] || (( watch_interval < 1 )); then
+    die "--interval needs a positive integer"
+  fi
+  if (( action_watch )); then
+    args=(watch --state-dir "$STATE_DIR" --interval "$watch_interval")
+  else
+    args=(status --state-dir "$STATE_DIR")
+  fi
+  (( json_out )) && args+=(--json)
+  python3 -I "$STATE_HELPER" "${args[@]}"
+  exit $?
+fi
+
 if (( list_agents )); then
   for f in "${ADAPTERS_DIR}"/[!_]*.sh(N); do
     source "$f"
@@ -71,9 +174,48 @@ if (( list_agents )); then
   exit 0
 fi
 
-if [[ -z "$agent" || "$agent" == *[^A-Za-z0-9_-]* ]]; then
-  die "invalid agent: ${agent} (allowed: letters, digits, _ -)"
+if (( action_credits )); then
+  typeset -a credit_agents
+  if [[ "$agent" == "auto" ]]; then
+    for f in "${ADAPTERS_DIR}"/[!_]*.sh(N); do credit_agents+=("${${f:t}%.sh}"); done
+    (( ${#credit_agents} )) || die "no adapters available"
+  else
+    validate_agent "$agent"
+    [[ -f "${ADAPTERS_DIR}/${agent}.sh" ]] || die "unknown agent: ${agent}"
+    credit_agents=("$agent")
+  fi
+  init_balances "${credit_agents[@]}"
+  args=(credits --state-dir "$STATE_DIR" --balances-dir "$bal_dir")
+  (( json_out )) && args+=(--json)
+  python3 -I "$STATE_HELPER" "${args[@]}" "${credit_agents[@]}"
+  exit $?
 fi
+
+if (( list_models )) && [[ "$agent" == "auto" ]]; then
+  die "--list-models needs a specific agent (not auto)"
+fi
+
+requested_agent="$agent"
+selection_reason=""
+if [[ "$agent" == "auto" ]]; then
+  typeset -a auto_adapters
+  for f in "${ADAPTERS_DIR}"/[!_]*.sh(N); do
+    a="${${f:t}%.sh}"
+    adapter_available "$a" && auto_adapters+=("$a")
+  done
+  (( ${#auto_adapters} )) || die "no available adapters (no adapter CLI found)"
+  init_balances "${auto_adapters[@]}"
+  sel="$(python3 -I "$STATE_HELPER" auto --state-dir "$STATE_DIR" --balances-dir "$bal_dir" "${auto_adapters[@]}")" || {
+    die "auto agent selection failed"
+  }
+  agent="${${(f)sel}[1]}"
+  selection_reason="${${(f)sel}[2]}"
+  if [[ -z "$agent" ]]; then
+    die "auto agent selection returned no agent"
+  fi
+fi
+
+validate_agent "$agent"
 adapter_file="${ADAPTERS_DIR}/${agent}.sh"
 if [[ ! -f "$adapter_file" ]]; then
   available=()
@@ -125,7 +267,15 @@ except Exception:
   fi
 fi
 
-if (( $# > 0 )); then
+if [[ -n "$prompt_file" ]]; then
+  if (( $# > 0 )); then
+    die "--prompt-file cannot be combined with a prompt argument"
+  fi
+  if [[ ! -f "$prompt_file" || ! -r "$prompt_file" ]]; then
+    die "cannot read prompt file: $prompt_file"
+  fi
+  prompt="$(cat -- "$prompt_file")"
+elif (( $# > 0 )); then
   prompt="$*"
 else
   prompt="$(cat)"
@@ -144,7 +294,28 @@ AD_RESUME_SESSION="$resume_session"
 
 tmp_out="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.out.XXXXXX")" || die "mktemp failed"
 tmp_err="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.err.XXXXXX")" || die "mktemp failed"
-trap 'rm -f "$tmp_out" "$tmp_err"' EXIT
+
+hb_interval="${AGENT_DELEGATE_HEARTBEAT_SEC:-5}"
+progress=1
+if [[ "$hb_interval" == "0" ]]; then
+  progress=0
+elif [[ "$hb_interval" != <-> ]] || (( hb_interval < 1 )); then
+  hb_interval=5
+fi
+if (( ! dry_run && progress )); then
+  started_epoch="${EPOCHSECONDS:-$(date +%s)}"
+  run_id="${agent}-$$"
+  run_file="${STATE_DIR}/running/${run_id}.json"
+  if python3 -I "$STATE_HELPER" running-start --file "$run_file" --pid $$ \
+    --agent "$agent" --label "$label" --cwd "$cwd" --session-key "$session_key" \
+    --interval "$hb_interval" --started-epoch "$started_epoch"; then
+    python3 -I "$STATE_HELPER" running-beat --file "$run_file" \
+      --interval "$hb_interval" --parent-pid $$ &
+    hb_pid=$!
+  else
+    run_file=""
+  fi
+fi
 
 adapter_run >"$tmp_out" 2>"$tmp_err"
 adapter_rc=$?
@@ -164,9 +335,25 @@ sys.exit(0 if rc == 0 and not doc.get("is_error") else 1)' "$tmp_out"
   exit $dry_exit
 fi
 
+if [[ -n "$hb_pid" ]]; then
+  kill "$hb_pid" 2>/dev/null
+  wait "$hb_pid" 2>/dev/null
+  hb_pid=""
+fi
+if (( progress )); then
+  end_epoch="${EPOCHSECONDS:-$(date +%s)}"
+  if [[ -n "$run_file" ]]; then
+    rm -f "$run_file"
+    run_file=""
+  fi
+  elapsed_s=$(( end_epoch - started_epoch ))
+  print -u2 -- "agent-run: finished ${agent}${label:+ (${label})} after ${elapsed_s}s"
+fi
+
 AG_AGENT="$agent" AG_LABEL="$label" AG_MODEL="$model" AG_EFFORT="$effort" \
 AG_CWD="$cwd" AG_PERM="$perm" AG_PREVIEW="$preview" AG_RC="$adapter_rc" \
 AG_SESSION_KEY="$session_key" AG_RESUME_SESSION="$resume_session" AG_SESSION_FILE="$session_file" \
+AG_REQUESTED_AGENT="$requested_agent" AG_SELECTION_REASON="$selection_reason" \
 python3 -I - "$tmp_out" "$LOG" <<'PY'
 import datetime, json, os, sys
 
@@ -246,6 +433,9 @@ rec = {
     "resumed": resumed,
     "credits_run": credits_run,
 }
+if os.environ.get("AG_REQUESTED_AGENT") == "auto":
+    rec["requested_agent"] = "auto"
+    rec["selection_reason"] = os.environ.get("AG_SELECTION_REASON") or None
 
 print(json.dumps(rec, ensure_ascii=False, indent=2))
 

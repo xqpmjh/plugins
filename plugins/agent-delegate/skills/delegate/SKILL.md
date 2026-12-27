@@ -20,7 +20,11 @@ Do not delegate ordinary work this session can finish itself.
 ## Flow
 
 1. Pick the adapter: `zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --list-agents`.
-   - `qoder` (default): Qoder CN CLI; defaults `DeepSeek-Flash`, effort `high`, permission `accept_edits`.
+   - When the user did not name an agent, pass `-a auto`. The runner considers installed adapters, picks
+     the one with the highest known remaining balance, otherwise the least recently used one, and logs
+     `requested_agent: "auto"` plus `selection_reason`. Tell the user which agent was picked and why.
+     The CLI default (no `-a`) remains `qoder`.
+   - `qoder`: Qoder CN CLI; defaults `DeepSeek-Flash`, effort `high`, permission `accept_edits`.
    - `dsh`: DeepSeek Harness headless + vendored QwenWork Connect (千问办公 credits); model/provider
      comes from the DSH headless profile; permissions `read-only|workspace-write`. Run
      `... agent-run -a dsh --list-models` to list QwenWork model IDs available to the logged-in
@@ -31,61 +35,87 @@ Do not delegate ordinary work this session can finish itself.
      approval channel). Run `... agent-run -a doubao --list-models` to list the account's models
      and efforts. The Doubao setup steps are in the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
-2. Write a self-contained prompt for the delegated agent — it cannot see this conversation.
+2. Check credits before spending: `... agent-run -a <agent> --credits` (or `-a auto --credits` for every
+   adapter; add `--json` for parsed output). It reports the adapter's balance when one is readable, the
+   recorded `credits_run` history, and an estimate (median/p90) for the next run.
+   - `dsh` queries the live QwenWork balance; report the remaining credits and whether they cover the
+     estimate.
+   - `qoder` and `doubao` CLIs have no balance command; their output says `balance: unavailable`. Do
+     not invent a number: say remaining is unknown (Qoder CN shows it in the app / qoder.cn usage page;
+     the DoubaoWork desktop app shows the same account's quota in its UI), and rely on the history
+     estimate. When history has no reported credits (`samples: 0`), say the estimate is unknown.
+3. Split the work into small, independently verifiable chunks — one chunk per call. For example,
+   generating 10 images means 10 calls (or small groups of 1–2), not one call asking for 10: verify each
+   chunk, reuse `-k` for the next, and if credits run out or a call fails the finished chunks remain.
+   For a large task, state the chunk plan and per-chunk estimate before launching the first call.
+4. Write a self-contained prompt for the delegated agent — it cannot see this conversation.
    Include cwd, goal, files to touch, constraints (including any known obstacle), acceptance
    criteria, and the output format. Once delegation is chosen, do not pre-solve or pre-fetch
    the task in this session; launch promptly.
-3. Call the runner. The command must be the entire Bash command — no `cd` prefix, no pipes, no `;`
+   Write the prompt to a temp file (for example under `$TMPDIR`, via the Write tool or a quoted
+   heredoc `<<'EOF'`), then pass `--prompt-file <path>`. Never place the prompt in a double-quoted
+   shell argument: backticks, `$`, quotes or newlines are expanded by zsh, corrupt the prompt, and
+   break the sandbox exemption so the run is not logged.
+5. Call the runner. The command must be the entire Bash command — no `cd` prefix, no pipes, no `;`
    — otherwise the sandbox exclusion does not match and the selected CLI cannot access its login
    store or `~/.dsh` state:
 
    ```bash
-   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder -w <dir> -l <label> -- "<prompt>"
+   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a auto -w <dir> -l <label> --prompt-file <path>
    ```
 
    Options: `-m MODEL`, `-r low|medium|high|xhigh|max`, `-P PERMISSION_MODE`,
    `-k SESSION_KEY` (reuse a named agent session), `--new-session`, `-t MAX_TURNS`,
-   `-l LABEL`, `--dry-run` (prints the resolved command, spends nothing).
+   `-l LABEL`, `--prompt-file PATH`, `--dry-run` (prints the resolved command, spends nothing).
    `qoder` allows `accept_edits|dont_ask` and `-m/-r/-t`; `dsh` allows `read-only|workspace-write`
    and rejects `-m/-r/-t` (select the model in the DSH headless profile); `doubao` allows
    `ask_risky` (default), accepts `-m/-r`, and rejects `-t`.
-   For a long task use Bash `run_in_background: true` on the same bare command; do not poll.
-   Tell the user at launch that it runs in the background and the result will follow when it
-   completes.
-4. Follow-up tasks in the same workstream: reuse the session with the same `-k <key>`
+
+   Progress: small chunks expected to finish within a couple of minutes run in the foreground (the
+   Bash call shows a running shell; raise the Bash timeout up to 600000 ms when needed). For a long
+   task use Bash `run_in_background: true` on the same bare command, report the label, agent and
+   estimate, and keep a visible signal with `agent-run --watch --interval 10` in the foreground (or
+   `--status` between steps). The runner writes heartbeat lines (`agent-run: running ...`) to stderr
+   and updates `state/running/` every 5 seconds; `--status` shows elapsed time and `--watch` exits
+   when the run finishes. Do not leave the user with a silent background call; if the user asks for
+   status, run `--status`.
+6. Follow-up tasks in the same workstream: reuse the session with the same `-k <key>`
    (first call creates the session; later calls resume it and cost far fewer Credits —
    measured 2026-12-22: 0.046–0.062 vs 1.556 Credits fresh on Qoder CN). Session history carries over,
    so use a distinct key per workstream; do not reuse a key for unrelated tasks, and pass
-   `--new-session` to start that key over. For `dsh`, keep the same `-w` cwd when resuming; for
-   `doubao`, keep the same `-w` cwd as well.
-5. Read the JSON result: `ok`, `is_error`, `error`, `result`, `credits_run`, `credits`,
-   `usage_source`, `models`, `session_id`, `resumed`, `duration_ms`. `credits` is the
-   adapter-reported amount (session-cumulative for Qoder); `credits_run` is this call's
-   incremental cost. `dsh` and `doubao` currently report `usage_source: "unknown"` and
-   `credits: null` (their headless outputs do not include credits); do not invent a credit amount.
-   `ok:false` exits 1; report the error as-is. For a background task, the task output file ends
-   with the harness footer `[exited with code N]`; parse the first JSON object with
-   `json.JSONDecoder().raw_decode` rather than `json.loads` on the whole file, and print the
-   metadata and result in one command.
-6. Verify real effects only when the task was allowed or expected to produce them: file changes
+   `--new-session` to start that key over. For `dsh` and `doubao`, keep the same `-w` cwd when resuming.
+   When a delegated result needs fixes or more work, send the follow-up back to the same agent with
+   the same `-k` and concrete evidence (file, symptom, expected vs actual, failing check) instead of
+   editing locally. Take over locally only when the user asks to, for trivial verification/glue
+   (running checks, moving files, committing), or when the delegate is unavailable after an error.
+   Unless the user limited the scope, "delegate this task" covers follow-up fixes for that workstream.
+7. Read the JSON result: `ok`, `is_error`, `error`, `result`, `credits_run`, `credits`,
+   `usage_source`, `models`, `session_id`, `resumed`, `duration_ms`, and when auto selected,
+   `requested_agent` and `selection_reason`. `credits` is the adapter-reported amount
+   (session-cumulative for Qoder); `credits_run` is this call's incremental cost. `dsh` and `doubao`
+   currently report `usage_source: "unknown"` and `credits: null` (their headless outputs do not include
+   credits); do not invent a credit amount. `ok:false` exits 1; report the error as-is.
+   For a background task, the task output file ends with the harness footer `[exited with code N]`;
+   parse the first JSON object with `json.JSONDecoder().raw_decode` rather than `json.loads` on the
+   whole file, and print the metadata and result in one command.
+8. Verify real effects only when the task was allowed or expected to produce them: file changes
    for `workspace-write`/`accept_edits` tasks or requested output files. A read-only research
    task needs no `git status` check; in a repo shared with other sessions, compare modification
    times with the launch time rather than treating every modified file as the delegated agent's.
    A `result` string is the agent's claim, not proof.
-7. Report: agent, model (when known), what changed, `credits_run` spent (or that credits are
-   unreported), and any unverified part.
+9. Report: agent (and why, when auto selected), model (when known), what changed, `credits_run`
+   spent against the pre-run estimate (or that credits are unreported), remaining balance when
+   known, and any unverified part.
 
 ## Budget and safety
 
-- Credits belong to the adapter's own account. qoder uses Qoder CN Credits (current trial plan
-  shows 300 Credits on qoder.cn); dsh uses the logged-in 千问办公 account's credits; doubao uses
-  the logged-in Doubao account's quota. Sum recent
-  spend before large batches:
-
-  ```bash
-  python3 -I -c "import json; print(sum(r['credits_run'] if r.get('credits_run') is not None else (0 if r.get('credits_scope') == 'session' else (r.get('credits') or 0)) for r in map(json.loads, open('$HOME/Codes/xqpmjh/plugins/plugins/agent-delegate/state/runs.jsonl'))))"
-  ```
-
+- Credits belong to the adapter's own account. qoder uses Qoder CN Credits; dsh uses the logged-in
+  千问办公 account's credits (live balance via `--credits`); doubao uses the logged-in Doubao
+  account's quota. Check `agent-run -a <agent> --credits` before large or repeated batches and report
+  the balance/estimate before starting.
+- Every run that reaches the runner appends exactly one record to `state/runs.jsonl`, including
+  failures. If stderr warns `cannot write state log`, the command shape broke the sandbox exemption
+  (see step 5) — stop and fix the command instead of continuing; do not rely on the unlogged result.
 - Prompts leave the machine to the agent's cloud; `state/runs.jsonl` keeps metadata only
   by default (credits, model, ok, duration), not prompt or result text. Never put
   credentials or secrets in a prompt.

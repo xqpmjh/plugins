@@ -12,13 +12,15 @@ The user's task is the argument to this skill. Follow the contract in the
 - Runner (whole bare Bash command, no `cd`/pipes/`;`):
 
   ```bash
-  zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao -w "<cwd>" -l <label> -- "<task>"
+  zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao -w "<cwd>" -l <label> --prompt-file <path>
   ```
 
+- Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
+  never inline a multi-line, backtick or `$` prompt in a double-quoted shell argument.
 - Setup prerequisite: the official Doubao CLI is installed (`npm install -g @bytedance/doubao-cli
   --allow-scripts=@bytedance/doubao-cli --foreground-scripts`; npm 12 blocks the postinstall download
-  unless the package is allowlisted) and logged in (`doubao login`; check with `doubao auth status --verify`). Its login is separate
-  from the DoubaoWork desktop app. Do not attempt install or login from inside Claude Code's Bash
+  unless the package is allowlisted) and logged in (`doubao login`; check with `doubao auth status --verify`). Its login store is separate
+  from the DoubaoWork desktop app's session, but when signed in to the same Doubao account it uses that same account (the desktop app shows the quota only in its UI). Do not attempt install or login from inside Claude Code's Bash
   sandbox.
 - Defaults: model `person-deepseek-v4-1-flash-261017` (DeepSeek V4.1 Flash) and effort `high`;
   override with `-m <id or unique name>` and `-r none|minimal|low|medium|high|xhigh|max`
@@ -30,12 +32,22 @@ The user's task is the argument to this skill. Follow the contract in the
   denied/refused; use `-P always_allow` only when the user explicitly asks for full-access
   permission in this request.
 - Before spending, `--dry-run` prints the resolved command, stdin text and costs nothing.
-- Related follow-up tasks: add `-k <workstream>` to resume the same Doubao session; `--new-session`
-  starts it over.
+  `... agent-run -a doubao --credits` shows the history estimate and reports balance unavailable:
+  the Doubao CLI has no quota command. The DoubaoWork desktop app shows the same account's quota
+  only in its UI (not in local data); say remaining is unknown instead of inventing a number.
+- Related follow-up tasks: add `-k <workstream>` to resume the same Doubao session; keep the same
+  `-w` cwd; `--new-session` starts it over. When Doubao's result needs fixes, send the follow-up
+  back to Doubao with the same `-k` and concrete evidence instead of editing locally; take over
+  locally only when the user asks or for trivial verification/glue.
+- Split work into small chunks (for example 1–2 generated images per call) and verify each
+  result before the next; state the chunk plan and estimate for large tasks.
 - The task prompt must be self-contained (Doubao does not see this conversation): state the cwd,
   goal, files, constraints, acceptance checks, and expected output.
-- Long task: run the same bare command with Bash `run_in_background: true`; background launching,
-  result parsing and verification follow the `agent-delegate:delegate` contract.
+- Small chunks run in the foreground (visible running shell). Long tasks: run the same bare
+  command with Bash `run_in_background: true`, then follow progress with `... agent-run --watch`
+  (or `--status`); the runner writes heartbeat lines every 5 seconds. Do not sit idle on a
+  silent background call. Background launching, result parsing and verification follow the
+  `agent-delegate:delegate` contract.
 - Check `ok`, `is_error`, `error`, `result`, `session_id`, `usage_source` before reporting success.
   The CLI result JSON has no credits or token usage field, so `credits` and `credits_run` are `null`
   and `usage_source` is `"unknown"`; report that instead of inventing a credit amount.

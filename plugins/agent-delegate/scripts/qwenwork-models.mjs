@@ -1,56 +1,25 @@
 #!/usr/bin/env node
 // List QwenWork model IDs from the local credential file (for setting the DSH headless profile default).
-import {
-  FileCredentialStore,
-  SiteRuntime,
-  parseSiteId,
-  redactSecrets,
-  resolveSiteCredentialPath,
-  siteOf,
-} from "../vendor/dsh-qwenwork-connect/dist/core/index.js";
+import { parseSiteId, redactSecrets } from "../vendor/dsh-qwenwork-connect/dist/core/index.js";
+import { openQwenWorkRuntime, parseQwenWorkOptions } from "./qwenwork-common.mjs";
 
-function parseArgs(argv) {
-  let site = process.env.QWENWORK_SITE ?? "cn";
-  let json = false;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "--json") json = true;
-    else if (arg === "--site") {
-      if (i + 1 >= argv.length) throw new Error("--site needs a value (cn|intl)");
-      site = argv[++i];
-    } else if (arg === "-h" || arg === "--help") {
-      console.log("usage: qwenwork-models [--site cn|intl] [--json]");
-      process.exit(0);
-    } else {
-      throw new Error(`unknown argument: ${arg}`);
-    }
+let siteId;
+let json;
+try {
+  const opts = parseQwenWorkOptions(process.argv.slice(2), { allowJson: true });
+  if (opts.help) {
+    console.log("usage: qwenwork-models [--site cn|intl] [--json]");
+    process.exit(0);
   }
-  const siteId = parseSiteId(site);
-  if (!siteId) throw new Error(`unknown site: ${site} (use cn or intl)`);
-  return { siteId, json };
+  siteId = parseSiteId(opts.site);
+  if (!siteId) throw new Error(`unknown site: ${opts.site} (use cn or intl)`);
+  json = opts.json;
+} catch (error) {
+  console.error(`qwenwork-models: ${error.message}`);
+  process.exit(1);
 }
 
-const { siteId, json } = (() => {
-  try {
-    return parseArgs(process.argv.slice(2));
-  } catch (error) {
-    console.error(`qwenwork-models: ${error.message}`);
-    process.exit(1);
-  }
-})();
-const site = siteOf(siteId);
-const credentialPath = resolveSiteCredentialPath(siteId);
-const store = new FileCredentialStore({ pathForSite: () => credentialPath });
-const runtime = new SiteRuntime({
-  siteId,
-  store,
-  rawConfig: {
-    vpc: {
-      caCertPath: "",
-      insecureTls: false,
-    },
-  },
-});
+const { site, store, runtime, credentialPath } = openQwenWorkRuntime(siteId);
 
 try {
   const vault = await store.readVault(siteId);

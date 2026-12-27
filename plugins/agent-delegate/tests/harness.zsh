@@ -19,6 +19,11 @@ fixture() { cat "$DATA/$1"; }
 
 TOP="$(mktemp -d "${TMPDIR:-/tmp}/agent-delegate-test.XXXXXX")" || exit 1
 trap 'rm -rf "$TOP"' EXIT
+# Most cases skip heartbeat/status progress; the runner-actions case opts back in with =1.
+export AGENT_DELEGATE_HEARTBEAT_SEC=0
+# Keep tests off the real QwenWork credential file (and its gateway).
+export QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json"
+export QWENWORK_INTL_CREDENTIAL_FILE="$TOP/no-qwenwork-cred-intl.json"
 
 # Fake qoderclicn: records argv, prints warning on stderr + canned stdout.
 STUB="${TOP}/fake-qoderclicn"
@@ -29,6 +34,7 @@ if [[ "${1:-}" == "--list-models" ]]; then
   printf 'MODEL\nDeepSeek-Flash\nAuto\n'
   exit 0
 fi
+[[ -n "${FAKE_QODER_SLEEP:-}" ]] && python3 -I -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$FAKE_QODER_SLEEP"
 [[ "${FAKE_QODER_STDOUT_WARN:-0}" == 1 ]] && print -r -- "1 warning loading skill configs. Use /skills to see details."
 [[ -n "${FAKE_QODER_JSON:-}" ]] && print -r -- "$FAKE_QODER_JSON"
 exit "${FAKE_QODER_EXIT:-0}"
