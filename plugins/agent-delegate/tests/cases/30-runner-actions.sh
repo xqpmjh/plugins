@@ -124,4 +124,52 @@ rc=$?
 assert_eq "status+watch rc" "$rc" 2
 assert_contains "status+watch msg" "$out" 'choose one of --status or --watch'
 
+# --- 33. default running dir is per-user; ledger keeps run_id/session metadata
+FAKE2="$TOP/fake-plugin-default"
+mkdir -p "$FAKE2/scripts/adapters" "$TOP/cfg" "$TOP/home"
+cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$FAKE2/scripts/"
+cp "$PLUGIN/scripts/adapters/qoder.sh" "$FAKE2/scripts/adapters/"
+chmod +x "$FAKE2/scripts/agent-run"
+slow2_out="$TOP/slow2-out.json"
+env -u AGENT_DELEGATE_STATE_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/cfg" \
+  CLAUDE_CODE_SESSION_ID="sess-test-1" AGENT_DELEGATE_HEARTBEAT_SEC=1 \
+  FAKE_QODER_JSON="$SUCCESS_JSON" FAKE_QODER_SLEEP=1.4 FAKE_QODER_ARGS_FILE="$TOP/args-slow2" \
+  QODERCLICN_BIN="$STUB" "$FAKE2/scripts/agent-run" -a qoder -w "$FIXTURES" -l default-run -- "slow" \
+  >"$slow2_out" 2>"$TOP/slow2-err.txt" &
+run_pid=$!
+running2=""
+for i in {1..50}; do
+  f=("$TOP/cfg/agent-delegate/running"/*.json(N))
+  if (( ${#f} )); then running2="${f[1]}"; break; fi
+  python3 -I -c 'import time; time.sleep(0.1)' 2>/dev/null
+done
+[[ -n "$running2" ]] && ok || bad "canonical running dir record not created"
+if [[ -n "$running2" ]]; then
+  python3 -I - "$running2" "$FAKE2/state" <<'PYREC' && ok || bad "running record metadata"
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+assert doc["caller_session"] == "sess-test-1", doc
+assert doc["state_dir"].endswith("/fake-plugin-default/state"), (doc, sys.argv[2])
+assert doc["model"] == "DeepSeek-Flash", doc
+assert doc["effort"] == "high" and doc["permission_mode"] == "accept_edits", doc
+assert doc["run_id"] == sys.argv[1].rsplit("/", 1)[-1][:-len(".json")], doc
+PYREC
+  status2="$(env -u AGENT_DELEGATE_STATE_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/cfg" \
+    "$FAKE2/scripts/agent-run" --status)"
+  assert_contains "canonical status sees run" "$status2" "running qoder label=default-run"
+fi
+wait $run_pid
+rc=$?
+assert_eq "default running dir run rc" "$rc" 0
+python3 -I - "$FAKE2/state/runs.jsonl" "$TOP/cfg/agent-delegate/running" <<'PYLED' && ok || bad "ledger run_id and canonical cleanup"
+import json, os, sys
+rec = json.loads(open(sys.argv[1], encoding="utf-8").read().splitlines()[-1])
+assert rec["ok"] is True and rec["run_id"].startswith("qoder-"), rec
+assert os.listdir(sys.argv[2]) == [], os.listdir(sys.argv[2])
+PYLED
+out="$(env -u AGENT_DELEGATE_STATE_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/cfg" \
+  AGENT_DELEGATE_RUNNING_DIR="$TOP/custom-running" AGENT_DELEGATE_HEARTBEAT_SEC=0 \
+  "$FAKE2/scripts/agent-run" --status)"
+assert_eq "custom running dir status" "$out" "no running delegations"
+
 finish

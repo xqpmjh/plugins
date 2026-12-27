@@ -44,9 +44,10 @@ The user's task is the argument to this skill. Follow the contract in the
 - The task prompt must be self-contained (Doubao does not see this conversation): state the cwd,
   goal, files, constraints, acceptance checks, and expected output.
 - Small chunks run in the foreground (visible running shell). Long tasks: run the same bare
-  command with Bash `run_in_background: true`, then follow progress with `... agent-run --watch`
-  (or `--status`); the runner writes heartbeat lines every 5 seconds. Do not sit idle on a
-  silent background call. Background launching, result parsing and verification follow the
+  command with Bash `run_in_background: true`; progress appears automatically in the conversation
+  as an `agent-delegate` row (spinner, elapsed time, model/effort, then final status, duration and
+  credits or `credits unreported`), kept in history/resume. No manual `--watch` needed; `--status`
+  / `--watch` are optional CLI views. Background launching, result parsing and verification follow the
   `agent-delegate:delegate` contract.
 - Check `ok`, `is_error`, `error`, `result`, `session_id`, `usage_source` before reporting success.
   The CLI result JSON has no credits or token usage field, so `credits` and `credits_run` are `null`

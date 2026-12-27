@@ -2,6 +2,8 @@
 # Unified headless runner for local external agent CLIs.
 # One normalized JSON record per run is appended to <plugin>/state/runs.jsonl
 # (metadata only by default; set AGENT_DELEGATE_LOG_CONTENT=1 to keep prompt/result/error text).
+# Live progress records go to ~/.claude/agent-delegate/running (or ${CLAUDE_CONFIG_DIR}/agent-delegate/running)
+# unless AGENT_DELEGATE_STATE_DIR/AGENT_DELEGATE_RUNNING_DIR overrides the location.
 #
 # Usage:
 #   agent-run [-a AGENT|auto] [-m MODEL] [-r EFFORT] [-w DIR] [-P PERMISSION_MODE]
@@ -15,7 +17,7 @@
 # --prompt-file reads the prompt from a file instead of argv/stdin (no shell quoting/expansion).
 # -a auto picks an adapter: highest known remaining balance, else least recently used.
 # --credits prints balance (when an adapter has a source) and credit history/estimate.
-# --status / --watch read heartbeat records under state/running/.
+# --status / --watch read the heartbeat records in the running directory.
 #
 # Adapters live in scripts/adapters/<agent>.sh and are sourced here.
 set -u
@@ -25,6 +27,13 @@ SCRIPT_DIR="${0:A:h}"
 PLUGIN_DIR="${SCRIPT_DIR:h}"
 ADAPTERS_DIR="${SCRIPT_DIR}/adapters"
 STATE_DIR="${AGENT_DELEGATE_STATE_DIR:-${PLUGIN_DIR}/state}"
+if [[ -n "${AGENT_DELEGATE_RUNNING_DIR:-}" ]]; then
+  RUNNING_DIR="${AGENT_DELEGATE_RUNNING_DIR}"
+elif [[ -n "${AGENT_DELEGATE_STATE_DIR:-}" ]]; then
+  RUNNING_DIR="${STATE_DIR}/running"
+else
+  RUNNING_DIR="${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/agent-delegate/running"
+fi
 LOG="${STATE_DIR}/runs.jsonl"
 STATE_HELPER="${SCRIPT_DIR}/agent-state.py"
 
@@ -157,9 +166,9 @@ if (( action_status || action_watch )); then
     die "--interval needs a positive integer"
   fi
   if (( action_watch )); then
-    args=(watch --state-dir "$STATE_DIR" --interval "$watch_interval")
+    args=(watch --running-dir "$RUNNING_DIR" --interval "$watch_interval")
   else
-    args=(status --state-dir "$STATE_DIR")
+    args=(status --running-dir "$RUNNING_DIR")
   fi
   (( json_out )) && args+=(--json)
   python3 -I "$STATE_HELPER" "${args[@]}"
@@ -302,12 +311,14 @@ if [[ "$hb_interval" == "0" ]]; then
 elif [[ "$hb_interval" != <-> ]] || (( hb_interval < 1 )); then
   hb_interval=5
 fi
+run_id="${agent}-$$"
 if (( ! dry_run && progress )); then
   started_epoch="${EPOCHSECONDS:-$(date +%s)}"
-  run_id="${agent}-$$"
-  run_file="${STATE_DIR}/running/${run_id}.json"
+  run_file="${RUNNING_DIR}/${run_id}.json"
   if python3 -I "$STATE_HELPER" running-start --file "$run_file" --pid $$ \
     --agent "$agent" --label "$label" --cwd "$cwd" --session-key "$session_key" \
+    --model "$model" --effort "$effort" --permission "$perm" \
+    --state-dir "$STATE_DIR" --caller-session "${CLAUDE_CODE_SESSION_ID:-}" \
     --interval "$hb_interval" --started-epoch "$started_epoch"; then
     python3 -I "$STATE_HELPER" running-beat --file "$run_file" \
       --interval "$hb_interval" --parent-pid $$ &
@@ -342,16 +353,12 @@ if [[ -n "$hb_pid" ]]; then
 fi
 if (( progress )); then
   end_epoch="${EPOCHSECONDS:-$(date +%s)}"
-  if [[ -n "$run_file" ]]; then
-    rm -f "$run_file"
-    run_file=""
-  fi
   elapsed_s=$(( end_epoch - started_epoch ))
   print -u2 -- "agent-run: finished ${agent}${label:+ (${label})} after ${elapsed_s}s"
 fi
 
 AG_AGENT="$agent" AG_LABEL="$label" AG_MODEL="$model" AG_EFFORT="$effort" \
-AG_CWD="$cwd" AG_PERM="$perm" AG_PREVIEW="$preview" AG_RC="$adapter_rc" \
+AG_CWD="$cwd" AG_PERM="$perm" AG_PREVIEW="$preview" AG_RC="$adapter_rc" AG_RUN_ID="$run_id" \
 AG_SESSION_KEY="$session_key" AG_RESUME_SESSION="$resume_session" AG_SESSION_FILE="$session_file" \
 AG_REQUESTED_AGENT="$requested_agent" AG_SELECTION_REASON="$selection_reason" \
 python3 -I - "$tmp_out" "$LOG" <<'PY'
@@ -432,6 +439,7 @@ rec = {
     "session_key": os.environ.get("AG_SESSION_KEY") or None,
     "resumed": resumed,
     "credits_run": credits_run,
+    "run_id": os.environ.get("AG_RUN_ID") or None,
 }
 if os.environ.get("AG_REQUESTED_AGENT") == "auto":
     rec["requested_agent"] = "auto"

@@ -74,12 +74,13 @@ Do not delegate ordinary work this session can finish itself.
 
    Progress: small chunks expected to finish within a couple of minutes run in the foreground (the
    Bash call shows a running shell; raise the Bash timeout up to 600000 ms when needed). For a long
-   task use Bash `run_in_background: true` on the same bare command, report the label, agent and
-   estimate, and keep a visible signal with `agent-run --watch --interval 10` in the foreground (or
-   `--status` between steps). The runner writes heartbeat lines (`agent-run: running ...`) to stderr
-   and updates `state/running/` every 5 seconds; `--status` shows elapsed time and `--watch` exits
-   when the run finishes. Do not leave the user with a silent background call; if the user asks for
-   status, run `--status`.
+   task use Bash `run_in_background: true` on the same bare command and report the label, agent and
+   estimate. Progress then appears automatically in the conversation as an `agent-delegate` row
+   (spinner, agent, label, elapsed time, model/effort while running; final status, duration and
+   credits or `credits unreported` when done); it scrolls with the chat and stays visible in
+   history/resume. No manual `--watch` command is needed; `--status` / `--watch` remain optional
+   CLI views for details (the runner also writes heartbeat lines to stderr and updates the live
+   record every 5 seconds).
 6. Follow-up tasks in the same workstream: reuse the session with the same `-k <key>`
    (first call creates the session; later calls resume it and cost far fewer Credits —
    measured 2026-12-22: 0.046–0.062 vs 1.556 Credits fresh on Qoder CN). Session history carries over,

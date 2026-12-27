@@ -19,6 +19,8 @@ fixture() { cat "$DATA/$1"; }
 
 TOP="$(mktemp -d "${TMPDIR:-/tmp}/agent-delegate-test.XXXXXX")" || exit 1
 trap 'rm -rf "$TOP"' EXIT
+# Keep default state writes inside the temp dir; cases that test explicit state dirs override it.
+export AGENT_DELEGATE_STATE_DIR="$TOP/state-default"
 # Most cases skip heartbeat/status progress; the runner-actions case opts back in with =1.
 export AGENT_DELEGATE_HEARTBEAT_SEC=0
 # Keep tests off the real QwenWork credential file (and its gateway).

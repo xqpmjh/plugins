@@ -242,8 +242,8 @@ def _print_credit_report(rep):
             fmt_num(last.get("credits_run")), fmt_num(last.get("duration_ms"))))
 
 
-def _load_running(state_dir):
-    rdir = os.path.join(state_dir, "running")
+def _load_running(running_dir):
+    rdir = running_dir
     now = time.time()
     entries = []
     try:
@@ -301,7 +301,7 @@ def _status_line(entry):
 
 
 def cmd_status(args):
-    entries = _load_running(args.state_dir)
+    entries = _load_running(args.running_dir)
     if args.json:
         print(json.dumps({"running": entries}, ensure_ascii=False, indent=2))
         return 0
@@ -322,7 +322,7 @@ def cmd_watch(args):
     seen = {}
     stale_announced = set()
     while True:
-        entries = _load_running(args.state_dir)
+        entries = _load_running(args.running_dir)
         active = [e for e in entries if e["state"] == "running"]
         if args.json:
             print(json.dumps({"ts": _now_iso(), "running": entries}, ensure_ascii=False), flush=True)
@@ -362,6 +362,11 @@ def cmd_running_start(args):
         "heartbeat_ts": _now_iso(),
         "heartbeat_epoch": now,
         "heartbeat_interval_s": args.interval,
+        "caller_session": args.caller_session or None,
+        "state_dir": args.state_dir or None,
+        "model": args.model or None,
+        "effort": args.effort or None,
+        "permission_mode": args.permission or None,
     }
     try:
         write_json_0600(args.file, doc)
@@ -465,12 +470,12 @@ def main(argv):
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_status = sub.add_parser("status")
-    p_status.add_argument("--state-dir", required=True)
+    p_status.add_argument("--running-dir", required=True)
     p_status.add_argument("--json", action="store_true")
     p_status.set_defaults(func=cmd_status)
 
     p_watch = sub.add_parser("watch")
-    p_watch.add_argument("--state-dir", required=True)
+    p_watch.add_argument("--running-dir", required=True)
     p_watch.add_argument("--interval", type=float, default=5.0)
     p_watch.add_argument("--json", action="store_true")
     p_watch.set_defaults(func=cmd_watch)
@@ -495,6 +500,11 @@ def main(argv):
     p_rstart.add_argument("--label", default="")
     p_rstart.add_argument("--cwd", default="")
     p_rstart.add_argument("--session-key", default="")
+    p_rstart.add_argument("--model", default="")
+    p_rstart.add_argument("--effort", default="")
+    p_rstart.add_argument("--permission", default="")
+    p_rstart.add_argument("--state-dir", default="")
+    p_rstart.add_argument("--caller-session", default="")
     p_rstart.add_argument("--interval", type=float, default=5.0)
     p_rstart.add_argument("--started-epoch", type=float, default=None)
     p_rstart.set_defaults(func=cmd_running_start)

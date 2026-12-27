@@ -37,9 +37,10 @@ The user's task is the argument to this skill. Follow the contract in the
 - The task prompt must be self-contained (Qoder does not see this conversation):
   state the cwd, goal, files, constraints, acceptance checks, and expected output.
 - Small chunks run in the foreground (visible running shell). Long tasks: run the same bare
-  command with Bash `run_in_background: true`, then follow progress with `... agent-run --watch`
-  (or `--status`); the runner writes heartbeat lines every 5 seconds. Do not sit idle on a
-  silent background call. See the delegate contract for details.
+  command with Bash `run_in_background: true`; progress appears automatically in the conversation
+  as an `agent-delegate` row (spinner, elapsed time, model/effort, then final status, duration and
+  credits or `credits unreported`), kept in history/resume. No manual `--watch` needed; `--status`
+  / `--watch` are optional CLI views. See the delegate contract for details.
 - Check `ok`, `is_error`, `error`, `result`, `credits_run`, `credits`, `models`, `session_id`
   in the output and verify any file changes before reporting success. Report `credits_run`
   (this call's cost) against the pre-run estimate; `credits` is the session cumulative total.
