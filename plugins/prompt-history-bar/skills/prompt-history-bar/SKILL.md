@@ -1,7 +1,7 @@
 ---
 name: prompt-history-bar
 description: Install, configure, or troubleshoot a Claude Code status line that shows recent prompts for the current project in a right-side column. Use when the user asks about prompt history in the status bar, a history sidebar, recent inputs shown in the status line, or wants to install, customize, or share this statusline setup.
-argument-hint: "[--install | --uninstall | full]"
+argument-hint: "[--install | --uninstall | full | all | --full]"
 ---
 
 # Prompt History Bar
@@ -10,7 +10,7 @@ argument-hint: "[--install | --uninstall | full]"
 
 When run as `/prompt-history-bar:prompt-history-bar`:
 
-- No argument, or `full`: the plugin opens the history pane before this skill
+- No argument, or `full` / `all` / `--full`: the plugin opens the history pane before this skill
   loads, so this skill is not reached. The pane runs
   `history_bar.py --full <dir> [--session ID] [--origin ID]`; the current
   session id is always passed as `--origin` so the project lookup also works

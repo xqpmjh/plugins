@@ -4,7 +4,7 @@ One Claude Code plugin, **sensitive-info-guard**. It scans what a `git commit` o
 
 Two layers, deliberately different in nature:
 
-- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals; credential shapes from `betterleaks` if it is installed (`/opt/homebrew/bin/brew install betterleaks`; 1.x); and built-in personal-data shapes (`scripts/shapes.awk`, see below).
+- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals; credential shapes from `betterleaks` if it is installed (on macOS: `/opt/homebrew/bin/brew install betterleaks`; other platforms: use the betterleaks project's install method; 1.x); and built-in personal-data shapes (`scripts/shapes.awk`, see below).
 - **Semantic** (`skills/review`): a three-question triage for what regex cannot see — whose information it is, where it is going, which category it falls in. PIPL appears only as stop criteria.
 
 ## Install

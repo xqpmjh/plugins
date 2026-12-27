@@ -18,7 +18,7 @@ agent-output-formatter is listed in this repository's marketplace (`.claude-plug
 ln -s <clone>/plugins/agent-output-formatter ~/.claude/skills/agent-output-formatter
 ```
 
-Start a new session (or run `/reload-plugins`) so the hooks load. `claude plugin list` should show `agent-output-formatter@skills-dir` as loaded. Edits to this directory take effect at the next session start or `/reload-plugins`.
+Start a new session (or run `/reload-plugins`) so the hooks load. For the skills-directory link install, `claude plugin list` shows `agent-output-formatter@skills-dir`; for the marketplace install it shows `agent-output-formatter@xqpmjh-plugins`. Edits to this directory take effect at the next session start or `/reload-plugins`.
 
 agent-output-formatter touches nothing outside its own folder except its state directory `~/.claude/aof/`, which the hook creates on first `/agent-output-formatter` use.
 
@@ -77,7 +77,8 @@ The suite covers command matching, the SessionStart transitions, malformed sessi
 ## Uninstall
 
 ```
+/plugin uninstall agent-output-formatter@xqpmjh-plugins
 trash ~/.claude/skills/agent-output-formatter
 ```
 
-This removes the hook and the skill. Nothing reads or writes `~/.claude/aof/` afterwards, and it keeps your auto setting if you link agent-output-formatter back in. To remove every trace, also run `trash ~/.claude/aof`.
+The `/plugin uninstall` line removes the marketplace install; the `trash` line removes the skills-directory link. Together they remove the hook and the skill. Nothing reads or writes `~/.claude/aof/` afterwards, and it keeps your auto setting if you link agent-output-formatter back in. To remove every trace, also run `trash ~/.claude/aof`.

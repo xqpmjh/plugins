@@ -194,12 +194,14 @@ while folded, and `PromptHint` draws the mode/hint line with a `ph-bar [-]` / `p
 Button in the same row, separated from the hint text by ` · `, and flips the in-session `folded` flag. The toggle hooks read and write no
 files.
 
+Here `<config>` means `$CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`; the table shows the default paths.
+
 | Read | When | Why |
 |---|---|---|
-| `~/.claude/history.jsonl` | every render | the prompts shown in the bar; inside a linked git worktree, the last 4 MiB is also scanned for the session's newest `project` entry |
-| `~/.claude/paste-cache/<hash>.txt` | only with `CLAUDE_HISTORY_PASTE=1` | paste preview |
-| `~/.claude/projects/*/<session>.jsonl` | every render, unless `CLAUDE_HISTORY_CHOICES=0`, `CLAUDE_HISTORY_PEERS=0` and `CLAUDE_HISTORY_CANCELLED=0` are all set; also with `CLAUDE_HISTORY_PASTE=1` | choice-box answers and Esc-cancelled prompts (last 4 MiB scanned), cross-session messages (last 64 MiB scanned); with the paste preview, the agent's first reply line to a paste |
-| `~/.claude/settings.json` | install/uninstall only | register/remove `statusLine` |
+| `<config>/history.jsonl` | every render | the prompts shown in the bar; inside a linked git worktree, the last 4 MiB is also scanned for the session's newest `project` entry |
+| `<config>/paste-cache/<hash>.txt` | only with `CLAUDE_HISTORY_PASTE=1` | paste preview |
+| `<config>/projects/*/<session>.jsonl` | every render, unless `CLAUDE_HISTORY_CHOICES=0`, `CLAUDE_HISTORY_PEERS=0` and `CLAUDE_HISTORY_CANCELLED=0` are all set; also with `CLAUDE_HISTORY_PASTE=1` | choice-box answers and Esc-cancelled prompts (last 4 MiB scanned), cross-session messages (last 64 MiB scanned); with the paste preview, the agent's first reply line to a paste |
+| `<config>/settings.json` | install/uninstall only | register/remove `statusLine` |
 | `<worktree>/.git` and its gitdir's `commondir` | every render inside a linked git worktree | map the worktree to the main worktree root for history lookup |
 | `git -C <project> rev-parse` | every render | branch name on the left |
 
@@ -224,8 +226,9 @@ format can change. Tested against the installed Claude Code on 2026-10-27.
 `statusline.py` reads Claude Code's JSON from stdin, builds up to five left
 rows (path, branch, model, effort, context), and calls
 `history_bar.render_statusline`. The history reader scans
-`history.jsonl` backwards in 64 KiB blocks and stops as soon as it has enough
-entries for the current project, so cost does not grow with the file size. The
+`history.jsonl` backwards in 64 KiB blocks and stops early when the exact
+workspace directory has enough entries; otherwise (for example when entries
+come from a parent directory or the realpath leg) it may scan the whole file. The
 status line uses the session's launch directory (`workspace.project_dir`) for
 history lookup, falling back to `current_dir`, so a `cd` in the session does not
 lose the project's history; the left path and branch follow `current_dir`.
