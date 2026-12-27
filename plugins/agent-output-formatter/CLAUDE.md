@@ -25,7 +25,7 @@ Install (user-run; the sandbox cannot write `~/.claude/skills`): `ln -s ~/Codes/
 `bin/aof-hook.sh` is the only component that holds logic or changes state. `hooks/hooks.json` wires it to two events:
 
 - **UserPromptSubmit.** `parse_command` (jq) matches only a whole single-line `/agent-output-formatter …` or `/agent-output-formatter:agent-output-formatter …` prompt, before the skill expands. It writes state and emits `additionalContext`: a state summary, plus the contract on an off→on transition. On ordinary prompts it emits nothing and only refreshes the state file's mtime.
-- **SessionStart.** `startup|clear|fork` apply auto-start. `resume` applies it only when the session has no state file yet and auto=on; otherwise it injects nothing, because the contract is already in the transcript. `compact` re-injects the contract. This event also deletes session files idle for more than 14 days, never the current session's own file.
+- **SessionStart.** `startup|clear|fork`: with no state file yet and auto=on, set auto-start state and emit the contract; if a state file exists with `state=on`, re-emit the contract; `state=off` emits nothing. `resume` applies auto-start only when the session has no state file yet and auto=on; otherwise it injects nothing, because the contract is already in the transcript. `compact` re-injects the contract. This event also deletes session files idle for more than 14 days, never the current session's own file.
 
 `SKILL.md` (at the plugin root, so it is invoked as `/agent-output-formatter`) holds no rules. It only tells the model to report the hook's `[agent-output-formatter]` block, and to say the toggle failed if the block is absent. Rules are injected through the hook only, so that compaction cannot leave two copies.
 
