@@ -7,9 +7,10 @@ for f in "$RUN" "$PLUGIN/scripts/adapters/qoder.sh" "$PLUGIN/scripts/adapters/ds
   zsh -n "$f" || { bad "zsh -n failed: $f"; syntax_ok=0; }
 done
 (( syntax_ok )) && ok
-python3 -I - "$PLUGIN/scripts/agent-state.py" <<'PY' && ok || bad "python syntax: agent-state.py"
+python3 -I - "$PLUGIN/scripts/agent-state.py" "$PLUGIN/scripts/agent_state_running.py" "$PLUGIN/scripts/agent_state_credits.py" <<'PY' && ok || bad "python syntax: agent-state modules"
 import sys
-compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")
+for path in sys.argv[1:]:
+    compile(open(path, encoding="utf-8").read(), path, "exec")
 PY
 if command -v node >/dev/null 2>&1; then
   for js in qwenwork-common.mjs qwenwork-models.mjs qwenwork-balance.mjs; do

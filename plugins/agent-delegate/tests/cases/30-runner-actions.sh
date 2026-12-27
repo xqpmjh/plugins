@@ -83,7 +83,7 @@ rc=$?
 assert_eq "prompt-file oversize rc" "$rc" 2
 assert_contains "prompt-file oversize msg" "$out" 'max 4 MiB'
 
-python3 -I - "$PLUGIN/scripts/agent-state.py" "$TOP" <<'PY' && ok || bad "agent-state tightens owned parent dirs and strips control chars"
+python3 -I - "$PLUGIN/scripts/agent_state_running.py" "$TOP" <<'PY' && ok || bad "agent-state tightens owned parent dirs and strips control chars"
 import importlib.util, os, sys
 spec = importlib.util.spec_from_file_location("agent_state", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
@@ -183,7 +183,7 @@ assert_contains "status+watch msg" "$out" 'choose one of --status or --watch'
 # --- 33. default running dir is per-user; ledger keeps run_id/session metadata
 FAKE2="$TOP/fake-plugin-default"
 mkdir -p "$FAKE2/scripts/adapters" "$TOP/cfg" "$TOP/home"
-cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$FAKE2/scripts/"
+cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$PLUGIN/scripts/agent_state_running.py" "$PLUGIN/scripts/agent_state_credits.py" "$FAKE2/scripts/"
 cp "$PLUGIN/scripts/adapters/qoder.sh" "$FAKE2/scripts/adapters/"
 chmod +x "$FAKE2/scripts/agent-run"
 slow2_out="$TOP/slow2-out.json"
@@ -231,7 +231,7 @@ assert_eq "custom running dir status" "$out" "no running delegations"
 # state override alone keeps running records in the canonical per-user dir, not <state>/running
 FAKE3="$TOP/fake-plugin-state-override"
 mkdir -p "$FAKE3/scripts/adapters"
-cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$FAKE3/scripts/"
+cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$PLUGIN/scripts/agent_state_running.py" "$PLUGIN/scripts/agent_state_credits.py" "$FAKE3/scripts/"
 cp "$PLUGIN/scripts/adapters/qoder.sh" "$FAKE3/scripts/adapters/"
 chmod +x "$FAKE3/scripts/agent-run"
 env -u AGENT_DELEGATE_RUNNING_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/cfg" \

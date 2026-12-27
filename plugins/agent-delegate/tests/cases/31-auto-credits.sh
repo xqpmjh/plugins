@@ -123,7 +123,7 @@ assert_contains "auto list-models msg" "$out" "needs a specific agent"
 # --- 42. -a auto with known balances (temp plugin copy with fake adapters) --
 FAKE_PLUGIN="$TOP/fake-plugin"
 mkdir -p "$FAKE_PLUGIN/scripts/adapters"
-cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$FAKE_PLUGIN/scripts/"
+cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$PLUGIN/scripts/agent_state_running.py" "$PLUGIN/scripts/agent_state_credits.py" "$FAKE_PLUGIN/scripts/"
 cp "$PLUGIN/scripts/adapters/qoder.sh" "$FAKE_PLUGIN/scripts/adapters/"
 write_fake_adapter() {
   local name="$1" balance="$2" result="$3"
