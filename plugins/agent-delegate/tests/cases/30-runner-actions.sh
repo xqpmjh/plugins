@@ -53,6 +53,35 @@ rc=$?
 assert_eq "prompt-file empty path rc" "$rc" 2
 assert_contains "prompt-file empty path msg" "$out" 'cannot read prompt file'
 
+mkdir -p "$TOP/alt-tmp"
+printf 'outside prompt\n' > "$TOP/outside-root.txt"
+out="$(TMPDIR="$TOP/alt-tmp" QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" --prompt-file "$TOP/outside-root.txt" -w "$FIXTURES" 2>&1)"
+rc=$?
+assert_eq "prompt-file outside roots rc" "$rc" 2
+assert_contains "prompt-file outside roots msg" "$out" 'must be a readable file under the working directory'
+
+head -c 4194305 /dev/zero > "$TOP/oversize-prompt.txt"
+out="$(QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" --prompt-file "$TOP/oversize-prompt.txt" -w "$FIXTURES" 2>&1)"
+rc=$?
+assert_eq "prompt-file oversize rc" "$rc" 2
+assert_contains "prompt-file oversize msg" "$out" 'max 4 MiB'
+
+python3 -I - "$PLUGIN/scripts/agent-state.py" "$TOP" <<'PY' && ok || bad "agent-state keeps existing dir mode and strips control chars"
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("agent_state", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+d = os.path.join(sys.argv[2], "existing-parent")
+os.makedirs(d)
+os.chmod(d, 0o755)
+m.write_json_0600(os.path.join(d, "x.json"), {"a": 1})
+assert (os.stat(d).st_mode & 0o777) == 0o755, oct(os.stat(d).st_mode & 0o777)
+assert (os.stat(os.path.join(d, "x.json")).st_mode & 0o777) == 0o600
+assert m.clean_text("a\nb\tc\x1b") == "a b c "
+PY
+
 # --- 31. heartbeat, --status, --watch --------------------------------------
 slow_out="$TOP/slow-out.json"
 slow_err="$TOP/slow-err.txt"

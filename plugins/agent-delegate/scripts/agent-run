@@ -285,6 +285,29 @@ if (( prompt_file_set )); then
   if [[ ! -f "$prompt_file" || ! -r "$prompt_file" ]]; then
     die "cannot read prompt file: $prompt_file"
   fi
+  if ! python3 -I - "$prompt_file" "$cwd" "${TMPDIR:-/tmp}" <<'PY'
+import os, sys
+path = os.path.realpath(sys.argv[1])
+roots = [os.path.realpath(sys.argv[2]), os.path.realpath(sys.argv[3])]
+allowed = False
+for root in roots:
+    try:
+        if os.path.commonpath([path, root]) == root:
+            allowed = True
+            break
+    except ValueError:
+        pass
+if not allowed:
+    sys.exit(1)
+try:
+    size = os.path.getsize(path)
+except OSError:
+    sys.exit(1)
+sys.exit(0 if size <= 4 * 1024 * 1024 else 1)
+PY
+  then
+    die "cannot read prompt file: must be a readable file under the working directory or \$TMPDIR (max 4 MiB): $prompt_file"
+  fi
   prompt="$(cat -- "$prompt_file")"
 elif (( $# > 0 )); then
   prompt="$*"

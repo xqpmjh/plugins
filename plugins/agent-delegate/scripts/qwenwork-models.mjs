@@ -57,7 +57,10 @@ try {
     }
   }
 } catch (error) {
-  console.error(`qwenwork-models: ${redactSecrets(error, 500)}`);
+  const safe = error && error.code === "SCHEMA_INVALID"
+    ? "credential file is not valid JSON (SCHEMA_INVALID)"
+    : redactSecrets(error, 500);
+  console.error(`qwenwork-models: ${safe}`);
   process.exitCode = 1;
 } finally {
   runtime.dispose();

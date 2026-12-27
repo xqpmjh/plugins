@@ -38,6 +38,10 @@ function fmtCredits(value: number): string {
   return (Math.round(value * 100) / 100).toString()
 }
 
+function cleanText(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, ' ') : ''
+}
+
 async function statePaths($: any): Promise<{ runningDir: string; stateDir: string | null } | null> {
   const runningOverride = await $.env.get('AGENT_DELEGATE_RUNNING_DIR')
   const stateOverride = await $.env.get('AGENT_DELEGATE_STATE_DIR')
@@ -140,8 +144,8 @@ async function appendRow($: any, rec: RunningRecord): Promise<void> {
     started_ts: rec.started_ts ?? null,
     started_epoch: rec.started_epoch,
   }
-  const what = rec.label ? `${rec.label}` : 'task'
-  const text = `Delegated ${what} to ${rec.agent}${rec.started_ts ? ` at ${rec.started_ts}` : ''}`
+  const what = rec.label ? cleanText(rec.label) : 'task'
+  const text = `Delegated ${what} to ${cleanText(rec.agent)}${rec.started_ts ? ` at ${rec.started_ts}` : ''}`
   try {
     await $.session.append({
       message: {
@@ -184,11 +188,11 @@ async function tick($: any): Promise<void> {
       if (known) continue
       runs[rec.run_id] = {
         run_id: rec.run_id,
-        agent: rec.agent,
-        label: rec.label ?? null,
-        model: rec.model ?? null,
-        effort: rec.effort ?? null,
-        permission_mode: rec.permission_mode ?? null,
+        agent: cleanText(rec.agent),
+        label: rec.label ? cleanText(rec.label) : null,
+        model: rec.model ? cleanText(rec.model) : null,
+        effort: rec.effort ? cleanText(rec.effort) : null,
+        permission_mode: rec.permission_mode ? cleanText(rec.permission_mode) : null,
         started_ts: rec.started_ts ?? null,
         started_epoch: rec.started_epoch,
         state_dir: rec.state_dir ?? null,
@@ -296,10 +300,10 @@ export const register: Register = on => {
     const view = data?.run_id ? held?.value?.[data.run_id] : undefined
     if (!view) return next(e)
     const { Box, Text, Progress } = $.ui.resolve(e)
-    const title = `agent-delegate · ${view.agent}${view.label ? ` · ${view.label}` : ''}`
+    const title = `agent-delegate · ${cleanText(view.agent)}${view.label ? ` · ${cleanText(view.label)}` : ''}`
     const meta: string[] = []
-    if (view.model) meta.push(`model ${view.model}`)
-    if (view.effort) meta.push(`effort ${view.effort}`)
+    if (view.model) meta.push(`model ${cleanText(view.model)}`)
+    if (view.effort) meta.push(`effort ${cleanText(view.effort)}`)
 
     if (view.status === 'running') {
       const { value: tick } = await $.state.get(TICK)

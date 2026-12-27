@@ -5,6 +5,7 @@ import argparse
 import datetime
 import json
 import os
+import re
 import statistics
 import sys
 import time
@@ -18,11 +19,16 @@ BALANCE_HINTS = {
 
 
 def write_json_0600(path, doc, dir_mode=0o700):
-    os.makedirs(os.path.dirname(path) or ".", mode=dir_mode, exist_ok=True)
-    try:
-        os.chmod(os.path.dirname(path) or ".", dir_mode)
-    except OSError:
-        pass
+    parent = os.path.dirname(path) or "."
+    created = False
+    if not os.path.isdir(parent):
+        os.makedirs(parent, mode=dir_mode, exist_ok=True)
+        created = True
+    if created:
+        try:
+            os.chmod(parent, dir_mode)
+        except OSError:
+            pass
     tmp = path + ".tmp.%d" % os.getpid()
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
@@ -271,10 +277,10 @@ def _load_running(running_dir):
         stale = (not alive) or beat_age is None or beat_age > max(3 * interval, DEFAULT_IDLE_SECONDS)
         entries.append({
             "run_id": doc.get("run_id"),
-            "agent": doc.get("agent"),
-            "label": doc.get("label"),
+            "agent": clean_text(doc.get("agent")),
+            "label": clean_text(doc.get("label")),
             "pid": pid,
-            "cwd": doc.get("cwd"),
+            "cwd": clean_text(doc.get("cwd")),
             "session_key": doc.get("session_key"),
             "started_ts": doc.get("started_ts"),
             "started_epoch": started,
@@ -374,6 +380,15 @@ def cmd_running_start(args):
         print("agent-run: cannot write running state %s: %s" % (args.file, exc), file=sys.stderr)
         return 1
     return 0
+
+
+_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def clean_text(value):
+    if not isinstance(value, str):
+        return value
+    return _CTRL_RE.sub(" ", value)
 
 
 def _pid_alive(pid):
