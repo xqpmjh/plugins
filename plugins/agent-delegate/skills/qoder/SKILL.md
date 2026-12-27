@@ -9,14 +9,14 @@ argument-hint: "<task for Qoder>"
 The user's task is the argument to this skill. Follow the contract in the
 `agent-delegate:delegate` skill; Qoder specifics:
 
-- Runner (whole bare Bash command, no `cd`/pipes/`;`):
+- Runner (whole single-line bare Bash command, no `cd`/pipes/`;`/newlines):
 
   ```bash
   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a qoder -w "<cwd>" -l <label> --prompt-file <path>
   ```
 
 - Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
-  never inline a multi-line, backtick or `$` prompt in a double-quoted shell argument.
+  never inline a multi-line, backtick or `$` prompt in the shell command.
 - Defaults come from the adapter: `-m DeepSeek-Flash -r high -P accept_edits`.
   Override `-m` with a name from `... agent-run -a qoder --list-models`
   (Auto, Fast, Qwen4-Max, Qwen3.8-Max, Qwen3.8-Flash, MiniMax-M4, Step-5,

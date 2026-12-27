@@ -9,14 +9,14 @@ argument-hint: "<task for Doubao>"
 The user's task is the argument to this skill. Follow the contract in the
 `agent-delegate:delegate` skill; Doubao specifics:
 
-- Runner (whole bare Bash command, no `cd`/pipes/`;`):
+- Runner (whole single-line bare Bash command, no `cd`/pipes/`;`/newlines):
 
   ```bash
   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a doubao -w "<cwd>" -l <label> --prompt-file <path>
   ```
 
 - Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
-  never inline a multi-line, backtick or `$` prompt in a double-quoted shell argument.
+  never inline a multi-line, backtick or `$` prompt in the shell command.
 - Setup prerequisite: the official Doubao CLI is installed (`npm install -g @bytedance/doubao-cli
   --allow-scripts=@bytedance/doubao-cli --foreground-scripts`; npm 12 blocks the postinstall download
   unless the package is allowlisted) and logged in (`doubao login`; check with `doubao auth status --verify`). Its login store is separate

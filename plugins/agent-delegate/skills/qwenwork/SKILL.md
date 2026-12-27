@@ -9,14 +9,14 @@ argument-hint: "<task for QwenWork>"
 The user's task is the argument to this skill. Follow the contract in the
 `agent-delegate:delegate` skill; QwenWork/DSH specifics:
 
-- Runner (whole bare Bash command, no `cd`/pipes/`;`):
+- Runner (whole single-line bare Bash command, no `cd`/pipes/`;`/newlines):
 
   ```bash
   zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a dsh -w "<cwd>" -l <label> --prompt-file <path>
   ```
 
 - Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
-  never inline a multi-line, backtick or `$` prompt in a double-quoted shell argument.
+  never inline a multi-line, backtick or `$` prompt in the shell command.
 - Setup prerequisite: DSH matching the vendored connector's `engines.dsh` range
   (`^0.3.0-rc.1 || ^0.4.0-alpha.1`), the vendored connector installed in
   the `headless` profile, a logged-in QwenWork CLI credential file, and `agent-default-model`

@@ -458,6 +458,7 @@ try:
         f.write(json.dumps(log_rec, ensure_ascii=False) + "\n")
 except OSError as exc:
     sys.stderr.write("agent-run: cannot write state log %s: %s\n" % (log_path, exc))
+    sys.stderr.write("agent-run: hint: inside Claude Code's Bash sandbox the runner command must be one bare line starting with the runner path (no prefix, pipe, `;` or embedded newlines; pass the prompt with --prompt-file)\n")
 
 session_file = os.environ.get("AG_SESSION_FILE", "")
 session_key = os.environ.get("AG_SESSION_KEY", "")

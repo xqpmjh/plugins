@@ -29,7 +29,7 @@ Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through 
   "sandbox": { "excludedCommands": ["zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run *"] }
   ```
 
-  The runner command must be the entire Bash command — no `cd` prefix, no pipes, no `;` — or the exemption does not match and the selected CLI cannot access its login store or `~/.dsh` state inside the sandbox.
+  The runner command must be the entire Bash command and a single line — no `cd` prefix, no pipes, no `;`, no embedded newlines — or the exemption does not match and the selected CLI cannot access its login store or `~/.dsh` state inside the sandbox.
 
 ## Install
 
@@ -191,7 +191,7 @@ Qoder's `total_credits` is cumulative for the session; the adapter labels it `cr
 
 ## Prompt files
 
-For multi-line or shell-sensitive prompts write the prompt to a file and pass `--prompt-file PATH`; the runner reads the file verbatim (trailing newlines trimmed). A prompt passed as a double-quoted shell argument is expanded by the shell first, so backticks (for example `2026.06-processon-backup/`), `$` or quotes can corrupt it and break the sandbox exclusion, in which case the CLI cannot reach its login store and the run is not logged. The skills write the prompt to a temp file and pass `--prompt-file`.
+For multi-line or shell-sensitive prompts write the prompt to a file and pass `--prompt-file PATH`; the runner reads the file verbatim (trailing newlines trimmed) and keeps the runner invocation on one line. A prompt written directly in the Bash command is risky either way: in double quotes backticks (for example `2026.06-processon-backup/`), `$` or quotes are expanded by the shell first and corrupt it; in single quotes a multi-line prompt puts newlines into the command, which stops the sandbox exclusion from matching. In both cases the CLI cannot reach its login store or state directory inside the sandbox and the run is not logged. The skills always write the prompt to a temp file and pass `--prompt-file`.
 
 ## Progress and running status
 

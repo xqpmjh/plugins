@@ -53,12 +53,13 @@ Do not delegate ordinary work this session can finish itself.
    criteria, and the output format. Once delegation is chosen, do not pre-solve or pre-fetch
    the task in this session; launch promptly.
    Write the prompt to a temp file (for example under `$TMPDIR`, via the Write tool or a quoted
-   heredoc `<<'EOF'`), then pass `--prompt-file <path>`. Never place the prompt in a double-quoted
-   shell argument: backticks, `$`, quotes or newlines are expanded by zsh, corrupt the prompt, and
-   break the sandbox exemption so the run is not logged.
-5. Call the runner. The command must be the entire Bash command — no `cd` prefix, no pipes, no `;`
-   — otherwise the sandbox exclusion does not match and the selected CLI cannot access its login
-   store or `~/.dsh` state:
+   heredoc `<<'EOF'` in a separate command), then pass `--prompt-file <path>`. Never place the
+   prompt in a shell argument: in double quotes backticks, `$` or quotes are expanded and corrupt
+   the prompt, and a multi-line prompt — even single-quoted — puts newlines into the command and
+   breaks the sandbox exemption so the run fails unlogged inside Claude Code.
+5. Call the runner. The command must be the entire single-line Bash command — no `cd` prefix, no
+   pipes, no `;`, no embedded newlines — otherwise the sandbox exclusion does not match and the
+   selected CLI cannot access its login store or `~/.dsh` state:
 
    ```bash
    zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a auto -w <dir> -l <label> --prompt-file <path>

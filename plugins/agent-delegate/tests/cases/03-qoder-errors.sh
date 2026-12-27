@@ -90,4 +90,17 @@ assert_eq "bypass perm rc" "$rc" 2
 assert_contains "bypass perm msg" "$out" "permission mode 'bypass_permissions' is not allowed for qoder"
 [[ ! -e "$TOP/args-perm" ]] && ok || bad "rejected permission mode invoked the CLI"
 
+# --- 13. state log failure prints the sandbox-shape hint ----------------------
+: > "$TOP/state-not-dir"
+err="$TOP/state-log-err.txt"
+out="$(FAKE_QODER_JSON="$SUCCESS_JSON" FAKE_QODER_ARGS_FILE="$TOP/args-logfail" \
+  QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-not-dir" \
+  "$RUN" -w "$FIXTURES" -- "prompt" 2>"$err")"
+rc=$?
+assert_eq "state log failure rc" "$rc" 0
+assert_contains "state log failure record" "$out" '"ok": true'
+err_text="$(<"$err")"
+assert_contains "state log failure warning" "$err_text" 'cannot write state log'
+assert_contains "state log failure hint" "$err_text" '--prompt-file'
+
 finish
