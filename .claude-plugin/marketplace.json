@@ -26,7 +26,7 @@
       "name": "agent-output-formatter",
       "source": "./plugins/agent-output-formatter",
       "description": "Session toggle for an evidence-bound output contract (Chinese/English technical writing), with an auto-start switch and an optional HTML sub-mode.",
-      "version": "0.2.3",
+      "version": "0.2.4",
       "author": {
         "name": "xqpmjh",
         "url": "https://github.com/xqpmjh"

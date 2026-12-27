@@ -4,7 +4,7 @@ One Claude Code plugin, **agent-output-formatter**. agent-output-formatter adds 
 
 Background material lives in `local/agent-output-formatter/Karpathy-ASD-STE100/` at the repository root (git-ignored, not part of the plugin). agent-output-formatter borrows ideas from the 《中文技术表达规范》 (C01–C24) and carlstack's "中文技術寫作借用 STE". It does **not** implement or claim ASD-STE100 compliance, and it has no sentence-length lint or word lists.
 
-The contract is an untested rule draft until the comparison evaluation below has been run.
+The contract is an untested rule draft until the comparison evaluation in `CLAUDE.md` ("Evaluation gate for the strict layer") has been run.
 
 ## Install
 
