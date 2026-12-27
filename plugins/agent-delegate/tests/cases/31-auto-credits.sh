@@ -72,6 +72,14 @@ PY
   rc=$?
   assert_eq "qwenwork-balance bad site rc" "$rc" 1
   assert_contains "qwenwork-balance bad site msg" "$out" "unknown site"
+  printf '{not-json sentinel-cred\n' > "$TOP/cred-bad.json"
+  out="$(QWENWORK_SITE=cn QWENWORK_CREDENTIAL_FILE="$TOP/cred-bad.json" \
+    QWENWORK_INTL_CREDENTIAL_FILE="$TOP/cred-bad.json" \
+    node "$PLUGIN/scripts/qwenwork-balance.mjs" 2>&1)"
+  rc=$?
+  assert_eq "qwenwork-balance invalid json rc" "$rc" 1
+  assert_contains "qwenwork-balance invalid json msg" "$out" '"error":"SCHEMA_INVALID: 本机凭据文件不是合法 JSON。"'
+  [[ "$out" != *sentinel-cred* ]] && ok || bad "qwenwork-balance invalid json leaked content"
 fi
 out="$("$RUN" -a nope --credits 2>&1)"
 rc=$?

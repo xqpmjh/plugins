@@ -83,7 +83,7 @@ rc=$?
 assert_eq "prompt-file oversize rc" "$rc" 2
 assert_contains "prompt-file oversize msg" "$out" 'max 4 MiB'
 
-python3 -I - "$PLUGIN/scripts/agent-state.py" "$TOP" <<'PY' && ok || bad "agent-state keeps existing dir mode and strips control chars"
+python3 -I - "$PLUGIN/scripts/agent-state.py" "$TOP" <<'PY' && ok || bad "agent-state tightens owned parent dirs and strips control chars"
 import importlib.util, os, sys
 spec = importlib.util.spec_from_file_location("agent_state", sys.argv[1])
 m = importlib.util.module_from_spec(spec)
@@ -92,7 +92,7 @@ d = os.path.join(sys.argv[2], "existing-parent")
 os.makedirs(d)
 os.chmod(d, 0o755)
 m.write_json_0600(os.path.join(d, "x.json"), {"a": 1})
-assert (os.stat(d).st_mode & 0o777) == 0o755, oct(os.stat(d).st_mode & 0o777)
+assert (os.stat(d).st_mode & 0o777) == 0o700, oct(os.stat(d).st_mode & 0o777)
 assert (os.stat(os.path.join(d, "x.json")).st_mode & 0o777) == 0o600
 assert m.clean_text("a\nb\tc\x1b") == "a b c "
 loose = os.path.join(sys.argv[2], "loose-parent")

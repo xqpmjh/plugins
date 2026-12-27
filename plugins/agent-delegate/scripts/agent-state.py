@@ -30,12 +30,12 @@ def write_json_0600(path, doc, dir_mode=0o700):
             os.chmod(parent, dir_mode)
         except OSError:
             pass
-    else:
+    elif parent not in ("", "."):
         try:
             st = os.stat(parent)
         except OSError:
             st = None
-        if st is not None and st.st_uid == os.getuid() and (st.st_mode & 0o022):
+        if st is not None and st.st_uid == os.getuid():
             try:
                 os.chmod(parent, dir_mode)
             except OSError:

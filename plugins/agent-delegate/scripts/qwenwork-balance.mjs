@@ -65,7 +65,7 @@ async function main() {
     }));
   } catch (error) {
     const safe = error && error.code === "SCHEMA_INVALID"
-      ? "credential file is not valid JSON (SCHEMA_INVALID)"
+      ? `SCHEMA_INVALID: ${redactSecrets(error.message, 300)}`
       : redactSecrets(error, 500);
     unavailable(safe);
   } finally {

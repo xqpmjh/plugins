@@ -34,6 +34,21 @@ if command -v node >/dev/null 2>&1; then
   rc=$?
   assert_eq "qwenwork-models bad site rc" "$rc" 1
   assert_contains "qwenwork-models bad site msg" "$out" 'unknown site'
+  printf '{not-json sentinel-cred\n' > "$TOP/cred-bad.json"
+  out="$(QWENWORK_SITE=cn QWENWORK_CREDENTIAL_FILE="$TOP/cred-bad.json" \
+    QWENWORK_INTL_CREDENTIAL_FILE="$TOP/cred-bad.json" \
+    node "$PLUGIN/scripts/qwenwork-models.mjs" 2>&1)"
+  rc=$?
+  assert_eq "qwenwork-models invalid json rc" "$rc" 1
+  assert_contains "qwenwork-models invalid json msg" "$out" 'SCHEMA_INVALID: 本机凭据文件不是合法 JSON'
+  [[ "$out" != *sentinel-cred* ]] && ok || bad "qwenwork-models invalid json leaked content"
+  printf '{"token":""}\n' > "$TOP/cred-no-token.json"
+  out="$(QWENWORK_SITE=cn QWENWORK_CREDENTIAL_FILE="$TOP/cred-no-token.json" \
+    QWENWORK_INTL_CREDENTIAL_FILE="$TOP/cred-no-token.json" \
+    node "$PLUGIN/scripts/qwenwork-models.mjs" 2>&1)"
+  rc=$?
+  assert_eq "qwenwork-models missing token rc" "$rc" 1
+  assert_contains "qwenwork-models missing token msg" "$out" 'SCHEMA_INVALID: 凭据缺少 token 字段'
 fi
 
 out="$(DSH_BIN="$TOP/no-such-dsh" "$RUN" -a dsh --dry-run -w "$FIXTURES" -- "x" 2>&1)"
