@@ -8,6 +8,7 @@ const MAX_STORED_RUNS = 200
 
 type RunningRecord = {
   run_id: string
+  pid?: number
   agent: string
   label?: string | null
   model?: string | null
@@ -49,6 +50,16 @@ async function statePaths($: any): Promise<{ runningDir: string; stateDir: strin
   return { runningDir: `${home}/.claude/agent-delegate/running`, stateDir: null }
 }
 
+async function pidAlive($: any, pid: unknown): Promise<boolean | null> {
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null
+  try {
+    const res = await $.process.run(['kill', '-0', String(pid)], { timeoutMs: 2000 })
+    return res.exitCode === 0
+  } catch {
+    return null
+  }
+}
+
 async function loadRunning($: any, dir: string, nowMs: number): Promise<LoadedRecord[] | null> {
   let entries: any[]
   try {
@@ -70,10 +81,27 @@ async function loadRunning($: any, dir: string, nowMs: number): Promise<LoadedRe
     if (!Number.isFinite(started)) continue
     const beat = Number(doc.heartbeat_epoch)
     const interval = Number(doc.heartbeat_interval_s) || 5
-    const stale = !Number.isFinite(beat) || nowMs / 1000 - beat > Math.max(3 * interval, 15)
+    const alive = await pidAlive($, doc.pid)
+    const beatStale = !Number.isFinite(beat) || nowMs / 1000 - beat > Math.max(3 * interval, 15)
+    const stale = alive === null ? beatStale : !alive
     out.push({ ...doc, started_epoch: started, stale })
   }
   return out
+}
+
+function matchLedger(text: string, runId: string, dropFirst: boolean): any | null {
+  const lines = text.split('\n')
+  if (dropFirst) lines.shift()
+  for (const line of lines.reverse()) {
+    if (!line.includes(runId)) continue
+    try {
+      const rec = JSON.parse(line)
+      if (rec && rec.run_id === runId) return rec
+    } catch {
+      // A partial line (chunk edge or a write in progress) is skipped.
+    }
+  }
+  return null
 }
 
 async function findFinal($: any, stateDir: string | null | undefined, runId: string): Promise<any | null> {
@@ -83,19 +111,21 @@ async function findFinal($: any, stateDir: string | null | undefined, runId: str
     const st = await $.fs.stat(path)
     const size = Number(st?.size) || 0
     if (size <= 0) return null
-    const offset = Math.max(0, size - 256 * 1024)
-    const text = await $.fs.read(path, { offset, length: size - offset })
-    for (const line of String(text).split('\n').reverse()) {
-      if (!line.includes(runId)) continue
-      try {
-        const rec = JSON.parse(line)
-        if (rec && rec.run_id === runId) return rec
-      } catch {
-        // The first line may be cut by the tail offset; other lines parse whole.
-      }
+    const tailStart = Math.max(0, size - 256 * 1024)
+    const tail = await $.fs.read(path, { offset: tailStart, length: size - tailStart })
+    const hit = matchLedger(String(tail), runId, tailStart > 0)
+    if (hit || tailStart === 0) return hit
+    const chunk = 4 * 1024 * 1024
+    let end = tailStart
+    while (end > 0) {
+      const start = Math.max(0, end - chunk)
+      const text = await $.fs.read(path, { offset: start, length: end - start })
+      const found = matchLedger(String(text), runId, start > 0)
+      if (found) return found
+      end = start
     }
   } catch {
-    // Ledger unavailable; the row still shows start and elapsed time.
+    // Ledger unavailable; the row keeps showing the running state.
   }
   return null
 }

@@ -47,11 +47,18 @@ rc=$?
 assert_eq "prompt-file empty rc" "$rc" 2
 assert_contains "prompt-file empty msg" "$out" 'empty prompt'
 
+out="$(QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" --prompt-file "" -w "$FIXTURES" -- "positional" 2>&1)"
+rc=$?
+assert_eq "prompt-file empty path rc" "$rc" 2
+assert_contains "prompt-file empty path msg" "$out" 'cannot read prompt file'
+
 # --- 31. heartbeat, --status, --watch --------------------------------------
 slow_out="$TOP/slow-out.json"
 slow_err="$TOP/slow-err.txt"
 FAKE_QODER_JSON="$SUCCESS_JSON" FAKE_QODER_SLEEP=2.2 FAKE_QODER_ARGS_FILE="$TOP/args-slow" \
-  QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" AGENT_DELEGATE_HEARTBEAT_SEC=1 \
+  QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" \
+  AGENT_DELEGATE_RUNNING_DIR="$TOP/state-slow/running" AGENT_DELEGATE_HEARTBEAT_SEC=1 \
   "$RUN" -a qoder -w "$FIXTURES" -l slow-hb -- "slow task" >"$slow_out" 2>"$slow_err" &
 run_pid=$!
 running_file=""
@@ -61,10 +68,10 @@ for i in {1..50}; do
   python3 -I -c 'import time; time.sleep(0.1)' 2>/dev/null
 done
 [[ -n "$running_file" ]] && ok || bad "running state file not created"
-status_out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" "$RUN" --status)"
+status_out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" AGENT_DELEGATE_RUNNING_DIR="$TOP/state-slow/running" "$RUN" --status)"
 assert_contains "status running line" "$status_out" "running qoder label=slow-hb"
 assert_contains "status elapsed" "$status_out" "elapsed="
-status_json="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" "$RUN" --status --json)"
+status_json="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" AGENT_DELEGATE_RUNNING_DIR="$TOP/state-slow/running" "$RUN" --status --json)"
 python3 -I - "$status_json" <<'PY' && ok || bad "status --json fields"
 import json, sys
 doc = json.loads(sys.argv[1])
@@ -73,7 +80,7 @@ e = doc["running"][0]
 assert e["agent"] == "qoder" and e["label"] == "slow-hb" and e["state"] == "running"
 assert isinstance(e["elapsed_s"], int) and e["heartbeat_interval_s"] == 1.0
 PY
-watch_out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" "$RUN" --watch --interval 1)"
+watch_out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-slow" AGENT_DELEGATE_RUNNING_DIR="$TOP/state-slow/running" "$RUN" --watch --interval 1)"
 watch_rc=$?
 assert_eq "watch rc" "$watch_rc" 0
 assert_contains "watch running" "$watch_out" "running qoder label=slow-hb"
@@ -101,15 +108,15 @@ json.dump({"run_id": "dead-1", "pid": 999999, "agent": "qoder", "label": "dead",
            "started_epoch": time.time() - 100, "heartbeat_epoch": time.time() - 60,
            "heartbeat_interval_s": 5}, open(sys.argv[1], "w", encoding="utf-8"))
 PY
-out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-stale" "$RUN" --status)"
+out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-stale" AGENT_DELEGATE_RUNNING_DIR="$TOP/state-stale/running" "$RUN" --status)"
 assert_contains "stale status" "$out" "stale qoder label=dead"
-out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-stale" "$RUN" --status --json)"
+out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-stale" AGENT_DELEGATE_RUNNING_DIR="$TOP/state-stale/running" "$RUN" --status --json)"
 python3 -I - "$out" <<'PY' && ok || bad "stale status json"
 import json, sys
 doc = json.loads(sys.argv[1])
-assert doc["running"][0]["state"] == "stale"
+assert all(e["state"] == "stale" for e in doc["running"]), doc
 PY
-out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-stale" "$RUN" --watch --interval 1)"
+out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-stale" AGENT_DELEGATE_RUNNING_DIR="$TOP/state-stale/running" "$RUN" --watch --interval 1)"
 assert_contains "stale watch record" "$out" "stale record:"
 assert_contains "stale watch exit" "$out" "no running delegations"
 out="$(AGENT_DELEGATE_STATE_DIR="$TOP/empty-state" "$RUN" --status)"
@@ -154,7 +161,7 @@ assert doc["model"] == "DeepSeek-Flash", doc
 assert doc["effort"] == "high" and doc["permission_mode"] == "accept_edits", doc
 assert doc["run_id"] == sys.argv[1].rsplit("/", 1)[-1][:-len(".json")], doc
 PYREC
-  status2="$(env -u AGENT_DELEGATE_STATE_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/cfg" \
+  status2="$(env -u AGENT_DELEGATE_STATE_DIR -u AGENT_DELEGATE_RUNNING_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/cfg" \
     "$FAKE2/scripts/agent-run" --status)"
   assert_contains "canonical status sees run" "$status2" "running qoder label=default-run"
 fi
@@ -171,5 +178,37 @@ out="$(env -u AGENT_DELEGATE_STATE_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/
   AGENT_DELEGATE_RUNNING_DIR="$TOP/custom-running" AGENT_DELEGATE_HEARTBEAT_SEC=0 \
   "$FAKE2/scripts/agent-run" --status)"
 assert_eq "custom running dir status" "$out" "no running delegations"
+
+# state override alone keeps running records in the canonical per-user dir, not <state>/running
+FAKE3="$TOP/fake-plugin-state-override"
+mkdir -p "$FAKE3/scripts/adapters"
+cp "$RUN" "$PLUGIN/scripts/agent-state.py" "$FAKE3/scripts/"
+cp "$PLUGIN/scripts/adapters/qoder.sh" "$FAKE3/scripts/adapters/"
+chmod +x "$FAKE3/scripts/agent-run"
+env -u AGENT_DELEGATE_RUNNING_DIR HOME="$TOP/home" CLAUDE_CONFIG_DIR="$TOP/cfg" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-override" CLAUDE_CODE_SESSION_ID="sess-test-2" \
+  AGENT_DELEGATE_HEARTBEAT_SEC=1 FAKE_QODER_JSON="$SUCCESS_JSON" FAKE_QODER_SLEEP=1.2 \
+  FAKE_QODER_ARGS_FILE="$TOP/args-slow3" QODERCLICN_BIN="$STUB" \
+  "$FAKE3/scripts/agent-run" -a qoder -w "$FIXTURES" -l override-run -- "slow" \
+  >"$TOP/slow3-out.json" 2>"$TOP/slow3-err.txt" &
+run_pid=$!
+running3=""
+for i in {1..50}; do
+  f=("$TOP/cfg/agent-delegate/running"/*.json(N))
+  if (( ${#f} )); then running3="${f[1]}"; break; fi
+  python3 -I -c 'import time; time.sleep(0.1)' 2>/dev/null
+done
+[[ -n "$running3" ]] && ok || bad "state override run appears in canonical running dir"
+if [[ -n "$running3" ]]; then
+  python3 -I - "$running3" <<'PYREC3' && ok || bad "state override record state_dir"
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+assert doc["state_dir"].endswith("/state-override"), doc
+PYREC3
+fi
+wait $run_pid
+rc=$?
+assert_eq "state override run rc" "$rc" 0
+[[ ! -e "$TOP/state-override/running" ]] && ok || bad "state override must not create <state>/running"
 
 finish

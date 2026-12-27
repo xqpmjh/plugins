@@ -65,12 +65,14 @@ Do not delegate ordinary work this session can finish itself.
    zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a auto -w <dir> -l <label> --prompt-file <path>
    ```
 
-   Options: `-m MODEL`, `-r low|medium|high|xhigh|max`, `-P PERMISSION_MODE`,
+   Options: `-m MODEL`, `-r EFFORT` (adapter/model-dependent; `doubao` accepts `none|minimal|low|medium|high|xhigh|max`; see `--list-models`), `-P PERMISSION_MODE`,
    `-k SESSION_KEY` (reuse a named agent session), `--new-session`, `-t MAX_TURNS`,
    `-l LABEL`, `--prompt-file PATH`, `--dry-run` (prints the resolved command, spends nothing).
    `qoder` allows `accept_edits|dont_ask` and `-m/-r/-t`; `dsh` allows `read-only|workspace-write`
-   and rejects `-m/-r/-t` (select the model in the DSH headless profile); `doubao` allows
-   `ask_risky` (default), accepts `-m/-r`, and rejects `-t`.
+   and rejects `-m/-r/-t` (select the model in the DSH headless profile); `doubao` uses
+   `ask_risky` (default; actions needing approval are denied/refused because headless has no
+   approval channel), accepts `-m/-r`, and rejects `-t`. This skill uses only `ask_risky` for
+   `doubao`.
 
    Progress: small chunks expected to finish within a couple of minutes run in the foreground (the
    Bash call shows a running shell; raise the Bash timeout up to 600000 ms when needed). For a long
@@ -128,5 +130,6 @@ Do not delegate ordinary work this session can finish itself.
 - Permission modes are allowlisted by the adapter: `qoder` accepts `accept_edits` (default,
   in-cwd edits, shell denied) and `dont_ask` (read-only Q&A); `dsh` accepts `read-only` and
   `workspace-write` (default; passed with `--approval-policy never`, so actions needing manual
-  approval are refused); `doubao` accepts `ask_risky` (default; actions needing approval are
-  denied/refused because headless has no approval channel). The runner rejects any other value.
+  approval are refused); `doubao` uses `ask_risky` (default; actions needing approval are
+  denied/refused because headless has no approval channel). The runner enforces each adapter's
+  permission allowlist; this skill uses only `ask_risky` for `doubao`.

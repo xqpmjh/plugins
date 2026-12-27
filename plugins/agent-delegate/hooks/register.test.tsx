@@ -21,11 +21,22 @@ test('a session delegation row is appended once, ticks, and finishes from the le
   const files: Record<string, string> = {}
   let running: unknown[] = []
   let ledger = ''
+  on('process.run', ((_: any, e: any) => {
+    const pid = Number(e.argv[e.argv.length - 1])
+    return { value: { exitCode: pid === 101 ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  }) as any)
   on('fs.list', (() => ({ value: running })) as any)
   on('fs.read', ((_: any, e: any) => {
     const path = String(e.path)
-    const text = path.endsWith('/runs.jsonl') && typeof e.offset === 'number' ? ledger.slice(e.offset) : (files[path] ?? '')
-    return { value: text }
+    if (path.endsWith('/runs.jsonl')) {
+      const opt = e.options ?? {}
+      if (typeof opt.offset === 'number') {
+        const end = typeof opt.length === 'number' ? opt.offset + opt.length : ledger.length
+        return { value: ledger.slice(opt.offset, end) }
+      }
+      return { value: ledger }
+    }
+    return { value: files[path] ?? '' }
   }) as any)
   on('fs.stat', ((_: any, e: any) => {
     const path = String(e.path)
@@ -76,7 +87,9 @@ test('a session delegation row is appended once, ticks, and finishes from the le
   expect(state.tick).toBe(now / 1000 + 7)
 
   running = []
-  ledger = JSON.stringify({ run_id: 'qoder-101', duration_ms: 62000, ok: true, credits_run: 2.5, usage_source: 'reported' }) + '\n'
+  const big = 'x'.repeat(300 * 1024)
+  ledger = '{"run_id":"qoder-101","duration_ms":62000,"ok":true,"credits_run":2.5,"usage_source":"reported"}\n' +
+    '{"run_id":"other-1","ok":true,"result":' + JSON.stringify(big) + '}\n'
   await clock.advance(1000)
   const done = state.runs['qoder-101']
   expect(done.status).toBe('done')
@@ -107,6 +120,11 @@ test('a stale run without a ledger record ends instead of spinning forever', asy
     caller_session: 'sess-1',
     state_dir: '/state',
   }
+  let alive = true
+  on('process.run', ((_: any, e: any) => {
+    const pid = Number(e.argv[e.argv.length - 1])
+    return { value: { exitCode: alive && pid === 303 ? 0 : 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  }) as any)
   on('fs.list', (() => ({ value: [{ name: 'qoder-303.json', kind: 'file', size: 1, mtimeMs: now, isLink: false }] })) as any)
   on('fs.read', ((_: any, e: any) => ({ value: String(e.path).endsWith('.json') ? JSON.stringify(run) : '' })) as any)
   on('fs.stat', (() => ({ value: { size: 0, mtimeMs: now, kind: 'file', isLink: false } })) as any)
@@ -117,6 +135,11 @@ test('a stale run without a ledger record ends instead of spinning forever', asy
   expect(view.status).toBe('running')
 
   await clock.advance(16000)
+  // Heartbeat is stale but the process is still alive: keep showing it as running.
+  expect(state.runs['qoder-303'].status).toBe('running')
+
+  alive = false
+  await clock.advance(1000)
   view = state.runs['qoder-303']
   expect(view.status).toBe('done')
   expect(view.ok).toBe(null)
