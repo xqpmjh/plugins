@@ -285,30 +285,59 @@ if (( prompt_file_set )); then
   if [[ ! -f "$prompt_file" || ! -r "$prompt_file" ]]; then
     die "cannot read prompt file: $prompt_file"
   fi
-  if ! python3 -I - "$prompt_file" "$cwd" "${TMPDIR:-/tmp}" <<'PY'
-import os, sys
-path = os.path.realpath(sys.argv[1])
-roots = [os.path.realpath(sys.argv[2]), os.path.realpath(sys.argv[3])]
-allowed = False
-for root in roots:
+  prompt="$(python3 -I - "$prompt_file" "$PWD" "${TMPDIR:-/tmp}" <<'PY'
+import os, stat, sys
+raw, invoke, tmpdir = sys.argv[1:4]
+limit = 4 * 1024 * 1024
+home = os.path.realpath(os.path.expanduser("~"))
+
+def safe_root(root):
+    root = os.path.realpath(root)
+    if root == os.sep:
+        return None
     try:
-        if os.path.commonpath([path, root]) == root:
-            allowed = True
-            break
+        if os.path.commonpath([home, root]) == root:
+            return None
     except ValueError:
-        pass
-if not allowed:
+        return None
+    return root
+
+roots = [r for r in (safe_root(invoke), safe_root(tmpdir)) if r]
+if not roots:
+    sys.exit(1)
+resolved = os.path.realpath(raw)
+try:
+    if not any(os.path.commonpath([resolved, r]) == r for r in roots):
+        sys.exit(1)
+    st = os.stat(resolved)
+except (OSError, ValueError):
+    sys.exit(1)
+if not stat.S_ISREG(st.st_mode) or st.st_size > limit or st.st_uid != os.getuid():
     sys.exit(1)
 try:
-    size = os.path.getsize(path)
+    fd = os.open(resolved, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
 except OSError:
     sys.exit(1)
-sys.exit(0 if size <= 4 * 1024 * 1024 else 1)
+try:
+    fst = os.fstat(fd)
+    if (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino):
+        sys.exit(1)
+    chunks = []
+    remaining = limit + 1
+    while remaining > 0:
+        chunk = os.read(fd, remaining)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        remaining -= len(chunk)
+finally:
+    os.close(fd)
+data = b"".join(chunks)
+if len(data) > limit:
+    sys.exit(1)
+sys.stdout.buffer.write(data)
 PY
-  then
-    die "cannot read prompt file: must be a readable file under the working directory or \$TMPDIR (max 4 MiB): $prompt_file"
-  fi
-  prompt="$(cat -- "$prompt_file")"
+)" || die "cannot read prompt file: must be a readable regular file owned by you under the working directory or \$TMPDIR (max 4 MiB): $prompt_file"
 elif (( $# > 0 )); then
   prompt="$*"
 else

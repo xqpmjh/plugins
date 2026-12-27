@@ -59,7 +59,22 @@ out="$(TMPDIR="$TOP/alt-tmp" QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$T
   "$RUN" --prompt-file "$TOP/outside-root.txt" -w "$FIXTURES" 2>&1)"
 rc=$?
 assert_eq "prompt-file outside roots rc" "$rc" 2
-assert_contains "prompt-file outside roots msg" "$out" 'must be a readable file under the working directory'
+assert_contains "prompt-file outside roots msg" "$out" 'must be a readable regular file owned by you under the working directory'
+
+ln -s "$TOP/outside-root.txt" "$TOP/alt-tmp/link-prompt.txt"
+out="$(TMPDIR="$TOP/alt-tmp" QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" --prompt-file "$TOP/alt-tmp/link-prompt.txt" -w "$FIXTURES" 2>&1)"
+rc=$?
+assert_eq "prompt-file symlink escape rc" "$rc" 2
+assert_contains "prompt-file symlink escape msg" "$out" 'must be a readable regular file owned by you'
+
+printf 'invocation cwd prompt\n' > "$TOP/cwd-root-prompt.txt"
+out="$(cd "$TOP" && TMPDIR="$TOP/alt-tmp" FAKE_QODER_JSON="$SUCCESS_JSON" \
+  FAKE_QODER_ARGS_FILE="$TOP/args-cwd" QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" -a qoder -w "$FIXTURES" --prompt-file "$TOP/cwd-root-prompt.txt")"
+rc=$?
+assert_eq "prompt-file invocation cwd rc" "$rc" 0
+assert_contains "prompt-file invocation cwd ok" "$out" '"ok": true'
 
 head -c 4194305 /dev/zero > "$TOP/oversize-prompt.txt"
 out="$(QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
@@ -80,6 +95,11 @@ m.write_json_0600(os.path.join(d, "x.json"), {"a": 1})
 assert (os.stat(d).st_mode & 0o777) == 0o755, oct(os.stat(d).st_mode & 0o777)
 assert (os.stat(os.path.join(d, "x.json")).st_mode & 0o777) == 0o600
 assert m.clean_text("a\nb\tc\x1b") == "a b c "
+loose = os.path.join(sys.argv[2], "loose-parent")
+os.makedirs(loose)
+os.chmod(loose, 0o777)
+m.write_json_0600(os.path.join(loose, "y.json"), {"b": 2})
+assert (os.stat(loose).st_mode & 0o777) == 0o700, oct(os.stat(loose).st_mode & 0o777)
 PY
 
 # --- 31. heartbeat, --status, --watch --------------------------------------

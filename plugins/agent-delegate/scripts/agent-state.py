@@ -8,6 +8,7 @@ import os
 import re
 import statistics
 import sys
+import tempfile
 import time
 
 DEFAULT_IDLE_SECONDS = 15.0
@@ -29,15 +30,37 @@ def write_json_0600(path, doc, dir_mode=0o700):
             os.chmod(parent, dir_mode)
         except OSError:
             pass
-    tmp = path + ".tmp.%d" % os.getpid()
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    else:
+        try:
+            st = os.stat(parent)
+        except OSError:
+            st = None
+        if st is not None and st.st_uid == os.getuid() and (st.st_mode & 0o022):
+            try:
+                os.chmod(parent, dir_mode)
+            except OSError:
+                pass
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".tmp", dir=parent)
     try:
-        os.fchmod(fd, 0o600)
-    except OSError:
-        pass
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(json.dumps(doc, ensure_ascii=False) + "\n")
-    os.replace(tmp, path)
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            fd = -1
+            f.write(json.dumps(doc, ensure_ascii=False) + "\n")
+        os.replace(tmp, path)
+    except BaseException:
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def load_runs(state_dir):
