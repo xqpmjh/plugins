@@ -105,10 +105,28 @@ def decode_ansi(body):
     return "".join(out)
 
 
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "mksh", "fish", "ash"}
+
+
+def line_has_shell(cmd):
+    try:
+        words = shlex.split(cmd, posix=True)
+    except ValueError:
+        return True
+    for w in words:
+        if "=" in w and not w.startswith("-"):
+            if all(c.isalnum() or c == "_" for c in w.split("=", 1)[0]) and not w[0].isdigit():
+                continue
+        if os.path.basename(w) in SHELLS:
+            return True
+    return False
+
+
 def split_commands(text):
     parts, cur, quote, esc = [], [], None, False
     heredocs = []
     bad = False
+    line_parts_start = 0
     i, n = 0, len(text)
     while i < n:
         ch = text[i]
@@ -164,6 +182,9 @@ def split_commands(text):
                 while i < n and text[i] in "<>&|":
                     i += 1
                 op = text[start:i]
+                if op == "<<" and i < n and text[i] == "-":
+                    op = "<<-"
+                    i += 1
             while i < n and text[i] in " \t\r":
                 i += 1
             tstart = i
@@ -195,27 +216,47 @@ def split_commands(text):
             parts.append("".join(cur))
             cur = []
             if ch == "\n" and heredocs:
-                i += 1
+                line_shell = line_has_shell(" ".join(parts[line_parts_start:]))
+                body_start = i + 1
+                i = body_start
+                failed = False
                 while heredocs:
                     delim, strip_tabs = heredocs.pop(0)
+                    lines = []
                     found = False
                     while i < n:
                         end = text.find("\n", i)
                         if end == -1:
                             end = n
-                        line = text[i:end].rstrip("\r")
-                        if strip_tabs:
-                            line = line.lstrip("\t")
+                        raw = text[i:end].rstrip("\r")
+                        check = raw.lstrip("\t") if strip_tabs else raw
                         i = end + 1 if end < n else n
-                        if line == delim:
+                        if check == delim:
                             found = True
                             break
+                        if line_shell:
+                            lines.append(raw)
                     if not found:
                         bad = True
+                        failed = True
+                        break
+                    if line_shell and lines:
+                        subparts, subbad = split_commands("\n".join(lines) + "\n")
+                        parts.extend(subparts)
+                        if subbad:
+                            bad = True
+                if failed:
+                    i = body_start
+                line_parts_start = len(parts)
                 continue
-            while i + 1 < n and text[i + 1] in "\n;|&()":
+            consumed_nl = ch == "\n"
+            while i + 1 < n and text[i + 1] in "\n;|&()" and not (heredocs and text[i + 1] == "\n"):
                 i += 1
+                if text[i] == "\n":
+                    consumed_nl = True
             i += 1
+            if consumed_nl:
+                line_parts_start = len(parts)
         elif ch == "#" and (not cur or cur[-1].isspace()):
             while i + 1 < n and text[i + 1] != "\n":
                 i += 1

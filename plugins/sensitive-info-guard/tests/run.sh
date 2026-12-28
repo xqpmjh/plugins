@@ -456,6 +456,18 @@ expect_empty "heredoc body ignored output" "$out"
 out=$(run_hook "$r" "cat <<'EOF'\nignored\nEOF\ngit push origin other"); rc=$?
 expect_eq "heredoc post-command rc" "$rc" 2
 expect_contains "heredoc post-command names file" "$out" "heredoc-leak.txt"
+out=$(run_hook "$r" "cat <<-EOF\n\tbody\n\tEOF\ngit push origin other"); rc=$?
+expect_eq "tab heredoc rc" "$rc" 2
+expect_contains "tab heredoc names file" "$out" "heredoc-leak.txt"
+out=$(run_hook "$r" "echo \$((1 << 2))\ngit push origin other"); rc=$?
+expect_eq "arithmetic before push rc" "$rc" 2
+expect_contains "arithmetic before push names file" "$out" "heredoc-leak.txt"
+out=$(run_hook "$r" "bash <<'EOF'\ngit push origin other\nEOF"); rc=$?
+expect_eq "shell heredoc body rc" "$rc" 2
+expect_contains "shell heredoc body names file" "$out" "heredoc-leak.txt"
+out=$(run_hook "$r" "cat <<'EOF';\ngit push origin other\nEOF"); rc=$?
+expect_eq "separator before heredoc rc" "$rc" 0
+expect_empty "separator before heredoc output" "$out"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
