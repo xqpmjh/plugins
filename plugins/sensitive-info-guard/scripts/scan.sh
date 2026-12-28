@@ -79,6 +79,7 @@ valid_range() {
 
 PUSH_SKIP=0
 PUSH_FALLBACK=0
+PUSH_INCOMPLETE=0
 if [ "$MODE" = push ]; then
   TARGETS=$(push_targets)
   if [ -n "$TARGETS" ]; then
@@ -138,6 +139,15 @@ if [ "$MODE" = push ]; then
               PUSH_FALLBACK=1
             fi
           else
+            PUSH_FALLBACK=1
+          fi
+          ;;
+        incomplete)
+          if [ -z "$a" ] && [ -z "$b" ]; then
+            PUSH_INCOMPLETE=1
+            PUSH_SKIP=0
+          else
+            PUSH_SKIP=0
             PUSH_FALLBACK=1
           fi
           ;;
@@ -363,6 +373,13 @@ if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
 fi
 
 if [ -z "$LITERALS$SECRETS$SHAPES" ]; then
+  if [ "$PUSH_INCOMPLETE" = 1 ]; then
+    {
+      echo "sensitive-info-guard: $MODE scan incomplete. Not all pushed refs were scanned."
+      echo "The enumerated target cap was reached; review the remaining pushed refs manually."
+    } >&2
+    exit 2
+  fi
   [ "$TRUNCATED" = 1 ] && echo "sensitive-info-guard: scan truncated at 200 changed files; later files were not scanned." >&2
   exit 0
 fi
@@ -373,6 +390,9 @@ if [ -n "$PUSH_TIP" ]; then
 fi
 {
   echo "sensitive-info-guard: $MODE ${SHORT:-?} has matches. Values are not printed."
+  if [ "$PUSH_INCOMPLETE" = 1 ]; then
+    echo "Note: not all pushed refs were scanned (enumerated target cap reached)."
+  fi
   if [ "$TRUNCATED" = 1 ]; then
     echo "Note: scan stopped after 200 changed files; later files were not scanned."
   fi

@@ -308,3 +308,33 @@ r=$(newrepo file-cap)
 out=$(run_hook "$r"); rc=$?
 expect_eq "file cap clean rc" "$rc" 0
 expect_contains "file cap warning" "$out" "truncated at 200"
+
+# --- 37. --repo supplies the destination when no remote is positional --------
+r=$(newrepo push-repo-opt)
+bare="${TOP}/origin-repo-opt.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >repo-opt-leak.txt \
+  && git add repo-opt-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push --repo origin other"); rc=$?
+expect_eq "--repo push rc" "$rc" 2
+expect_contains "--repo push names file" "$out" "repo-opt-leak.txt"
+out=$(run_hook "$r" "git push --repo=origin other"); rc=$?
+expect_eq "--repo= push rc" "$rc" 2
+expect_contains "--repo= push names file" "$out" "repo-opt-leak.txt"
+
+# --- 38. an unconfigured --repo still enumerates refs for fallback scan ------
+r=$(newrepo push-repo-unconfigured)
+(cd "$r" && printf 'x %s y\n' "$LITERAL" >repo-tag-leak.txt && git add repo-tag-leak.txt \
+  && git commit -q -m leak && git tag v-repo-leak)
+out=$(cd "$r" && SIG_CMD="git push --repo /nonexistent/x.git --tags" python3 -I "$HERE/../scripts/push_targets.py" 2>/dev/null)
+expect_contains "unconfigured --repo enumerates tags" "$out" "enum	"
+
+# --- 39. enumerated target cap is reported instead of silent truncation ------
+r=$(newrepo push-enum-cap)
+bare="${TOP}/origin-enum-cap.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && for i in $(seq 1 51); do git branch "b$i"; done)
+out=$(run_hook "$r" "git push origin --all"); rc=$?
+expect_eq "enumerated cap rc" "$rc" 2
+expect_contains "enumerated cap report" "$out" "Not all pushed refs were scanned"

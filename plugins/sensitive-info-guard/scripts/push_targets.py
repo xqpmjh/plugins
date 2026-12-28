@@ -100,7 +100,7 @@ def resolve_commit(prefix, ref):
 def ref_targets(prefix, patterns):
     if not patterns:
         return []
-    res = git(prefix, "for-each-ref", "--format=%(objecttype) %(refname)", *patterns)
+    res = git(prefix, "for-each-ref", "--sort=-creatordate", "--format=%(objecttype) %(refname)", *patterns)
     if res is None or res.returncode != 0:
         return []
     targets = []
@@ -115,6 +115,21 @@ def ref_targets(prefix, patterns):
         if oid:
             targets.append((ref, oid, objtype))
     return targets
+
+
+def remote_branch_tips(prefix, remote):
+    tips = []
+    res = git(prefix, "for-each-ref", "--format=%(refname)", "refs/remotes/%s/" % remote)
+    if res is None or res.returncode != 0:
+        return tips
+    for ref in res.stdout.splitlines():
+        ref = ref.strip()
+        if not ref or ref.endswith("/HEAD") or not safe_arg(ref):
+            continue
+        oid = resolve_commit(prefix, ref)
+        if oid and oid not in tips:
+            tips.append(oid)
+    return tips
 
 
 def reachable(prefix, oid, tips):
@@ -342,7 +357,8 @@ for seg in parts:
     pos = []
     delete_flag = False
     unsupported = set()
-    take_value = {"--repo", "-o", "--push-option", "--receive-pack", "--exec", "--upload-pack"}
+    repo_opt = None
+    take_value = {"-o", "--push-option", "--receive-pack", "--exec", "--upload-pack"}
     j = 0
     while j < len(args):
         a = args[j]
@@ -357,12 +373,23 @@ for seg in parts:
             unsupported.add(a)
             j += 1
             continue
+        if a == "--repo":
+            if j + 1 < len(args):
+                repo_opt = args[j + 1]
+                j += 2
+            else:
+                j += 1
+            continue
+        if a.startswith("--repo="):
+            repo_opt = a.split("=", 1)[1]
+            j += 1
+            continue
         if a.startswith("-"):
             j += 2 if a in take_value else 1
             continue
         pos.append(a)
         j += 1
-    pushes.append((git_prefix, pos, delete_flag, unsupported))
+    pushes.append((git_prefix, pos, delete_flag, unsupported, repo_opt))
 
 
 def dest_name(dst, current):
@@ -428,8 +455,9 @@ def mark_fallback(repo=None):
 
 
 MAX_ENUMERATED = 50
+enum_incomplete = False
 
-for prefix, pos, delete_flag, unsupported in pushes:
+for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
     repo = repo_root(prefix)
     if unsupported:
         mark_fallback(repo)
@@ -441,14 +469,24 @@ for prefix, pos, delete_flag, unsupported in pushes:
         continue
     current_res = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
     current = current_res.stdout.strip() if current_res is not None and current_res.returncode == 0 else None
-    remote = pos[0] if len(pos) >= 1 else None
+    had_repo_opt = repo_opt is not None
+    if had_repo_opt:
+        remote = repo_opt
+        specs = list(pos)
+    else:
+        remote = pos[0] if len(pos) >= 1 else None
+        specs = pos[1:] if len(pos) >= 2 else []
     if remote is not None and (not remote or remote.startswith("-") or not safe_arg(remote)):
         mark_fallback(repo)
         remote = None
-    if remote is None and unsupported:
+        specs = []
+    if remote is None and unsupported and not had_repo_opt:
         remote = effective_remote(prefix, current)
-    specs = pos[1:] if len(pos) >= 2 and remote is not None else []
-    if len(pos) < 2 and not unsupported:
+    if had_repo_opt:
+        if not specs and not unsupported:
+            mark_fallback(repo)
+            continue
+    elif len(pos) < 2 and not unsupported:
         mark_fallback(repo)
         continue
     remote_ok = False
@@ -478,7 +516,7 @@ for prefix, pos, delete_flag, unsupported in pushes:
         tip = resolve_commit(prefix, src)
         if tip and tip not in pushed_tips:
             pushed_tips.append(tip)
-    if unsupported and remote_ok:
+    if unsupported:
         branches = []
         if "--all" in unsupported or "--mirror" in unsupported:
             branches = ref_targets(prefix, ["refs/heads"])
@@ -494,20 +532,41 @@ for prefix, pos, delete_flag, unsupported in pushes:
             for ref, oid, objtype in ref_targets(prefix, ["refs/tags"]):
                 if objtype == "tag" and reachable(prefix, oid, tips):
                     tags.append((ref, oid, objtype))
-        enumerated = 0
+        remote_tips = remote_branch_tips(prefix, remote) if remote_ok else []
+        kept_branches = []
         for ref, oid, _ in branches:
-            if enumerated >= MAX_ENUMERATED:
-                break
             name = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
-            tracking = "refs/remotes/%s/%s" % (remote, name)
-            updated_refs.add(tracking)
-            work.append((prefix, repo, remote, remote_ok, oid, tracking, True))
-            enumerated += 1
+            if remote_ok:
+                tracking = "refs/remotes/%s/%s" % (remote, name)
+                prev = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", tracking + "@{1}")
+                prev_oid = prev.stdout.strip() if prev is not None and prev.returncode == 0 else ""
+                if is_oid(prev_oid) and prev_oid == oid:
+                    continue
+            kept_branches.append((name, oid))
+        kept_tags = []
         for ref, oid, _ in tags:
-            if enumerated >= MAX_ENUMERATED:
+            if remote_ok and remote_tips and reachable(prefix, oid, remote_tips):
+                continue
+            kept_tags.append((ref, oid))
+        branch_count = 0
+        for name, oid in kept_branches:
+            if branch_count >= MAX_ENUMERATED:
+                enum_incomplete = True
+                break
+            if remote_ok:
+                tracking = "refs/remotes/%s/%s" % (remote, name)
+                updated_refs.add(tracking)
+                work.append((prefix, repo, remote, remote_ok, oid, tracking, True))
+            else:
+                work.append((prefix, repo, remote, remote_ok, oid, None, True))
+            branch_count += 1
+        tag_count = 0
+        for ref, oid in kept_tags:
+            if tag_count >= MAX_ENUMERATED:
+                enum_incomplete = True
                 break
             work.append((prefix, repo, remote, remote_ok, oid, None, True))
-            enumerated += 1
+            tag_count += 1
 
 ranges, enum_ranges, tips = [], [], []
 
@@ -565,6 +624,8 @@ if fallback:
     print("fallback\t")
 for repo in fallback_repos:
     print("fallback\t%s" % repo)
+if enum_incomplete:
+    print("incomplete\t")
 if not fallback and not fallback_repos and not ranges and not enum_ranges and any_delete:
     print("skip\t")
 for repo, rng in ranges:
