@@ -42,6 +42,8 @@ ROOT=${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}
 
 RANGES=()
 RANGE_REPOS=()
+ENUM_RANGES=()
+ENUM_REPOS=()
 SHOW_REFS=()
 SHOW_REPOS=()
 FALLBACK_REPOS=()
@@ -91,6 +93,15 @@ if [ "$MODE" = push ]; then
             PUSH_FALLBACK=1
           fi
           ;;
+        enum)
+          if valid_repo "$a" && valid_range "$b"; then
+            ENUM_RANGES+=("$b")
+            ENUM_REPOS+=("$a")
+          else
+            PUSH_SKIP=0
+            PUSH_FALLBACK=1
+          fi
+          ;;
         show)
           if [[ $a == HEAD ]] || [[ $a =~ ^[0-9a-f]{4,64}$ ]]; then
             SHOW_REFS+=("$a")
@@ -111,7 +122,7 @@ if [ "$MODE" = push ]; then
         skip)
           if [ -z "$a" ] && [ -z "$b" ] && [ "$PUSH_FALLBACK" = 0 ] && \
              [ "${#FALLBACK_REPOS[@]}" -eq 0 ] && [ "${#RANGES[@]}" -eq 0 ] && \
-             [ "${#SHOW_REFS[@]}" -eq 0 ]; then
+             [ "${#ENUM_RANGES[@]}" -eq 0 ] && [ "${#SHOW_REFS[@]}" -eq 0 ]; then
             PUSH_SKIP=1
           else
             PUSH_SKIP=0
@@ -164,6 +175,12 @@ fi
 if [ "${#FALLBACK_REPOS[@]}" -gt 0 ]; then
   for repo in "${FALLBACK_REPOS[@]}"; do
     push_fallback "$repo"
+  done
+fi
+if [ "${#ENUM_RANGES[@]}" -gt 0 ]; then
+  for i in "${!ENUM_RANGES[@]}"; do
+    RANGES+=("${ENUM_RANGES[$i]}")
+    RANGE_REPOS+=("${ENUM_REPOS[$i]}")
   done
 fi
 if [ "${#RANGES[@]}" -eq 0 ] && [ "${#SHOW_REFS[@]}" -eq 0 ]; then
@@ -251,14 +268,21 @@ map_display() {
 }
 
 n=0
+TRUNCATED=0
 for repo in "${SCAN_REPOS[@]}"; do
-  [ "$n" -ge 200 ] && break
   files=$(collect_files_for_repo "$repo" | awk 'NF && !seen[$0]++')
   [ -n "$files" ] || continue
+  if [ "$n" -ge 200 ]; then
+    TRUNCATED=1
+    break
+  fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     n=$((n + 1))
-    [ "$n" -gt 200 ] && break
+    if [ "$n" -gt 200 ]; then
+      TRUNCATED=1
+      break
+    fi
     added_lines_for_repo "$repo" "$f" >"$TMP/a/$n" 2>/dev/null
     if [ -s "$TMP/a/$n" ]; then
       printf '%s\t%s\t%s\n' "$n" "$repo" "$f" >>"$TMP/map"
@@ -338,7 +362,10 @@ if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
   SHAPES=$(sort -u "$TMP/shapes" 2>/dev/null)
 fi
 
-[ -n "$LITERALS$SECRETS$SHAPES" ] || exit 0
+if [ -z "$LITERALS$SECRETS$SHAPES" ]; then
+  [ "$TRUNCATED" = 1 ] && echo "sensitive-info-guard: scan truncated at 200 changed files; later files were not scanned." >&2
+  exit 0
+fi
 
 SHORT=$(git -C "$SCAN_REPO" rev-parse --short HEAD 2>/dev/null)
 if [ -n "$PUSH_TIP" ]; then
@@ -346,6 +373,9 @@ if [ -n "$PUSH_TIP" ]; then
 fi
 {
   echo "sensitive-info-guard: $MODE ${SHORT:-?} has matches. Values are not printed."
+  if [ "$TRUNCATED" = 1 ]; then
+    echo "Note: scan stopped after 200 changed files; later files were not scanned."
+  fi
   echo
   if [ -n "$LITERALS" ]; then
     echo "Personal literals (from the local denylist):"

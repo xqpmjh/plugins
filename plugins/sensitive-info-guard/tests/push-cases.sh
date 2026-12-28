@@ -274,3 +274,37 @@ expect_eq "multi-repo policy rc" "$rc" 2
 expect_contains "multi-repo shape uses repo policy" "$out" "$top_b/leakB.md  email"
 expect_contains "multi-repo literal paths prefixed" "$out" "$top_b/secretB.md  own-login"
 expect_absent "multi-repo ignored repo not reported" "$out" "leakA.md"
+
+# --- 34. --all derives each branch's remote-tracking baseline ----------------
+r=$(newrepo push-all-branches)
+bare="${TOP}/origin-all.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >all-leak.txt \
+  && git add all-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin --all"); rc=$?
+expect_eq "all-branches push rc" "$rc" 2
+expect_contains "all-branches push names file" "$out" "all-leak.txt"
+
+# --- 35. bare --follow-tags does not scan old tag history as a new tree ------
+r=$(newrepo push-follow-many)
+bare="${TOP}/origin-follow-many.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && for i in $(seq 1 201); do printf 'item %s\n' "$i" >"many-$i.txt"; done \
+  && git add . && git commit -q -m many && git tag -a v-base -m base \
+  && git push -q origin HEAD --follow-tags 2>/dev/null)
+(cd "$r" && printf 'x %s y\n' "$LITERAL" >follow-many-leak.txt && git add follow-many-leak.txt \
+  && git commit -q -m leak && git push -q origin HEAD --follow-tags 2>/dev/null)
+out=$(run_hook "$r" "git push --follow-tags"); rc=$?
+expect_eq "bare follow-tags many files rc" "$rc" 2
+expect_contains "bare follow-tags many files names file" "$out" "follow-many-leak.txt"
+expect_absent "bare follow-tags many files not truncated" "$out" "truncated"
+
+# --- 36. truncation at the file cap is reported ------------------------------
+r=$(newrepo file-cap)
+(cd "$r" && for i in $(seq 1 201); do printf 'item %s\n' "$i" >"cap-$i.txt"; done \
+  && git add . && git commit -q -m many)
+out=$(run_hook "$r"); rc=$?
+expect_eq "file cap clean rc" "$rc" 0
+expect_contains "file cap warning" "$out" "truncated at 200"

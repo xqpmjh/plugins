@@ -91,22 +91,55 @@ def repo_root(prefix):
     return path
 
 
-def commit_oids(prefix, patterns):
+def resolve_commit(prefix, ref):
+    res = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}")
+    oid = res.stdout.strip() if res is not None and res.returncode == 0 else ""
+    return oid if is_oid(oid) else None
+
+
+def ref_targets(prefix, patterns):
     if not patterns:
         return []
-    res = git(prefix, "for-each-ref", "--format=%(refname)", *patterns)
+    res = git(prefix, "for-each-ref", "--format=%(objecttype) %(refname)", *patterns)
     if res is None or res.returncode != 0:
         return []
-    oids = []
-    for ref in res.stdout.splitlines():
+    targets = []
+    for line in res.stdout.splitlines():
+        if " " not in line:
+            continue
+        objtype, ref = line.split(" ", 1)
         ref = ref.strip()
         if not ref or not safe_arg(ref):
             continue
-        r = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}")
-        oid = r.stdout.strip() if r is not None and r.returncode == 0 else ""
-        if is_oid(oid) and oid not in oids:
-            oids.append(oid)
-    return oids
+        oid = resolve_commit(prefix, ref)
+        if oid:
+            targets.append((ref, oid, objtype))
+    return targets
+
+
+def reachable(prefix, oid, tips):
+    for tip in tips:
+        if oid == tip:
+            return True
+        res = git(prefix, "merge-base", "--is-ancestor", oid, tip)
+        if res is not None and res.returncode == 0:
+            return True
+    return False
+
+
+def effective_remote(prefix, current):
+    keys = []
+    if current:
+        keys.append("branch.%s.pushRemote" % current)
+    keys.append("remote.pushDefault")
+    if current:
+        keys.append("branch.%s.remote" % current)
+    for key in keys:
+        res = git(prefix, "config", "--get", key)
+        value = res.stdout.strip() if res is not None and res.returncode == 0 else ""
+        if value and value != "." and safe_arg(value) and not value.startswith("-"):
+            return value
+    return "origin"
 
 
 def line_has_shell(cmd):
@@ -394,6 +427,8 @@ def mark_fallback(repo=None):
         fallback = True
 
 
+MAX_ENUMERATED = 50
+
 for prefix, pos, delete_flag, unsupported in pushes:
     repo = repo_root(prefix)
     if unsupported:
@@ -404,21 +439,23 @@ for prefix, pos, delete_flag, unsupported in pushes:
     if repo is None:
         fallback = True
         continue
+    current_res = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
+    current = current_res.stdout.strip() if current_res is not None and current_res.returncode == 0 else None
     remote = pos[0] if len(pos) >= 1 else None
     if remote is not None and (not remote or remote.startswith("-") or not safe_arg(remote)):
         mark_fallback(repo)
         remote = None
+    if remote is None and unsupported:
+        remote = effective_remote(prefix, current)
     specs = pos[1:] if len(pos) >= 2 and remote is not None else []
     if len(pos) < 2 and not unsupported:
         mark_fallback(repo)
         continue
     remote_ok = False
-    current = None
     if remote is not None:
         geturl = git(prefix, "remote", "get-url", remote)
         remote_ok = geturl is not None and geturl.returncode == 0
-        current = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
-        current = current.stdout.strip() if current and current.returncode == 0 else None
+    pushed_tips = []
     for spec in specs:
         if not safe_arg(spec):
             mark_fallback(repo)
@@ -437,18 +474,52 @@ for prefix, pos, delete_flag, unsupported in pushes:
         if not src:
             any_delete = True
             continue
-        work.append((prefix, repo, remote, remote_ok, src, ref))
-    if unsupported:
-        patterns = []
+        work.append((prefix, repo, remote, remote_ok, src, ref, False))
+        tip = resolve_commit(prefix, src)
+        if tip and tip not in pushed_tips:
+            pushed_tips.append(tip)
+    if unsupported and remote_ok:
+        branches = []
         if "--all" in unsupported or "--mirror" in unsupported:
-            patterns.append("refs/heads")
-        if "--tags" in unsupported or "--follow-tags" in unsupported or "--mirror" in unsupported:
-            patterns.append("refs/tags")
-        for oid in commit_oids(prefix, patterns):
-            work.append((prefix, repo, remote or "", remote_ok, oid, None))
+            branches = ref_targets(prefix, ["refs/heads"])
+        tags = []
+        if "--tags" in unsupported or "--mirror" in unsupported:
+            tags = ref_targets(prefix, ["refs/tags"])
+        elif "--follow-tags" in unsupported:
+            tips = list(pushed_tips)
+            if not specs:
+                head = resolve_commit(prefix, "HEAD")
+                if head and head not in tips:
+                    tips.append(head)
+            for ref, oid, objtype in ref_targets(prefix, ["refs/tags"]):
+                if objtype == "tag" and reachable(prefix, oid, tips):
+                    tags.append((ref, oid, objtype))
+        enumerated = 0
+        for ref, oid, _ in branches:
+            if enumerated >= MAX_ENUMERATED:
+                break
+            name = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
+            tracking = "refs/remotes/%s/%s" % (remote, name)
+            updated_refs.add(tracking)
+            work.append((prefix, repo, remote, remote_ok, oid, tracking, True))
+            enumerated += 1
+        for ref, oid, _ in tags:
+            if enumerated >= MAX_ENUMERATED:
+                break
+            work.append((prefix, repo, remote, remote_ok, oid, None, True))
+            enumerated += 1
 
-ranges, tips = [], []
-for prefix, repo, remote, remote_ok, src, ref in work:
+ranges, enum_ranges, tips = [], [], []
+
+
+def add_range(enum_flag, repo, rng):
+    if enum_flag:
+        enum_ranges.append((repo, rng))
+    else:
+        ranges.append((repo, rng))
+
+
+for prefix, repo, remote, remote_ok, src, ref, enum_flag in work:
     tip_oid = None
     if ref:
         tip_res = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref)
@@ -458,13 +529,13 @@ for prefix, repo, remote, remote_ok, src, ref in work:
             prev = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "@{1}")
             prev_oid = prev.stdout.strip() if prev is not None and prev.returncode == 0 else ""
             if is_oid(prev_oid):
-                ranges.append((repo, "%s..%s" % (prev_oid, tip_oid)))
+                add_range(enum_flag, repo, "%s..%s" % (prev_oid, tip_oid))
             else:
                 rng = outgoing_base(prefix, tip_oid, updated_refs, remote)
                 if rng is None:
                     mark_fallback(repo)
                 else:
-                    ranges.append((repo, rng))
+                    add_range(enum_flag, repo, rng)
     if tip_oid is None:
         src_res = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", src + "^{commit}")
         src_oid = src_res.stdout.strip() if src_res is not None and src_res.returncode == 0 else ""
@@ -474,10 +545,10 @@ for prefix, repo, remote, remote_ok, src, ref in work:
                 if rng is None:
                     mark_fallback(repo)
                 else:
-                    ranges.append((repo, rng))
+                    add_range(enum_flag, repo, rng)
                     tip_oid = src_oid
             else:
-                ranges.append((repo, "%s..%s" % (EMPTY_TREE, src_oid)))
+                add_range(enum_flag, repo, "%s..%s" % (EMPTY_TREE, src_oid))
                 tip_oid = src_oid
         else:
             mark_fallback(repo)
@@ -494,9 +565,11 @@ if fallback:
     print("fallback\t")
 for repo in fallback_repos:
     print("fallback\t%s" % repo)
-if not fallback and not fallback_repos and not ranges and any_delete:
+if not fallback and not fallback_repos and not ranges and not enum_ranges and any_delete:
     print("skip\t")
 for repo, rng in ranges:
     print("range\t%s\t%s" % (repo, rng))
+for repo, rng in enum_ranges:
+    print("enum\t%s\t%s" % (repo, rng))
 if tips:
     print("tip\t" + " ".join(tips))
