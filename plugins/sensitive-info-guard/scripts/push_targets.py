@@ -91,6 +91,24 @@ def repo_root(prefix):
     return path
 
 
+def commit_oids(prefix, patterns):
+    if not patterns:
+        return []
+    res = git(prefix, "for-each-ref", "--format=%(refname)", *patterns)
+    if res is None or res.returncode != 0:
+        return []
+    oids = []
+    for ref in res.stdout.splitlines():
+        ref = ref.strip()
+        if not ref or not safe_arg(ref):
+            continue
+        r = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "^{commit}")
+        oid = r.stdout.strip() if r is not None and r.returncode == 0 else ""
+        if is_oid(oid) and oid not in oids:
+            oids.append(oid)
+    return oids
+
+
 def line_has_shell(cmd):
     try:
         words = shlex.split(cmd, posix=True)
@@ -290,7 +308,7 @@ for seg in parts:
     args = git_words[g + 1:]
     pos = []
     delete_flag = False
-    unsupported = False
+    unsupported = set()
     take_value = {"--repo", "-o", "--push-option", "--receive-pack", "--exec", "--upload-pack"}
     j = 0
     while j < len(args):
@@ -303,7 +321,7 @@ for seg in parts:
             j += 1
             continue
         if a in UNSUPPORTED_PUSH_OPTIONS:
-            unsupported = True
+            unsupported.add(a)
             j += 1
             continue
         if a.startswith("-"):
@@ -380,24 +398,27 @@ for prefix, pos, delete_flag, unsupported in pushes:
     repo = repo_root(prefix)
     if unsupported:
         mark_fallback(repo)
-        continue
     if delete_flag:
         any_delete = True
-        continue
-    if len(pos) < 2:
-        mark_fallback(repo)
-        continue
-    remote, specs = pos[0], pos[1:]
-    if not remote or remote.startswith("-") or not safe_arg(remote):
-        mark_fallback(repo)
         continue
     if repo is None:
         fallback = True
         continue
-    geturl = git(prefix, "remote", "get-url", remote)
-    remote_ok = geturl is not None and geturl.returncode == 0
-    current = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
-    current = current.stdout.strip() if current and current.returncode == 0 else None
+    remote = pos[0] if len(pos) >= 1 else None
+    if remote is not None and (not remote or remote.startswith("-") or not safe_arg(remote)):
+        mark_fallback(repo)
+        remote = None
+    specs = pos[1:] if len(pos) >= 2 and remote is not None else []
+    if len(pos) < 2 and not unsupported:
+        mark_fallback(repo)
+        continue
+    remote_ok = False
+    current = None
+    if remote is not None:
+        geturl = git(prefix, "remote", "get-url", remote)
+        remote_ok = geturl is not None and geturl.returncode == 0
+        current = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
+        current = current.stdout.strip() if current and current.returncode == 0 else None
     for spec in specs:
         if not safe_arg(spec):
             mark_fallback(repo)
@@ -417,6 +438,14 @@ for prefix, pos, delete_flag, unsupported in pushes:
             any_delete = True
             continue
         work.append((prefix, repo, remote, remote_ok, src, ref))
+    if unsupported:
+        patterns = []
+        if "--all" in unsupported or "--mirror" in unsupported:
+            patterns.append("refs/heads")
+        if "--tags" in unsupported or "--follow-tags" in unsupported or "--mirror" in unsupported:
+            patterns.append("refs/tags")
+        for oid in commit_oids(prefix, patterns):
+            work.append((prefix, repo, remote or "", remote_ok, oid, None))
 
 ranges, tips = [], []
 for prefix, repo, remote, remote_ok, src, ref in work:

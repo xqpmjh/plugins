@@ -226,3 +226,51 @@ inj="${TOP}/sig-inj"
 out=$(cd "$r" && SIG_CMD="git push /nonexistent/repo \$'HEAD\\nrange\\t--output=${inj}'" python3 -I "$HERE/../scripts/push_targets.py" 2>/dev/null)
 expect_absent "newline refspec does not inject a range line" "$out" "--output"
 if [ -e "$inj" ]; then bad "newline refspec wrote injection file"; else ok; fi
+
+# --- 32. --follow-tags and --tags still scan explicit and enumerated refs ----
+r=$(newrepo push-follow-tags)
+bare="${TOP}/origin-follow-tags.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >follow-leak.txt \
+  && git add follow-leak.txt && git commit -q -m leak && git tag -a v-follow -m tag)
+(cd "$r" && git push -q origin other --follow-tags 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin other --follow-tags"); rc=$?
+expect_eq "follow-tags non-current branch rc" "$rc" 2
+expect_contains "follow-tags non-current branch names file" "$out" "follow-leak.txt"
+
+r=$(newrepo push-tags-only)
+bare="${TOP}/origin-tags-only.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >tags-only-leak.txt \
+  && git add tags-only-leak.txt && git commit -q -m leak && git tag v-tag-leak)
+(cd "$r" && git push -q origin v-tag-leak 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin --tags"); rc=$?
+expect_eq "tags-only push rc" "$rc" 2
+expect_contains "tags-only push names file" "$out" "tags-only-leak.txt"
+
+# --- 33. each repository keeps its own ignore policy in a multi-repo push ---
+clean=$(newrepo push-policy-cwd)
+a=$(newrepo push-policy-a)
+b=$(newrepo push-policy-b)
+bare_a="${TOP}/origin-policy-a.git"
+bare_b="${TOP}/origin-policy-b.git"
+git init -q --bare "$bare_a"
+git init -q --bare "$bare_b"
+(cd "$a" && git remote add origin "$bare_a" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$b" && git remote add origin "$bare_b" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$a" && printf 'email\n' >.sensitive-info-guard-ignore \
+  && printf 'contact %s\n' "$mail" >leakA.md && git add .sensitive-info-guard-ignore leakA.md \
+  && git commit -q -m leak-a && git push -q origin HEAD 2>/dev/null)
+(cd "$b" && printf 'contact %s\n' "$mail" >leakB.md \
+  && printf 'x %s y\n' "$LITERAL" >secretB.md && git add leakB.md secretB.md \
+  && git commit -q -m leak-b && git push -q origin HEAD 2>/dev/null)
+branch_a=$(cd "$a" && git symbolic-ref --short HEAD)
+branch_b=$(cd "$b" && git symbolic-ref --short HEAD)
+top_b=$(cd "$b" && git rev-parse --show-toplevel)
+out=$(run_hook "$clean" "git -C $a push origin $branch_a && git -C $b push origin $branch_b"); rc=$?
+expect_eq "multi-repo policy rc" "$rc" 2
+expect_contains "multi-repo shape uses repo policy" "$out" "$top_b/leakB.md  email"
+expect_contains "multi-repo literal paths prefixed" "$out" "$top_b/secretB.md  own-login"
+expect_absent "multi-repo ignored repo not reported" "$out" "leakA.md"

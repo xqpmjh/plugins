@@ -177,65 +177,96 @@ if [ "${#RANGES[@]}" -eq 0 ] && [ "${#SHOW_REFS[@]}" -eq 0 ]; then
     SHOW_REPOS+=("$CWD_REPO")
   fi
 fi
-SCAN_REPO=$CWD_REPO
-if [ "${#RANGE_REPOS[@]}" -gt 0 ]; then
-  SCAN_REPO=${RANGE_REPOS[0]}
-elif [ "${#SHOW_REPOS[@]}" -gt 0 ]; then
-  SCAN_REPO=${SHOW_REPOS[0]}
-fi
-
-# collect_files — changed file names across all ranges and single-commit refs.
-collect_files() {
-  local i r ref repo
-  for i in "${!RANGES[@]}"; do
-    r=${RANGES[$i]}
-    repo=${RANGE_REPOS[$i]}
-    git -C "$repo" -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$r" 2>/dev/null
-  done
-  for i in "${!SHOW_REFS[@]}"; do
-    ref=${SHOW_REFS[$i]}
-    repo=${SHOW_REPOS[$i]}
-    git -C "$repo" -c core.quotepath=false show --root --name-only --pretty=format: --diff-filter=ACMR "$ref" 2>/dev/null
-  done
+SCAN_REPOS=()
+add_scan_repo() {
+  local r=$1 existing
+  if [ "${#SCAN_REPOS[@]}" -gt 0 ]; then
+    for existing in "${SCAN_REPOS[@]}"; do
+      [ "$existing" = "$r" ] && return 0
+    done
+  fi
+  SCAN_REPOS+=("$r")
 }
-FILES=$(collect_files | awk 'NF && !seen[$0]++')
-
-[ -n "$FILES" ] || exit 0
+if [ "${#RANGE_REPOS[@]}" -gt 0 ]; then
+  for repo in "${RANGE_REPOS[@]}"; do add_scan_repo "$repo"; done
+fi
+if [ "${#SHOW_REPOS[@]}" -gt 0 ]; then
+  for repo in "${SHOW_REPOS[@]}"; do add_scan_repo "$repo"; done
+fi
+SCAN_REPO=$CWD_REPO
+if [ "${#SCAN_REPOS[@]}" -gt 0 ]; then
+  SCAN_REPO=${SCAN_REPOS[0]}
+fi
+MULTI_REPO=0
+[ "${#SCAN_REPOS[@]}" -gt 1 ] && MULTI_REPO=1
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/sig.XXXXXX" 2>/dev/null) || exit 0
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/a" || exit 0
 : >"$TMP/map"
 
-# added_lines PATH — the lines these commits introduce, without the diff markers.
-added_lines() {
+# collect_files_for_repo REPO — changed file names for one repository's targets.
+collect_files_for_repo() {
+  local repo=$1 i r ref
+  for i in "${!RANGES[@]}"; do
+    [ "${RANGE_REPOS[$i]}" = "$repo" ] || continue
+    r=${RANGES[$i]}
+    git -C "$repo" -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$r" 2>/dev/null
+  done
+  for i in "${!SHOW_REFS[@]}"; do
+    [ "${SHOW_REPOS[$i]}" = "$repo" ] || continue
+    ref=${SHOW_REFS[$i]}
+    git -C "$repo" -c core.quotepath=false show --root --name-only --pretty=format: --diff-filter=ACMR "$ref" 2>/dev/null
+  done
+}
+
+# added_lines_for_repo REPO PATH — introduced lines for one repository's targets.
+added_lines_for_repo() {
+  local repo=$1 path=$2 i r ref
   {
-    local i r ref repo
     for i in "${!RANGES[@]}"; do
+      [ "${RANGE_REPOS[$i]}" = "$repo" ] || continue
       r=${RANGES[$i]}
-      repo=${RANGE_REPOS[$i]}
-      git -C "$repo" diff --no-color --no-ext-diff --no-textconv --unified=0 "$r" -- ":(literal,top)$1" 2>/dev/null
+      git -C "$repo" diff --no-color --no-ext-diff --no-textconv --unified=0 "$r" -- ":(literal,top)$path" 2>/dev/null
     done
     for i in "${!SHOW_REFS[@]}"; do
+      [ "${SHOW_REPOS[$i]}" = "$repo" ] || continue
       ref=${SHOW_REFS[$i]}
-      repo=${SHOW_REPOS[$i]}
-      git -C "$repo" show --root --no-color --no-ext-diff --no-textconv --unified=0 --pretty=format: "$ref" -- ":(literal,top)$1" 2>/dev/null
+      git -C "$repo" show --root --no-color --no-ext-diff --no-textconv --unified=0 --pretty=format: "$ref" -- ":(literal,top)$path" 2>/dev/null
     done
   } | sed -n '/^@@/,$p' | grep '^\+' | sed 's/^+//'
 }
 
+# map_display IDX — root-relative path, prefixed with its repository when >1 repo.
+map_display() {
+  awk -F'\t' -v k="$1" -v multi="$MULTI_REPO" '$1 == k {
+    p=$0
+    sub(/^[^\t]*\t/, "", p)
+    repo=p
+    sub(/\t.*/, "", repo)
+    sub(/^[^\t]*\t/, "", p)
+    if (multi == 1) print repo "/" p; else print p
+    exit
+  }' "$TMP/map"
+}
+
 n=0
-while IFS= read -r f; do
-  [ -n "$f" ] || continue
-  n=$((n + 1))
-  [ "$n" -gt 200 ] && break
-  added_lines "$f" >"$TMP/a/$n" 2>/dev/null
-  if [ -s "$TMP/a/$n" ]; then
-    printf '%s\t%s\n' "$n" "$f" >>"$TMP/map"
-  else
-    rm -f "$TMP/a/$n"
-  fi
-done <<<"$FILES"
+for repo in "${SCAN_REPOS[@]}"; do
+  [ "$n" -ge 200 ] && break
+  files=$(collect_files_for_repo "$repo" | awk 'NF && !seen[$0]++')
+  [ -n "$files" ] || continue
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    n=$((n + 1))
+    [ "$n" -gt 200 ] && break
+    added_lines_for_repo "$repo" "$f" >"$TMP/a/$n" 2>/dev/null
+    if [ -s "$TMP/a/$n" ]; then
+      printf '%s\t%s\t%s\n' "$n" "$repo" "$f" >>"$TMP/map"
+    else
+      rm -f "$TMP/a/$n"
+    fi
+  done <<<"$files"
+done
 
 [ -s "$TMP/map" ] || exit 0
 
@@ -249,9 +280,10 @@ if [ -f "$DENYLIST" ]; then
     literal=${literal%$'\r'}
     case "$label" in ''|'#'*) continue ;; esac
     [ -n "$literal" ] || continue
-    while IFS=$'\t' read -r idx path; do
+    while IFS=$'\t' read -r idx repo path; do
       if grep -Fiq -- "$literal" "$TMP/a/$idx" 2>/dev/null; then
-        LITERALS="${LITERALS}${path}  ${label}"$'\n'
+        if [ "$MULTI_REPO" = 1 ]; then disp="$repo/$path"; else disp="$path"; fi
+        LITERALS="${LITERALS}${disp}  ${label}"$'\n'
       fi
     done <"$TMP/map"
   done <"$DENYLIST"
@@ -275,25 +307,35 @@ if command -v betterleaks >/dev/null 2>&1; then
       while IFS=$'\t' read -r file rule; do
         [ -n "$file" ] || continue
         idx=$(basename "$file")
-        path=$(awk -F'\t' -v k="$idx" '$1 == k { print substr($0, index($0, "\t") + 1); exit }' "$TMP/map")
+        path=$(map_display "$idx")
         [ -n "$path" ] && printf '%s  %s\n' "$path" "$rule"
       done | sort -u)
   fi
 fi
 
 # --- deterministic layer 3: personal-data shapes (scripts/shapes.awk) -------
-# Labels are skipped via SIG_SHAPES_OFF or .sensitive-info-guard-ignore in the repo root.
+# Labels are skipped via SIG_SHAPES_OFF or each repository's own ignore file.
 SHAPES=""
 if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
-  IGNORE=""
-  TOPDIR=$(git -C "$SCAN_REPO" rev-parse --show-toplevel 2>/dev/null)
-  [ -n "$TOPDIR" ] && [ -f "$TOPDIR/.sensitive-info-guard-ignore" ] && IGNORE=$TOPDIR/.sensitive-info-guard-ignore
-  SHAPES=$(awk -v off="${SIG_SHAPES_OFF:-}" -v ignore="$IGNORE" -f "$ROOT/scripts/shapes.awk" "$TMP"/a/* 2>/dev/null |
-    while IFS=$'\t' read -r idx label; do
-      [ -n "$idx" ] || continue
-      path=$(awk -F'\t' -v k="$idx" '$1 == k { print substr($0, index($0, "\t") + 1); exit }' "$TMP/map")
-      [ -n "$path" ] && printf '%s  %s\n' "$path" "$label"
-    done | sort -u)
+  : >"$TMP/shapes"
+  for repo in "${SCAN_REPOS[@]}"; do
+    repo_files=()
+    while IFS=$'\t' read -r idx r path; do
+      [ "$r" = "$repo" ] && repo_files+=("$TMP/a/$idx")
+    done <"$TMP/map"
+    if [ "${#repo_files[@]}" -gt 0 ]; then
+      IGNORE=""
+      TOPDIR=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)
+      [ -n "$TOPDIR" ] && [ -f "$TOPDIR/.sensitive-info-guard-ignore" ] && IGNORE=$TOPDIR/.sensitive-info-guard-ignore
+      awk -v off="${SIG_SHAPES_OFF:-}" -v ignore="$IGNORE" -f "$ROOT/scripts/shapes.awk" "${repo_files[@]}" 2>/dev/null |
+        while IFS=$'\t' read -r idx label; do
+          [ -n "$idx" ] || continue
+          path=$(map_display "$idx")
+          [ -n "$path" ] && printf '%s  %s\n' "$path" "$label"
+        done >>"$TMP/shapes"
+    fi
+  done
+  SHAPES=$(sort -u "$TMP/shapes" 2>/dev/null)
 fi
 
 [ -n "$LITERALS$SECRETS$SHAPES" ] || exit 0
