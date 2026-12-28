@@ -331,9 +331,12 @@ export const register: Register = on => {
     if (typeof view.credits_run === 'number') extra.push(`${fmtCredits(view.credits_run)} credits`)
     else if (view.ok === true && view.usage_source === 'unknown') extra.push('credits unreported')
     const color = view.ok === true ? '#5fd787' : view.ok === false ? '#ff875f' : '#ffd75f'
+    const mark = view.ok === true ? '✓' : view.ok === false ? '✗' : '•'
     return (
       <Box flexDirection="column" key={`run-${view.run_id}`}>
-        <Progress label={title} value={1} max={1} valueText={summary} color={color} />
+        <Text>
+          {title} · <Text color={color}>{`${mark} ${summary}`}</Text>
+        </Text>
         {extra.length ? <Text dimColor>{extra.join(' · ')}</Text> : null}
       </Box>
     )
