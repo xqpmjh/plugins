@@ -142,9 +142,9 @@ Do not delegate ordinary work this session can finish itself.
 - External agent APIs are rate-limited: run Qoder, QwenWork/DSH, Doubao and WorkBuddy calls one at a
   time by default and leave 1–2 s between starts; do not fan out concurrent calls without user
   approval. Doubao CLI uses a shared background service per account, so concurrent instances can
-  collide on its lock. For `workbuddy`, concurrent `codebuddy` processes (including a live TUI)
+  collide on its lock. For `workbuddy`, concurrent `codebuddy` CLI processes (including a live TUI)
   share a rotating refresh token and can desynchronize; a 401 can also revoke the shared session and
-  log out the WorkBuddy desktop app.
+  log out the WorkBuddy desktop app. The WorkBuddy desktop app itself may stay open.
 - Permission modes are allowlisted by the adapter: `qoder` accepts `accept_edits` (default,
   in-cwd edits, shell denied) and `dont_ask` (read-only Q&A); `dsh` accepts `read-only` and
   `workspace-write` (default; passed with `--approval-policy never`, so actions needing manual

@@ -21,7 +21,8 @@ The user's task is the argument to this skill. Follow the contract in the
   or set `CODEBUDDY_BIN` to another binary) is installed and logged in through the interactive TUI
   (`codebuddy` → `/login` → Chinese Site). Log in outside Claude Code's Bash sandbox and fully exit
   the TUI before running headless calls. Run only one `codebuddy` process at a time (TUI and headless
-  calls share a rotating refresh token and can desynchronize each other).
+  calls share a rotating refresh token and can desynchronize each other); the WorkBuddy desktop app
+  itself may stay open.
 - The adapter pins `CODEBUDDY_BASE_URL=https://www.codebuddy.cn/v2` by default to avoid the CN
   AuthRefresh cross-site 401 (login domain `www.codebuddy.cn` vs product endpoint
   `copilot.tencent.com`), which can also revoke the shared session and log out the WorkBuddy desktop
@@ -59,5 +60,5 @@ The user's task is the argument to this skill. Follow the contract in the
   / `--watch` are optional CLI views. Background launching, result parsing and verification follow the
   `agent-delegate:delegate` contract.
 - Check `ok`, `is_error`, `error`, `result`, `session_id`, `credits_run`, `models` and `usage_source`
-  before reporting success. Run one CodeBuddy call at a time by default and leave 1–2 s between
+  before reporting success. Run one CodeBuddy CLI call at a time by default and leave 1–2 s between
   starts; a 401 in the CLI can revoke the shared WorkBuddy session and log out the desktop app.
