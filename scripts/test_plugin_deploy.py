@@ -142,6 +142,8 @@ class DeployTest(unittest.TestCase):
             "import json, os, sys\n"
             "with open(os.environ['FAKE_CLAUDE_LOG'], 'a') as fh:\n"
             "    fh.write(' '.join(sys.argv[1:]) + '\\n')\n"
+            "    fh.write(json.dumps({k: os.environ.get(k) for k in "
+            "('HTTPS_PROXY', 'ALL_PROXY', 'https_proxy', 'all_proxy')}) + '\\n')\n"
             "path = os.path.join(os.environ['CLAUDE_CONFIG_DIR'], 'plugins', 'installed_plugins.json')\n"
             "data = json.load(open(path))\n"
             "for key, entries in data['plugins'].items():\n"
@@ -256,6 +258,35 @@ class DeployTest(unittest.TestCase):
         status, report = self.status_json()
         self.assertEqual(status.returncode, 0, status.stdout + status.stderr)
         self.assertTrue(report["clean"])
+
+    def test_update_inherits_proxy_environment(self):
+        installed = json.loads((self.config / "plugins" / "installed_plugins.json").read_text())
+        installed["plugins"]["prompt-history-bar@xqpmjh-plugins"][0]["version"] = "0.0.1"
+        self.write_json(self.config / "plugins" / "installed_plugins.json", installed)
+        bindir = self.fake_claude()
+        log = self.home / "claude.log"
+        env = self.env()
+        env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
+        env["FAKE_CLAUDE_LOG"] = str(log)
+        env["FAKE_VERSION"] = json.loads(
+            (self.repo / "plugins" / "prompt-history-bar" / ".claude-plugin" / "plugin.json").read_text()
+        )["version"]
+        env["HTTPS_PROXY"] = "http://proxy.invalid:8080"
+        env["ALL_PROXY"] = "socks5h://127.0.0.1:10808"
+        env["https_proxy"] = "http://proxy.invalid:8080"
+        env["all_proxy"] = "socks5h://127.0.0.1:10808"
+        result = subprocess.run(
+            [sys.executable, str(self.repo / "scripts" / "plugin-deploy.py"), "update", "prompt-history-bar"],
+            env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertIn("plugin update prompt-history-bar@xqpmjh-plugins --scope user -y --json", lines[0])
+        logged = json.loads(lines[1])
+        self.assertEqual(logged["HTTPS_PROXY"], "http://proxy.invalid:8080")
+        self.assertEqual(logged["ALL_PROXY"], "socks5h://127.0.0.1:10808")
+        self.assertEqual(logged["https_proxy"], "http://proxy.invalid:8080")
+        self.assertEqual(logged["all_proxy"], "socks5h://127.0.0.1:10808")
 
     def test_missing_channel_config_is_reported(self):
         manifest = self.repo / ".claude-plugin" / "marketplace.json"

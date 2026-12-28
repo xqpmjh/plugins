@@ -3,13 +3,15 @@
 
 Usage:
   python3 scripts/plugin-deploy.py status [--json]
-  python3 scripts/plugin-deploy.py update [--dry-run] [--proxy URL] [plugin ...]
+  python3 scripts/plugin-deploy.py update [--dry-run] [plugin ...]
 
 Status is read-only and exits 1 when a deployed channel drifts from the repo.
 Update only touches channels that are already installed; it never installs a
 plugin, changes deployment channels, or edits settings on its own. The
 prompt-history-bar statusline refresh uses that plugin's installer, which owns
 its settings.json write and backup.
+Update inherits the caller's proxy environment (for example under the shell's
+myproxy wrapper); it carries no proxy URL or scheme of its own.
 """
 from __future__ import annotations
 
@@ -92,15 +94,7 @@ def run_command(cmd, dry_run: bool, env=None):
     return True
 
 
-def proxy_env(proxy):
-    env = os.environ.copy()
-    if proxy:
-        for key in ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
-            env[key] = proxy
-    return env
-
-
-def refresh_marketplace(report: dict, dry_run: bool, env):
+def refresh_marketplace(report: dict, dry_run: bool):
     clone = Path(report["marketplace_clone"]["path"])
     if not (clone / ".git").exists():
         print("marketplace clone missing: %s" % tilde(clone), file=sys.stderr)
@@ -108,11 +102,10 @@ def refresh_marketplace(report: dict, dry_run: bool, env):
     if report["marketplace_clone"]["clean"] is not True:
         print("marketplace clone is not a clean git checkout; refusing to pull: %s" % tilde(clone), file=sys.stderr)
         return False
-    return run_command(["git", "-C", str(clone), "pull", "--ff-only"], dry_run, env)
+    return run_command(["git", "-C", str(clone), "pull", "--ff-only"], dry_run)
 
 
-def update_plugin(report: dict, names, dry_run: bool, proxy):
-    env = proxy_env(proxy)
+def update_plugin(report: dict, names, dry_run: bool):
     selected = names or list(PLUGIN_CHANNELS)
     unknown = [n for n in selected if n not in PLUGIN_CHANNELS]
     if unknown:
@@ -148,7 +141,7 @@ def update_plugin(report: dict, names, dry_run: bool, proxy):
                 if cached != plugin["repo_version"]:
                     marketplace_needed = True
     if marketplace_needed:
-        if not refresh_marketplace(report, dry_run, env):
+        if not refresh_marketplace(report, dry_run):
             return 1
         changed = True
 
@@ -161,7 +154,7 @@ def update_plugin(report: dict, names, dry_run: bool, proxy):
                     if not enabled_map(settings).get(plugin_id, True):
                         continue
                     cmd = ["claude", "plugin", "update", plugin_id, "--scope", entry["scope"], "-y", "--json"]
-                    if not run_command(cmd, dry_run, env):
+                    if not run_command(cmd, dry_run):
                         ok = False
             elif c["action"] == "statusline-reinstall":
                 sl = statusline_args(settings)
@@ -195,7 +188,6 @@ def main(argv):
     p_status.add_argument("--json", action="store_true")
     p_update = sub.add_parser("update", help="update already-installed deployments")
     p_update.add_argument("--dry-run", action="store_true")
-    p_update.add_argument("--proxy", help="proxy URL exported as http(s)_proxy for git/claude")
     p_update.add_argument("plugins", nargs="*")
     args = parser.parse_args(argv)
     cdir = claude_dir()
@@ -206,7 +198,7 @@ def main(argv):
         else:
             print_status(report)
         return 0 if report["clean"] else 1
-    return update_plugin(report, args.plugins, args.dry_run, args.proxy)
+    return update_plugin(report, args.plugins, args.dry_run)
 
 
 if __name__ == "__main__":

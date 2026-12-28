@@ -15,8 +15,8 @@ python3 scripts/plugin-deploy.py update [plugin ...]
 
 - `status` is read-only. It reports each plugin's repo version, deployed channel, drift and the next command; it exits 0 when clean and 1 when a channel drifts or a plugin is missing from this file's channel configuration. `--json` is the machine-readable form.
 - `update` only updates channels that are already installed. It never installs a plugin, switches channels, or edits settings itself. The one settings write is done by `prompt-history-bar`'s own installer, with its backup. Use `--dry-run` to preview commands.
-- `--proxy URL` exports the proxy variables to the marketplace pull and the `claude` CLI when the marketplace clone needs refreshing.
-- Claude Code's Bash sandbox cannot write under `~/.claude`. `status` runs as-is; `update` must run from a terminal or a session with an explicit write exemption (for example `! python3 scripts/plugin-deploy.py update`). Do not add a broad exemption without the user's decision.
+- `update` inherits the caller's proxy environment (`all_proxy`, `http_proxy`, `https_proxy` and their uppercase variants); it carries no proxy URL or scheme. In a network that needs the local proxy, wrap the command at the shell, for example `myproxy python3 scripts/plugin-deploy.py update ...`, so the proxy definition stays in the shell setup.
+- Claude Code's Bash sandbox cannot write under `~/.claude`. `status` runs as-is; `update` must run from a terminal or a session with an explicit write exemption for the command (for example `python3 scripts/plugin-deploy.py *`, optionally wrapped by `myproxy`). Do not add a broad exemption without the user's decision.
 - Official validation, mod tests and prompt audits stay owned by the plugin repo and `/plugin-ship`; this script does not replace `scripts/check-marketplace-sync.py`, which validates repo-internal manifest/marketplace agreement.
 
 ## Plugin matrix
