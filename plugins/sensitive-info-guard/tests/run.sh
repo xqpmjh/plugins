@@ -375,5 +375,51 @@ out=$(run_hook "$r" "git push origin :old v1"); rc=$?
 expect_eq "delete-plus-tag push rc" "$rc" 2
 expect_contains "delete-plus-tag push names file" "$out" "tag-leak.txt"
 
+# --- 23. two new refs at the same commit are both scanned --------------------
+r=$(newrepo push-twin-refs)
+bare="${TOP}/origin-twin-refs.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c twin1 && printf 'x %s y\n' "$LITERAL" >twin-leak.txt \
+  && git add twin-leak.txt && git commit -q -m leak && git branch twin2 HEAD \
+  && git push -q origin twin1 twin2 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin twin1 twin2"); rc=$?
+expect_eq "twin new refs rc" "$rc" 2
+expect_contains "twin new refs names file" "$out" "twin-leak.txt"
+
+# --- 24. stacked new branches scan commits below the upper branch ------------
+r=$(newrepo push-stack)
+bare="${TOP}/origin-stack.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c stack1 && printf 'x %s y\n' "$LITERAL" >stack-leak.txt \
+  && git add stack-leak.txt && git commit -q -m leak && git switch -q -c stack2 \
+  && printf 'clean\n' >stack-clean.txt && git add stack-clean.txt && git commit -q -m clean \
+  && git push -q origin stack1 stack2 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin stack1 stack2"); rc=$?
+expect_eq "stacked new branches rc" "$rc" 2
+expect_contains "stacked new branches names file" "$out" "stack-leak.txt"
+
+# --- 25. redirection between arguments does not drop the refspec ------------
+r=$(newrepo push-redirect)
+bare="${TOP}/origin-redirect.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >redirect-leak.txt \
+  && git add redirect-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin 2>/dev/null other"); rc=$?
+expect_eq "redirected push rc" "$rc" 2
+expect_contains "redirected push names file" "$out" "redirect-leak.txt"
+
+# --- 26. an unparseable segment disables delete-only skip --------------------
+r=$(newrepo push-parsefail)
+bare="${TOP}/origin-parsefail.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && printf 'x %s y\n' "$LITERAL" >parse-leak.txt && git add parse-leak.txt && git commit -q -m leak)
+out=$(run_hook "$r" "git push origin --delete main && echo 'unterminated"); rc=$?
+expect_eq "parse failure fallback rc" "$rc" 2
+expect_contains "parse failure fallback names file" "$out" "parse-leak.txt"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

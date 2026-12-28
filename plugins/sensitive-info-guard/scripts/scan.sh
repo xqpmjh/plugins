@@ -61,44 +61,94 @@ def git(prefix, *args):
 
 
 def split_commands(text):
-    parts, cur, quote, esc = [], [], None, False
-    i = 0
-    while i < len(text):
+    parts, cur, quote, esc, ansi = [], [], None, False, False
+    i, n = 0, len(text)
+
+    def skip_target(pos):
+        while pos < n and text[pos] in " \t\r":
+            pos += 1
+        if pos >= n or text[pos] in "\n;|&()<>":
+            return pos
+        tq, te = None, False
+        while pos < n:
+            c = text[pos]
+            if te:
+                te = False
+            elif c == "\\" and tq != "'":
+                te = True
+            elif tq:
+                if c == tq:
+                    tq = None
+            elif c in ("'", '"'):
+                tq = c
+            elif c in " \t\r\n;|&()<>":
+                break
+            pos += 1
+        return pos
+
+    while i < n:
         ch = text[i]
         if esc:
             cur.append(ch)
             esc = False
-        elif ch == "\\" and quote != "'":
+            i += 1
+        elif ch == "\\" and (quote != "'" or ansi):
             cur.append(ch)
             esc = True
+            i += 1
         elif quote:
             cur.append(ch)
             if ch == quote:
                 quote = None
+                ansi = False
+            i += 1
+        elif ch == "$" and i + 1 < n and text[i + 1] in ("'", '"'):
+            quote = text[i + 1]
+            ansi = quote == "'"
+            cur.append(quote)
+            i += 2
         elif ch in ("'", '"'):
             quote = ch
             cur.append(ch)
-        elif ch in "\n;|&()<>":
+            i += 1
+        elif ch in "<>" or (ch == "&" and i + 1 < n and text[i + 1] == ">"):
+            j = len(cur)
+            while j > 0 and cur[j - 1].isdigit():
+                j -= 1
+            if j < len(cur) and (j == 0 or cur[j - 1].isspace()):
+                del cur[j:]
+            if ch == "&":
+                i += 2
+            else:
+                i += 1
+                while i < n and text[i] in "<>&|":
+                    i += 1
+            i = skip_target(i)
+        elif ch in "\n;|&()":
             parts.append("".join(cur))
             cur = []
-            while i + 1 < len(text) and text[i + 1] in "\n;|&()<>":
+            while i + 1 < n and text[i + 1] in "\n;|&()":
                 i += 1
+            i += 1
         elif ch == "#" and (not cur or cur[-1].isspace()):
-            while i + 1 < len(text) and text[i + 1] != "\n":
+            while i + 1 < n and text[i + 1] != "\n":
                 i += 1
+            i += 1
         else:
             cur.append(ch)
-        i += 1
+            i += 1
     parts.append("".join(cur))
     return parts
 
 
 cmd = os.environ.get("SIG_CMD", "")
 pushes = []
+parse_failed = False
 for seg in split_commands(cmd):
     try:
         words = shlex.split(seg, posix=True)
     except ValueError:
+        parse_failed = True
         continue
     k = 0
     while k < len(words) and "=" in words[k] and not words[k].startswith("-"):
@@ -143,33 +193,52 @@ for seg in split_commands(cmd):
     pushes.append((git_prefix, pos, delete_flag))
 
 
-def remote_tracked_base(prefix, tip_ref, exclude_ref, remote):
-    # Conservative start for a branch whose previous remote tip is unknown: the
-    # closest merge-base with the remote's other refs, or the empty tree.
-    listing = git(prefix, "for-each-ref", "--format=%(refname)", "refs/remotes/%s/" % remote)
-    best = None
+def dest_name(dst, current):
+    if dst.startswith("refs/heads/"):
+        return dst[len("refs/heads/"):]
+    if dst.startswith("refs/"):
+        return None
+    if dst == "HEAD":
+        return current
+    return dst or None
+
+
+def outgoing_base(prefix, tip_ref, updated_refs, remote):
+    # Start before the pushed commits: the oldest outgoing commit's parent using
+    # the remote refs not updated by this command plus updated refs' old values.
+    prefix_ref = "refs/remotes/%s/" % remote
+    baselines = []
+    listing = git(prefix, "for-each-ref", "--format=%(refname)", prefix_ref)
     if listing is not None and listing.returncode == 0:
         for name in listing.stdout.splitlines():
             name = name.strip()
-            if not name or name == exclude_ref or name.endswith("/HEAD"):
+            if not name or name.endswith("/HEAD") or name in updated_refs:
                 continue
-            mb = git(prefix, "merge-base", tip_ref, name)
-            if mb is None or mb.returncode != 0 or not mb.stdout.strip():
-                continue
-            base = mb.stdout.strip()
-            cnt = git(prefix, "rev-list", "--count", base + ".." + tip_ref)
-            try:
-                dist = int(cnt.stdout.strip()) if cnt is not None and cnt.returncode == 0 else None
-            except ValueError:
-                dist = None
-            if dist is not None and (best is None or dist < best[0]):
-                best = (dist, base)
-    return "%s..%s" % (best[1] if best else EMPTY_TREE, tip_ref)
+            baselines.append(name)
+    for ref in sorted(updated_refs):
+        if not ref.startswith(prefix_ref) or ref.endswith("/HEAD"):
+            continue
+        prev = git(prefix, "rev-parse", "--verify", "--quiet", ref + "@{1}")
+        if prev is not None and prev.returncode == 0 and prev.stdout.strip():
+            baselines.append(prev.stdout.strip())
+    argv = ["rev-list", "--first-parent", tip_ref]
+    if baselines:
+        argv += ["--not"] + baselines
+    rl = git(prefix, *argv)
+    if rl is None or rl.returncode != 0:
+        return "%s..%s" % (EMPTY_TREE, tip_ref)
+    commits = [line.strip() for line in rl.stdout.splitlines() if line.strip()]
+    if not commits:
+        return "%s..%s" % (tip_ref, tip_ref)
+    par = git(prefix, "rev-parse", "--verify", "--quiet", commits[-1] + "^")
+    base = par.stdout.strip() if par is not None and par.returncode == 0 and par.stdout.strip() else EMPTY_TREE
+    return "%s..%s" % (base, tip_ref)
 
 
-out, tips = [], []
+work = []
+updated_refs = set()
 any_delete = False
-fallback = False
+fallback = parse_failed
 for prefix, pos, delete_flag in pushes:
     if delete_flag:
         any_delete = True
@@ -185,52 +254,45 @@ for prefix, pos, delete_flag in pushes:
     for spec in specs:
         s = spec[1:] if spec.startswith("+") else spec
         src, dst = s.split(":", 1) if ":" in s else (s, s)
+        dest = dest_name(dst, current)
+        if dest and dest.startswith("-"):
+            dest = None
+        ref = "refs/remotes/%s/%s" % (remote, dest) if dest and remote_ok else None
+        if ref:
+            updated_refs.add(ref)
         if not src:
             any_delete = True
             continue
-        dest = None
-        if dst.startswith("refs/heads/"):
-            dest = dst[len("refs/heads/"):]
-        elif dst.startswith("refs/"):
-            dest = None
-        elif dst == "HEAD":
-            dest = current
-        elif dst:
-            dest = dst
-        if dest and dest.startswith("-"):
-            dest = None
-        if dest and remote_ok:
-            ref = "refs/remotes/%s/%s" % (remote, dest)
-            tip_ref = None
-            tip_res = git(prefix, "rev-parse", "--verify", "--quiet", ref)
-            if tip_res is not None and tip_res.returncode == 0:
-                prev = git(prefix, "rev-parse", "--verify", "--quiet", ref + "@{1}")
-                if prev is not None and prev.returncode == 0:
-                    out.append("range\t%s@{1}..%s" % (ref, ref))
-                    tip_ref = ref
-                else:
-                    out.append("range\t%s" % remote_tracked_base(prefix, ref, ref, remote))
-                    tip_ref = ref
-            if tip_ref is None:
-                src_res = git(prefix, "rev-parse", "--verify", "--quiet", src)
-                if src_res is not None and src_res.returncode == 0:
-                    out.append("range\t%s" % remote_tracked_base(prefix, src, ref, remote))
-                    tip_ref = src
-        else:
-            src_res = git(prefix, "rev-parse", "--verify", "--quiet", src)
-            if src_res is not None and src_res.returncode == 0:
-                if remote_ok:
-                    out.append("range\t%s" % remote_tracked_base(prefix, src, None, remote))
-                else:
-                    out.append("range\t%s..%s" % (EMPTY_TREE, src))
-                tip_ref = src
-        if tip_ref is None:
-            fallback = True
-            continue
-        short_res = git(prefix, "rev-parse", "--short", tip_ref)
-        short = short_res.stdout.strip() if short_res is not None and short_res.returncode == 0 else ""
-        if short:
-            tips.append(short)
+        work.append((prefix, remote, remote_ok, src, ref))
+
+out, tips = [], []
+for prefix, remote, remote_ok, src, ref in work:
+    tip_ref = None
+    if ref:
+        tip_res = git(prefix, "rev-parse", "--verify", "--quiet", ref)
+        if tip_res is not None and tip_res.returncode == 0:
+            prev = git(prefix, "rev-parse", "--verify", "--quiet", ref + "@{1}")
+            if prev is not None and prev.returncode == 0:
+                out.append("range\t%s@{1}..%s" % (ref, ref))
+                tip_ref = ref
+            else:
+                out.append("range\t%s" % outgoing_base(prefix, ref, updated_refs, remote))
+                tip_ref = ref
+    if tip_ref is None:
+        src_res = git(prefix, "rev-parse", "--verify", "--quiet", src)
+        if src_res is not None and src_res.returncode == 0:
+            if remote_ok:
+                out.append("range\t%s" % outgoing_base(prefix, src, updated_refs, remote))
+            else:
+                out.append("range\t%s..%s" % (EMPTY_TREE, src))
+            tip_ref = src
+    if tip_ref is None:
+        fallback = True
+        continue
+    short_res = git(prefix, "rev-parse", "--short", tip_ref)
+    short = short_res.stdout.strip() if short_res is not None and short_res.returncode == 0 else ""
+    if short:
+        tips.append(short)
 
 if fallback:
     print("fallback\t")
