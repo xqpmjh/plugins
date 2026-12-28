@@ -12,6 +12,8 @@ set -uo pipefail
 
 PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 export PATH
+SCRIPT_DIR=$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd)
+[ -r "$SCRIPT_DIR/paths.sh" ] || exit 0
 
 [ -t 0 ] && exit 0
 
@@ -33,9 +35,8 @@ esac
 [ -n "$CWD" ] && [ -d "$CWD" ] && cd "$CWD" 2>/dev/null || exit 0
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
-ROOT=${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
-DATA=${CLAUDE_PLUGIN_DATA:-${HOME:-}/.claude/plugins/data/sensitive-info-guard}
-DENYLIST=${SIG_DENYLIST:-$DATA/denylist.txt}
+. "$SCRIPT_DIR/paths.sh"
+ROOT=${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}
 
 RANGES=()
 SHOW_REFS=()

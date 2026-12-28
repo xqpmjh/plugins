@@ -28,7 +28,6 @@ MARKETPLACE = "xqpmjh-plugins"
 STABLE_REPO = "~/Codes/xqpmjh/plugins"
 AGENT_RUN_PERMISSION = "Bash(zsh %s/plugins/agent-delegate/scripts/agent-run *)" % STABLE_REPO
 AGENT_RUN_EXEMPTION = "zsh %s/plugins/agent-delegate/scripts/agent-run *" % STABLE_REPO
-PROMPT_RUNTIME = Path("statusline") / "prompt-history-bar"
 
 # Channel definitions are part of this repository; DEPLOYMENT.md describes the same matrix.
 PLUGIN_CHANNELS = {
@@ -77,18 +76,46 @@ def marketplace_clone_path(cdir: Path) -> Path:
     return cdir / "plugins" / "marketplaces" / MARKETPLACE
 
 
-def install_runtime_names():
+PROMPT_CONTRACT_KEYS = ("RUNTIME_REL", "COPY_RUNTIME", "STATUSLINE_FLAGS")
+
+
+def prompt_installer_contract():
     source = ROOT / "plugins" / "prompt-history-bar" / "skills" / "prompt-history-bar" / "scripts" / "install.py"
     try:
         tree = ast.parse(source.read_text(encoding="utf-8"))
-        for node in tree.body:
-            if isinstance(node, ast.Assign) and any(
-                isinstance(t, ast.Name) and t.id == "COPY_RUNTIME" for t in node.targets
-            ):
-                return list(ast.literal_eval(node.value))
-    except (OSError, SyntaxError, ValueError):
-        pass
-    return []
+    except (OSError, SyntaxError):
+        return None
+    contract = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if isinstance(target, ast.Name) and target.id in PROMPT_CONTRACT_KEYS:
+                try:
+                    contract[target.id] = ast.literal_eval(node.value)
+                except (ValueError, TypeError):
+                    return None
+    if set(contract) != set(PROMPT_CONTRACT_KEYS):
+        return None
+    if not isinstance(contract["RUNTIME_REL"], str) or not contract["RUNTIME_REL"]:
+        return None
+    if not isinstance(contract["COPY_RUNTIME"], (list, tuple)):
+        return None
+    if not isinstance(contract["STATUSLINE_FLAGS"], (list, tuple)):
+        return None
+    return contract
+
+
+def prompt_runtime(contract=None):
+    contract = prompt_installer_contract() if contract is None else contract
+    rel = contract.get("RUNTIME_REL") if contract else None
+    return Path(rel) if isinstance(rel, str) and rel else None
+
+
+def install_runtime_names(contract=None):
+    contract = prompt_installer_contract() if contract is None else contract
+    names = contract.get("COPY_RUNTIME") if contract else None
+    return list(names) if isinstance(names, (list, tuple)) else []
 
 
 def statusline_args(settings: dict):
@@ -98,7 +125,11 @@ def statusline_args(settings: dict):
     command = sl.get("command")
     if not isinstance(command, str):
         return None
-    runtime = claude_dir() / PROMPT_RUNTIME
+    contract = prompt_installer_contract()
+    runtime_rel = prompt_runtime(contract)
+    if runtime_rel is None:
+        return {"active": False, "error": "Prompt History Bar installer contract is unreadable"}
+    runtime = claude_dir() / runtime_rel
     if str(runtime) not in command:
         return {"active": False, "detail": "statusLine command does not point at %s" % tilde(runtime)}
     try:
@@ -114,13 +145,13 @@ def statusline_args(settings: dict):
                 continue
         break
     args = []
-    lang = env.get("CLAUDE_HISTORY_LANG")
-    if lang:
-        args += ["--lang", lang]
-    if env.get("CLAUDE_HISTORY_PASTE") == "1":
-        args.append("--paste")
-    if env.get("CLAUDE_HISTORY_SCOPE") == "session":
-        args.append("--session")
+    for env_name, flag, expected in contract["STATUSLINE_FLAGS"]:
+        value = env.get(env_name)
+        if expected is None:
+            if value:
+                args += [flag, value]
+        elif value == expected:
+            args.append(flag)
     refresh = sl.get("refreshInterval")
     if isinstance(refresh, int) and refresh >= 1:
         args += ["--refresh", str(refresh)]
@@ -128,9 +159,13 @@ def statusline_args(settings: dict):
 
 
 def runtime_diff():
-    runtime = claude_dir() / PROMPT_RUNTIME
+    contract = prompt_installer_contract()
+    runtime_rel = prompt_runtime(contract)
+    if runtime_rel is None:
+        return ["installer contract unreadable"], [], claude_dir()
+    runtime = claude_dir() / runtime_rel
     scripts = ROOT / "plugins" / "prompt-history-bar" / "skills" / "prompt-history-bar" / "scripts"
-    names = install_runtime_names()
+    names = install_runtime_names(contract)
     if names:
         names = list(names) + ["install.py"]
     else:
@@ -226,8 +261,12 @@ def inspect_plugin(name: str, cdir: Path, settings: dict, installed: dict):
             if not any(c["state"] == "info" for c in channels):
                 channels.insert(0, channel("not-installed", "marketplace plugin not installed"))
         sl = statusline_args(settings)
-        if sl is None or not sl.get("active"):
-            channels.append(channel("not-installed", (sl or {}).get("detail", "statusLine not installed")))
+        if sl is None:
+            channels.append(channel("not-installed", "statusLine not installed"))
+        elif sl.get("error"):
+            channels.append(channel("error", sl["error"], "manual"))
+        elif not sl.get("active"):
+            channels.append(channel("not-installed", sl.get("detail", "statusLine not installed")))
         else:
             changed, missing, runtime = runtime_diff()
             if changed or missing:
@@ -445,6 +484,11 @@ def update_plugin(report: dict, names, dry_run: bool, proxy):
                 if c["state"] == "drift" and c["action"] == "manual":
                     print("manual configuration required for agent-delegate: %s" % c["detail"], file=sys.stderr)
                     ok = False
+        if name == "prompt-history-bar":
+            for c in plugin["channels"]:
+                if c["state"] == "error" and c["action"] == "manual":
+                    print("prompt-history-bar deployment error: %s" % c["detail"], file=sys.stderr)
+                    ok = False
         if name == "sensitive-info-guard":
             for c in plugin["channels"]:
                 if c["state"] in ("error", "drift") and c["action"] == "manual":
@@ -474,6 +518,9 @@ def update_plugin(report: dict, names, dry_run: bool, proxy):
             elif c["action"] == "statusline-reinstall":
                 sl = statusline_args(settings)
                 if not sl or not sl.get("active"):
+                    detail = (sl or {}).get("error") or (sl or {}).get("detail") or "statusLine is not active"
+                    print("cannot refresh statusline runtime: %s" % detail, file=sys.stderr)
+                    ok = False
                     continue
                 installer = ROOT / "plugins" / "prompt-history-bar" / "skills" / "prompt-history-bar" / "scripts" / "install.py"
                 cmd = [sys.executable, str(installer)] + sl.get("args", [])

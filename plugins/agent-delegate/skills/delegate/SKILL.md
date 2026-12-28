@@ -5,9 +5,9 @@ description: Delegate a self-contained task to a local external agent CLI throug
 
 # Delegate
 
-One runner handles every external agent: `~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run`.
+One runner handles every external agent at the stable checkout path shown in the examples below.
 Each run is synchronous, returns one JSON object, and appends the same record to
-`~/Codes/xqpmjh/plugins/plugins/agent-delegate/state/runs.jsonl` (git-ignored).
+the plugin's git-ignored `state/runs.jsonl` in that checkout.
 
 ## When to use
 
@@ -24,22 +24,21 @@ Do not delegate ordinary work this session can finish itself.
      the one with the highest known remaining balance, otherwise the least recently used one, and logs
      `requested_agent: "auto"` plus `selection_reason`. Tell the user which agent was picked and why.
      The CLI default (no `-a`) remains `qoder`.
-   - `qoder`: Qoder CN CLI; defaults `DeepSeek-Flash`, effort `high`, permission `accept_edits`.
+   - `qoder`: Qoder CN CLI; run `... agent-run --list-agents` for model, effort and permission defaults.
    - `dsh`: DeepSeek Harness headless + vendored QwenWork Connect (千问办公 credits); model/provider
      comes from the DSH headless profile; permissions `read-only|workspace-write`. Run
      `... agent-run -a dsh --list-models` to list QwenWork model IDs available to the logged-in
      credential file. The DSH/QwenWork setup steps are in the plugin README.
-   - `doubao`: official Doubao CLI (`doubao`) in headless `-p` mode (豆包工作); defaults to
-     DeepSeek V4.1 Flash (`person-deepseek-v4-1-flash-261017`) and effort `high`; permission
-     `ask_risky` (default; actions needing approval are denied/refused because headless has no
-     approval channel). Run `... agent-run -a doubao --list-models` to list the account's models
-     and efforts. The Doubao setup steps are in the plugin README.
-   - `workbuddy`: CodeBuddy CLI (`codebuddy`) headless `-p` mode for WorkBuddy; defaults to the
-     latest free hy-series model (`hy4.1-flash`) and effort `high` (second priority:
-     `deepseek-v4.1-flash`, which spends credits); permission `dont_ask` (default; headless denies
-     actions needing approval), `accept_edits`, or explicit `always_allow`. Run
-     `... agent-run -a workbuddy --list-models` for the authoritative list. The WorkBuddy setup
-     steps and the `CODEBUDDY_BASE_URL` CN-stability note are in the plugin README.
+   - `doubao`: official Doubao CLI (`doubao`) in headless `-p` mode (豆包工作); run
+     `... agent-run --list-agents` for model, effort and permission defaults (actions
+     needing approval are denied/refused because headless has no approval channel). Run
+     `... agent-run -a doubao --list-models` to list the account's models and efforts. The Doubao
+     setup steps are in the plugin README.
+   - `workbuddy`: CodeBuddy CLI (`codebuddy`) headless `-p` mode for WorkBuddy; run
+     `... agent-run --list-agents` for model, effort and permission defaults. Prefer
+     the latest free hy-series model offered by `... --list-models` when available; otherwise
+     obey the user's named model. The WorkBuddy setup steps and the `CODEBUDDY_BASE_URL`
+     CN-stability note are in the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
 2. Check credits before spending: `... agent-run -a <agent> --credits` (or `-a auto --credits` for every
    adapter; add `--json` for parsed output). It reports the adapter's balance when one is readable, the
@@ -52,7 +51,7 @@ Do not delegate ordinary work this session can finish itself.
      UI; the CodeBuddy/WorkBuddy app or account page shows remaining WorkBuddy credits), and rely on
      the history estimate. When history has no reported credits (`samples: 0`), say the estimate is
      unknown. `workbuddy` reports per-run credits (`usage_source: "reported"`, `credits_scope: "run"`):
-     `hy4.1-flash` reported 0 credits, while `deepseek-v4.1-flash` spent 1 credit in a simple run.
+     check the result's reported credits and do not assume a model is free.
 3. Split the work into small, independently verifiable chunks — one chunk per call. For example,
    generating 10 images means 10 calls (or small groups of 1–2), not one call asking for 10: verify each
    chunk, reuse `-k` for the next, and if credits run out or a call fails the finished chunks remain.
@@ -77,13 +76,11 @@ Do not delegate ordinary work this session can finish itself.
    Options: `-m MODEL`, `-r EFFORT` (adapter/model-dependent; `doubao` accepts `none|minimal|low|medium|high|xhigh|max`; see `--list-models`), `-P PERMISSION_MODE`,
    `-k SESSION_KEY` (reuse a named agent session), `--new-session`, `-t MAX_TURNS`,
    `-l LABEL`, `--prompt-file PATH`, `--dry-run` (prints the resolved command, spends nothing).
-   `qoder` allows `accept_edits|dont_ask` and `-m/-r/-t`; `dsh` allows `read-only|workspace-write`
-   and rejects `-m/-r/-t` (select the model in the DSH headless profile); `doubao` uses
-   `ask_risky` (default; actions needing approval are denied/refused because headless has no
-   approval channel), accepts `-m/-r`, and rejects `-t`. `workbuddy` accepts
-   `dont_ask|accept_edits|always_allow` (default `dont_ask`; `always_allow` only on explicit
-   request) and accepts `-m/-r/-t` (defaults: `hy4.1-flash`, effort `high`). This skill uses only
-   `ask_risky` for `doubao` and only `dont_ask`/`accept_edits` for `workbuddy` unless the user
+   `qoder` accepts `-m/-r/-t`; `dsh` rejects `-m/-r/-t` (select the model in the DSH headless
+   profile); `doubao` accepts `-m/-r` and rejects `-t`; `workbuddy` accepts `-m/-r/-t`.
+   Each adapter enforces an allowlist for `-P`; run `... agent-run --list-agents` for current
+   defaults and see the plugin README for accepted modes. This skill uses only the default
+   permission mode for `doubao` and non-`always_allow` modes for `workbuddy` unless the user
    explicitly requests full-access `always_allow`.
 
    Progress: small chunks expected to finish within a couple of minutes run in the foreground (the

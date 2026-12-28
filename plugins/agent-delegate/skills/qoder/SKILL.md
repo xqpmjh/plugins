@@ -1,6 +1,6 @@
 ---
 name: qoder
-description: Run one task on Qoder CN CLI with the user's Qoder Credits through agent-delegate (defaults DeepSeek-Flash and reasoning effort high). Use when the user invokes /agent-delegate:qoder or explicitly asks to run a task on Qoder / Qoder CN.
+description: Run one task on Qoder CN CLI with the user's Qoder Credits through agent-delegate using the adapter defaults. Use when the user invokes /agent-delegate:qoder or explicitly asks to run a task on Qoder / Qoder CN.
 argument-hint: "<task for Qoder>"
 ---
 
@@ -17,7 +17,7 @@ The user's task is the argument to this skill. Follow the contract in the
 
 - Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
   never inline a multi-line, backtick or `$` prompt in the shell command.
-- Defaults come from the adapter: `-m DeepSeek-Flash -r high -P accept_edits`.
+- Use the adapter defaults (`... agent-run --list-agents` prints model, effort, permission).
   Override `-m` with a name from `... agent-run -a qoder --list-models`
   (Auto, Fast, Qwen4-Max, Qwen3.8-Max, Qwen3.8-Flash, MiniMax-M4, Step-5,
   DeepSeek-V4-Pro, DeepSeek-Flash, GLM-5.4, GLM-5.3, GLM-5.3-Flash,

@@ -9,18 +9,34 @@ Two layers, deliberately different in nature:
 
 ## Install
 
+Choose one channel; do not install both at once because the installed plugin shadows the symlink and causes a name collision. See root `DEPLOYMENT.md` for the deployment matrix.
+
+### Local live checkout (skills-dir symlink)
+
+For the local setup used by this repository, link the checkout instead of installing the marketplace copy:
+
+```bash
+ln -s ~/Codes/xqpmjh/plugins/plugins/sensitive-info-guard ~/.claude/skills/sensitive-info-guard
+```
+
+### Marketplace install (other machines)
+
 ```
 /plugin marketplace add xqpmjh/plugins
 /plugin install sensitive-info-guard@xqpmjh-plugins
 ```
 
-Then write a starter denylist. It collects this machine's login name, real name, home path, host name and global git identity, and prints only the path and the entry count. For the local live-checkout setup used by this repository, the plugin is loaded through a skills-dir symlink (`~/.claude/skills/sensitive-info-guard` -> repo plugin directory) instead of a marketplace install; do not install both at once because the installed plugin shadows the symlink and causes a name collision. See root `DEPLOYMENT.md`.
+Then write a starter denylist. It collects this machine's login name, real name, home path, host name and global git identity, and prints only the path and the entry count. Run the script from the installation you chose:
 
-```
+```bash
+# Local live checkout
+bash ~/Codes/xqpmjh/plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh
+
+# Marketplace install
 bash ~/.claude/plugins/marketplaces/xqpmjh-plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh
 ```
 
-`${CLAUDE_PLUGIN_ROOT}` is substituted in skill content, not in a terminal; the block above uses the installed marketplace path. The file is written to `~/.claude/plugins/data/sensitive-info-guard/denylist.txt` unless `SIG_DENYLIST` points elsewhere.
+`${CLAUDE_PLUGIN_ROOT}` is substituted in skill content, not in a terminal; use the path matching your channel. The file location is printed by the script; set `CLAUDE_PLUGIN_DATA` to change the data directory or `SIG_DENYLIST` to override the path.
 
 The denylist is `<label><TAB><literal>`, one per line. Edit or delete any line. A line without a tab is skipped, so it can never print a value.
 
@@ -80,7 +96,7 @@ Three cases stop and hand the decision back: sensitive personal information (PIP
 
 ```
 bash tests/run.sh
-shellcheck -S warning scripts/scan.sh scripts/init-denylist.sh tests/run.sh
+shellcheck -S warning scripts/scan.sh scripts/init-denylist.sh scripts/paths.sh tests/run.sh
 claude plugin validate .
 ```
 

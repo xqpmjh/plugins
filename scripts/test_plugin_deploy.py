@@ -2,19 +2,29 @@
 """Tests for scripts/plugin-deploy.py using isolated temporary HOME/config dirs."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REAL_REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REAL_REPO / "scripts" / "plugin-deploy.py"
 AGENT_RUN_PERMISSION = "Bash(zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run *)"
 AGENT_RUN_EXEMPTION = "zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run *"
+
+
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class DeployTest(unittest.TestCase):
@@ -246,6 +256,62 @@ class DeployTest(unittest.TestCase):
         result, report = self.status_json()
         self.assertEqual(result.returncode, 1)
         self.assertIn("new-plugin", " ".join(report["config_errors"]))
+
+    def test_statusline_flags_follow_installer_contract(self):
+        deploy = load_module(self.repo / "scripts" / "plugin-deploy.py", "copied_deploy")
+        installer = load_module(
+            self.repo / "plugins" / "prompt-history-bar" / "skills" / "prompt-history-bar" / "scripts" / "install.py",
+            "copied_installer",
+        )
+        self.assertEqual(deploy.prompt_runtime(), Path("statusline/prompt-history-bar"))
+        self.assertEqual(list(deploy.prompt_installer_contract()["COPY_RUNTIME"]), list(installer.COPY_RUNTIME))
+        command = installer.build_command(
+            "python3", self.runtime / "statusline.py",
+            {"lang": "zh", "paste": True, "session": True},
+        )
+        settings = {"statusLine": {"type": "command", "command": command, "refreshInterval": 10}}
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": str(self.config)}):
+            parsed = deploy.statusline_args(settings)
+        self.assertEqual(parsed["args"], ["--lang", "zh", "--paste", "--session", "--refresh", "10"])
+
+    def test_unreadable_installer_contract_fails_status_and_update(self):
+        installer = (
+            self.repo / "plugins" / "prompt-history-bar" / "skills" / "prompt-history-bar"
+            / "scripts" / "install.py"
+        )
+        source = installer.read_text(encoding="utf-8")
+        self.assertIn("STATUSLINE_FLAGS = (", source)
+        installer.write_text(source.replace(
+            "STATUSLINE_FLAGS = (",
+            'STATUSLINE_FLAGS = (("CLAUDE_X", "--x", "a" + "b"),',
+            1,
+        ), encoding="utf-8")
+        deploy = load_module(self.repo / "scripts" / "plugin-deploy.py", "broken_contract_deploy")
+        self.assertIsNone(deploy.prompt_installer_contract())
+        result, report = self.status_json()
+        self.assertEqual(result.returncode, 1)
+        ph = next(p for p in report["plugins"] if p["name"] == "prompt-history-bar")
+        self.assertTrue(any(c["state"] == "error" and "contract" in c["detail"] for c in ph["channels"]))
+        before = self.snapshot()
+        update = self.run_script("update", "--dry-run", "prompt-history-bar")
+        self.assertEqual(update.returncode, 1)
+        self.assertIn("contract", update.stderr)
+        self.assertEqual(before, self.snapshot())
+
+    def test_documented_agent_run_paths_match_stable_runner(self):
+        deploy = load_module(SCRIPT, "real_deploy")
+        expected = deploy.STABLE_REPO + "/plugins/agent-delegate/scripts/agent-run"
+        files = [REAL_REPO / "DEPLOYMENT.md", REAL_REPO / "CLAUDE.md"]
+        files += sorted((REAL_REPO / "plugins" / "agent-delegate").rglob("*.md"))
+        pattern = re.compile(r"(?:~/|/)[^\s`\"']*agent-delegate/scripts/agent-run")
+        found = []
+        for path in files:
+            if not path.is_file():
+                continue
+            for match in pattern.finditer(path.read_text(encoding="utf-8")):
+                found.append((str(path.relative_to(REAL_REPO)), match.group(0)))
+        self.assertTrue(found)
+        self.assertEqual([(path, value) for path, value in found if value != expected], [])
 
 
 if __name__ == "__main__":

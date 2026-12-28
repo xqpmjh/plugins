@@ -17,15 +17,15 @@ The user's task is the argument to this skill. Follow the contract in the
 
 - Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
   never inline a multi-line, backtick or `$` prompt in the shell command.
-- Setup prerequisite: DSH matching the vendored connector's `engines.dsh` range
-  (`^0.3.0-rc.1 || ^0.4.0-alpha.1`), the vendored connector installed in
+- Setup prerequisite: DSH and Node.js matching the vendored connector's `engines` in
+  `vendor/dsh-qwenwork-connect/package.json`, the vendored connector installed in
   the `headless` profile, a logged-in QwenWork CLI credential file, and `agent-default-model`
   set to a QwenWork model in the headless profile. See the plugin README section "QwenWork via
   DSH". Do not attempt login or profile edits from inside Claude Code's Bash sandbox.
 - The model/provider comes from the headless profile; the adapter rejects `-m/-r/-t`.
   `... agent-run -a dsh --list-models` lists model IDs for the logged-in account (set
   `QWENWORK_SITE=intl` for the international site).
-- Permissions: `-P workspace-write` (default) or `-P read-only`; anything else is rejected.
+- Permissions: run `... agent-run --list-agents` for the default; `-P workspace-write` or `-P read-only` are accepted, anything else is rejected.
   DSH headless is invoked with `--approval-policy never`, so actions needing manual approval are
   refused.
 - Before spending, `--dry-run` prints the resolved command, stdin text and costs nothing.

@@ -10,8 +10,13 @@ set -uo pipefail
 FORCE=0
 [ "${1:-}" = "--force" ] && FORCE=1
 
-DATA=${CLAUDE_PLUGIN_DATA:-${HOME:-}/.claude/plugins/data/sensitive-info-guard}
-OUT=${SIG_DENYLIST:-$DATA/denylist.txt}
+SCRIPT_DIR=$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd)
+if [ ! -r "$SCRIPT_DIR/paths.sh" ]; then
+  echo "missing shared path helper: $SCRIPT_DIR/paths.sh" >&2
+  exit 1
+fi
+. "$SCRIPT_DIR/paths.sh"
+OUT=$DENYLIST
 
 if [ -f "$OUT" ] && [ "$FORCE" != 1 ]; then
   echo "denylist already exists: $OUT" >&2

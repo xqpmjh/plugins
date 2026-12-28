@@ -23,21 +23,20 @@ The user's task is the argument to this skill. Follow the contract in the
   the TUI before running headless calls. Run only one `codebuddy` process at a time (TUI and headless
   calls share a rotating refresh token and can desynchronize each other); the WorkBuddy desktop app
   itself may stay open.
-- The adapter pins `CODEBUDDY_BASE_URL=https://www.codebuddy.cn/v2` by default to avoid the CN
-  AuthRefresh cross-site 401 (login domain `www.codebuddy.cn` vs product endpoint
-  `copilot.tencent.com`), which can also revoke the shared session and log out the WorkBuddy desktop
-  app. Override with `CODEBUDDY_BASE_URL` in the environment (or `~/.codebuddy/settings.json` `env`)
-  for international or enterprise deployments.
-- Defaults: model `hy4.1-flash` and effort `high`; override with `-m <id>` and
-  `-r minimal|low|medium|high|xhigh|max`. Model priority: the latest free hy-series model first
-  (`hy4.1-flash` currently reports 0 credits); second choice is `deepseek-v4.1-flash` (observed to
-  spend credits). `... agent-run -a workbuddy --list-models` lists the models from `codebuddy --help`
-  and is authoritative.
-- Permissions: `-P dont_ask` (default; `--permission-mode dontAsk`; headless runs deny actions that
+- The adapter pins `CODEBUDDY_BASE_URL` to the CN login site by default to avoid the AuthRefresh
+  cross-site 401 (see the plugin README for the exact endpoint and the WorkBuddy desktop logout
+  risk). Override with `CODEBUDDY_BASE_URL` in the environment (or `~/.codebuddy/settings.json`
+  `env`) for international or enterprise deployments.
+- Use the adapter defaults (`... agent-run --list-agents` prints model, effort and
+  permission); override with `-m <id>` and `-r minimal|low|medium|high|xhigh|max`. Prefer the
+  latest free hy-series model offered by `--list-models` when available; check reported credits
+  before assuming a model is free. `... agent-run -a workbuddy --list-models` lists the models
+  from `codebuddy --help` and is authoritative.
+- Permissions: `-P dont_ask` (`--permission-mode dontAsk`; headless runs deny actions that
   need approval, so writes are refused), `-P accept_edits` (`--permission-mode acceptEdits`; file
   edits allowed), or `-P always_allow` (`--dangerously-skip-permissions`; only when the user
   explicitly asks for full-access permission in this request; HIGH/CRITICAL actions remain
-  approval-gated). Anything else is rejected.
+  approval-gated); anything else is rejected. The default is printed by `--list-agents`.
 - Before spending, `--dry-run` prints the resolved command and costs nothing.
   `... agent-run -a workbuddy --credits` shows history/estimate and reports balance unavailable
   (`codebuddy` has no balance command; the CodeBuddy/WorkBuddy app or account page shows remaining

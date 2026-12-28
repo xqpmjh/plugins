@@ -162,6 +162,35 @@ out=$(SIG_DENYLIST="$ideny" bash "$init" --force 2>&1); rc=$?
 expect_eq "init --force rc" "$rc" 0
 expect_eq "init --force mode" "$(stat -f %Lp "$ideny" 2>/dev/null)" 600
 
+# Both scripts resolve the same default denylist path when no override is set.
+dhome="${TOP}/default-home"
+mkdir -p "$dhome"
+out=$(CLAUDE_PLUGIN_DATA='' SIG_DENYLIST='' HOME="$dhome" bash "$init" 2>&1); rc=$?
+default_deny="$dhome/.claude/plugins/data/sensitive-info-guard/denylist.txt"
+expect_eq "default init rc" "$rc" 0
+if [ -f "$default_deny" ]; then ok; else bad "default init wrote no file at the shared path"; fi
+printf 'own-login\t%s\n' "$LITERAL" >"$default_deny"
+chmod 600 "$default_deny"
+r=$(newrepo default-path)
+printf 'default path %s\n' "$LITERAL" >"$r/default.md"
+(cd "$r" && git add default.md && git commit -q -m add-default)
+out=$(printf '{"tool_name":"Bash","tool_input":{"command":"git commit -m x"},"cwd":"%s"}' "$r" \
+  | CLAUDE_PLUGIN_DATA='' SIG_DENYLIST='' HOME="$dhome" "$HOOK" 2>&1); rc=$?
+expect_eq "default path scan rc" "$rc" 2
+expect_contains "default path scan rule" "$out" "own-login"
+
+# A missing shared path helper must not turn a clean skip into a hook error.
+r=$(newrepo missinghelper)
+printf 'x %s y\n' "$LITERAL" >"$r/x.md"
+(cd "$r" && git add x.md && git commit -q -m x)
+broken="${TOP}/broken-scripts"
+mkdir -p "$broken"
+cp "${HERE}/../scripts/scan.sh" "$broken/scan.sh"
+out=$(printf '{"tool_input":{"command":"git commit -m x"},"cwd":"%s"}' "$r" \
+  | bash "$broken/scan.sh" 2>&1); rc=$?
+expect_eq "missing paths helper rc" "$rc" 0
+expect_empty "missing paths helper output" "$out"
+
 # --- 11. commit scanned from a subdirectory ---------------------------------
 r=$(newrepo subdir)
 mkdir -p "$r/pkg"

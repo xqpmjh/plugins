@@ -22,15 +22,15 @@ The user's task is the argument to this skill. Follow the contract in the
   unless the package is allowlisted) and logged in (`doubao login`; check with `doubao auth status --verify`). Its login store is separate
   from the DoubaoWork desktop app's session, but when signed in to the same Doubao account it uses that same account (the desktop app shows the quota only in its UI). Do not attempt install or login from inside Claude Code's Bash
   sandbox.
-- Defaults: model `person-deepseek-v4-1-flash-261017` (DeepSeek V4.1 Flash) and effort `high`;
-  override with `-m <id or unique name>` and `-r none|minimal|low|medium|high|xhigh|max`
+- Use the adapter defaults (`... agent-run --list-agents` prints model, effort and
+  permission); override with `-m <id or unique name>` and `-r none|minimal|low|medium|high|xhigh|max`
   (subject to the model's supported values).
   `... agent-run -a doubao --list-models` lists the models and efforts available to the logged-in
   account (authoritative).
-- Permissions: `-P ask_risky` (default) or `-P always_allow`; anything else is rejected.
-  Headless runs have no approval channel, so under `ask_risky` actions that need confirmation are
-  denied/refused; use `-P always_allow` only when the user explicitly asks for full-access
-  permission in this request.
+- Permissions: run `... agent-run --list-agents` for the default mode; `-P always_allow`
+  is the only override accepted. Headless runs have no approval channel, so under the default
+  permission mode actions that need confirmation are denied/refused; use `-P always_allow` only
+  when the user explicitly asks for full-access permission in this request.
 - Before spending, `--dry-run` prints the resolved command, stdin text and costs nothing.
   `... agent-run -a doubao --credits` shows the history estimate and reports balance unavailable:
   the Doubao CLI has no quota command. The DoubaoWork desktop app shows the same account's quota

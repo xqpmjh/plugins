@@ -15,9 +15,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-RUNTIME_REL = Path("statusline") / "prompt-history-bar"
+RUNTIME_REL = "statusline/prompt-history-bar"
 COPY_RUNTIME = ("statusline.py", "history_bar.py", "entries.py", "transcript.py", "peers.py", "settings_helper.py")
 LANG_OPTIONS = ("en", "zh")
+STATUSLINE_FLAGS = (
+    ("CLAUDE_HISTORY_LANG", "--lang", None),
+    ("CLAUDE_HISTORY_PASTE", "--paste", "1"),
+    ("CLAUDE_HISTORY_SCOPE", "--session", "session"),
+)
 
 USAGE = """Prompt History Bar installer
 
@@ -110,12 +115,16 @@ def parse_args(argv: list[str]) -> dict:
 
 def build_command(python: str, script: Path, opts: dict) -> str:
     command = "%s %s" % (shlex.quote(python), shlex.quote(str(script)))
-    if opts["lang"] != "en":
-        command = "CLAUDE_HISTORY_LANG=%s %s" % (shlex.quote(opts["lang"]), command)
-    if opts["paste"]:
-        command = "CLAUDE_HISTORY_PASTE=1 " + command
-    if opts["session"]:
-        command = "CLAUDE_HISTORY_SCOPE=session " + command
+    defaults = {flag: expected for _env_name, flag, expected in STATUSLINE_FLAGS}
+    values = {
+        "--lang": shlex.quote(opts["lang"]) if opts["lang"] != "en" else "",
+        "--paste": defaults["--paste"] if opts["paste"] else "",
+        "--session": defaults["--session"] if opts["session"] else "",
+    }
+    for env_name, flag, _expected in STATUSLINE_FLAGS:
+        value = values[flag]
+        if value:
+            command = "%s=%s %s" % (env_name, value, command)
     return command
 
 
