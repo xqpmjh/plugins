@@ -421,5 +421,41 @@ out=$(run_hook "$r" "git push origin --delete main && echo 'unterminated"); rc=$
 expect_eq "parse failure fallback rc" "$rc" 2
 expect_contains "parse failure fallback names file" "$out" "parse-leak.txt"
 
+# --- 27. ANSI-C quoted refspec and @ destination are resolved ----------------
+r=$(newrepo push-ansi)
+bare="${TOP}/origin-ansi.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >ansi-leak.txt \
+  && git add ansi-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin \$'\\\\x6fther'"); rc=$?
+expect_eq "ansi-quoted refspec rc" "$rc" 2
+expect_contains "ansi-quoted refspec names file" "$out" "ansi-leak.txt"
+
+r=$(newrepo push-at)
+bare="${TOP}/origin-at.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >at-leak.txt \
+  && git add at-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null)
+out=$(run_hook "$r" "git push origin @"); rc=$?
+expect_eq "at refspec rc" "$rc" 2
+expect_contains "at refspec names file" "$out" "at-leak.txt"
+
+# --- 28. heredoc bodies are not parsed as commands ---------------------------
+r=$(newrepo push-heredoc)
+bare="${TOP}/origin-heredoc.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >heredoc-leak.txt \
+  && git add heredoc-leak.txt && git commit -q -m leak && git push -q origin other \
+  && git switch -q main)
+out=$(run_hook "$r" "cat <<'EOF'\ngit push origin other\nEOF\ngit push origin main"); rc=$?
+expect_eq "heredoc body ignored rc" "$rc" 0
+expect_empty "heredoc body ignored output" "$out"
+out=$(run_hook "$r" "cat <<'EOF'\nignored\nEOF\ngit push origin other"); rc=$?
+expect_eq "heredoc post-command rc" "$rc" 2
+expect_contains "heredoc post-command names file" "$out" "heredoc-leak.txt"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

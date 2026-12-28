@@ -60,39 +60,63 @@ def git(prefix, *args):
         return None
 
 
+ANSI_SIMPLE = {
+    "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n",
+    "r": "\r", "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?",
+}
+
+
+def decode_ansi(body):
+    out, k = [], 0
+    while k < len(body):
+        c = body[k]
+        if c != "\\":
+            out.append(c)
+            k += 1
+            continue
+        k += 1
+        if k >= len(body):
+            break
+        e = body[k]
+        k += 1
+        if e in ANSI_SIMPLE:
+            out.append(ANSI_SIMPLE[e])
+        elif e in "01234567":
+            digits = e
+            while k < len(body) and len(digits) < 3 and body[k] in "01234567":
+                digits += body[k]
+                k += 1
+            out.append(chr(int(digits, 8) & 0xff))
+        elif e in ("x", "u", "U"):
+            limit = {"x": 2, "u": 4, "U": 8}[e]
+            digits = ""
+            while k < len(body) and len(digits) < limit and body[k] in "0123456789abcdefABCDEF":
+                digits += body[k]
+                k += 1
+            try:
+                out.append(chr(int(digits, 16)) if digits else e)
+            except ValueError:
+                out.append(e)
+        elif e == "c" and k < len(body):
+            out.append(chr(ord(body[k].upper()) & 0x1f))
+            k += 1
+        else:
+            out.append("\\" + e)
+    return "".join(out)
+
+
 def split_commands(text):
-    parts, cur, quote, esc, ansi = [], [], None, False, False
+    parts, cur, quote, esc = [], [], None, False
+    heredocs = []
+    bad = False
     i, n = 0, len(text)
-
-    def skip_target(pos):
-        while pos < n and text[pos] in " \t\r":
-            pos += 1
-        if pos >= n or text[pos] in "\n;|&()<>":
-            return pos
-        tq, te = None, False
-        while pos < n:
-            c = text[pos]
-            if te:
-                te = False
-            elif c == "\\" and tq != "'":
-                te = True
-            elif tq:
-                if c == tq:
-                    tq = None
-            elif c in ("'", '"'):
-                tq = c
-            elif c in " \t\r\n;|&()<>":
-                break
-            pos += 1
-        return pos
-
     while i < n:
         ch = text[i]
         if esc:
             cur.append(ch)
             esc = False
             i += 1
-        elif ch == "\\" and (quote != "'" or ansi):
+        elif ch == "\\" and quote != "'":
             cur.append(ch)
             esc = True
             i += 1
@@ -100,13 +124,27 @@ def split_commands(text):
             cur.append(ch)
             if ch == quote:
                 quote = None
-                ansi = False
             i += 1
-        elif ch == "$" and i + 1 < n and text[i + 1] in ("'", '"'):
-            quote = text[i + 1]
-            ansi = quote == "'"
-            cur.append(quote)
+        elif ch == "$" and i + 1 < n and text[i + 1] == "$":
+            cur.append("$$")
             i += 2
+        elif ch == "$" and i + 1 < n and text[i + 1] == "'":
+            j = i + 2
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == "'":
+                    break
+                j += 1
+            if j >= n:
+                bad = True
+                i = n
+                continue
+            cur.append(shlex.quote(decode_ansi(text[i + 2:j])))
+            i = j + 1
+        elif ch == "$" and i + 1 < n and text[i + 1] == '"':
+            i += 1
         elif ch in ("'", '"'):
             quote = ch
             cur.append(ch)
@@ -118,15 +156,63 @@ def split_commands(text):
             if j < len(cur) and (j == 0 or cur[j - 1].isspace()):
                 del cur[j:]
             if ch == "&":
+                op = "&>"
                 i += 2
             else:
+                start = i
                 i += 1
                 while i < n and text[i] in "<>&|":
                     i += 1
-            i = skip_target(i)
+                op = text[start:i]
+            while i < n and text[i] in " \t\r":
+                i += 1
+            tstart = i
+            if i < n and text[i] not in "\n;|&()<>":
+                tq, te = None, False
+                while i < n:
+                    c = text[i]
+                    if te:
+                        te = False
+                    elif c == "\\" and tq != "'":
+                        te = True
+                    elif tq:
+                        if c == tq:
+                            tq = None
+                    elif c in ("'", '"'):
+                        tq = c
+                    elif c in " \t\r\n;|&()<>":
+                        break
+                    i += 1
+                if tq or te:
+                    bad = True
+                if op in ("<<", "<<-"):
+                    raw = text[tstart:i]
+                    delim = raw.replace("\\", "").replace("'", "").replace('"', "")
+                    heredocs.append((delim, op == "<<-"))
+            elif op in ("<<", "<<-"):
+                bad = True
         elif ch in "\n;|&()":
             parts.append("".join(cur))
             cur = []
+            if ch == "\n" and heredocs:
+                i += 1
+                while heredocs:
+                    delim, strip_tabs = heredocs.pop(0)
+                    found = False
+                    while i < n:
+                        end = text.find("\n", i)
+                        if end == -1:
+                            end = n
+                        line = text[i:end].rstrip("\r")
+                        if strip_tabs:
+                            line = line.lstrip("\t")
+                        i = end + 1 if end < n else n
+                        if line == delim:
+                            found = True
+                            break
+                    if not found:
+                        bad = True
+                continue
             while i + 1 < n and text[i + 1] in "\n;|&()":
                 i += 1
             i += 1
@@ -138,13 +224,14 @@ def split_commands(text):
             cur.append(ch)
             i += 1
     parts.append("".join(cur))
-    return parts
+    return parts, bad
 
 
 cmd = os.environ.get("SIG_CMD", "")
+parts, split_bad = split_commands(cmd)
 pushes = []
-parse_failed = False
-for seg in split_commands(cmd):
+parse_failed = split_bad
+for seg in parts:
     try:
         words = shlex.split(seg, posix=True)
     except ValueError:
@@ -194,12 +281,14 @@ for seg in split_commands(cmd):
 
 
 def dest_name(dst, current):
+    if dst in ("HEAD", "@"):
+        return current
     if dst.startswith("refs/heads/"):
         return dst[len("refs/heads/"):]
     if dst.startswith("refs/"):
         return None
-    if dst == "HEAD":
-        return current
+    if dst.startswith("heads/"):
+        return dst[len("heads/"):]
     return dst or None
 
 
@@ -229,7 +318,7 @@ def outgoing_base(prefix, tip_ref, updated_refs, remote):
         return "%s..%s" % (EMPTY_TREE, tip_ref)
     commits = [line.strip() for line in rl.stdout.splitlines() if line.strip()]
     if not commits:
-        return "%s..%s" % (tip_ref, tip_ref)
+        return None
     par = git(prefix, "rev-parse", "--verify", "--quiet", commits[-1] + "^")
     base = par.stdout.strip() if par is not None and par.returncode == 0 and par.stdout.strip() else EMPTY_TREE
     return "%s..%s" % (base, tip_ref)
@@ -276,16 +365,25 @@ for prefix, remote, remote_ok, src, ref in work:
                 out.append("range\t%s@{1}..%s" % (ref, ref))
                 tip_ref = ref
             else:
-                out.append("range\t%s" % outgoing_base(prefix, ref, updated_refs, remote))
-                tip_ref = ref
+                rng = outgoing_base(prefix, ref, updated_refs, remote)
+                if rng is None:
+                    fallback = True
+                else:
+                    out.append("range\t%s" % rng)
+                    tip_ref = ref
     if tip_ref is None:
         src_res = git(prefix, "rev-parse", "--verify", "--quiet", src)
         if src_res is not None and src_res.returncode == 0:
             if remote_ok:
-                out.append("range\t%s" % outgoing_base(prefix, src, updated_refs, remote))
+                rng = outgoing_base(prefix, src, updated_refs, remote)
+                if rng is None:
+                    fallback = True
+                else:
+                    out.append("range\t%s" % rng)
+                    tip_ref = src
             else:
                 out.append("range\t%s..%s" % (EMPTY_TREE, src))
-            tip_ref = src
+                tip_ref = src
     if tip_ref is None:
         fallback = True
         continue
