@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import os, shlex, subprocess, sys
+import os, shlex, subprocess, sys, time
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
@@ -7,6 +7,13 @@ EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 def git(prefix, *args):
     try:
         return subprocess.run(["git"] + prefix + list(args), capture_output=True, text=True)
+    except OSError:
+        return None
+
+
+def git_input(prefix, args, text):
+    try:
+        return subprocess.run(["git"] + prefix + list(args), input=text, capture_output=True, text=True)
     except OSError:
         return None
 
@@ -117,29 +124,27 @@ def ref_targets(prefix, patterns):
     return targets
 
 
-def remote_branch_tips(prefix, remote):
-    tips = []
-    res = git(prefix, "for-each-ref", "--format=%(refname)", "refs/remotes/%s/" % remote)
+def tags_not_on_remote(prefix, remote, oids):
+    if not oids:
+        return set()
+    res = git_input(prefix, ["rev-list", "--stdin", "--not", "--remotes=%s" % remote],
+                    "\n".join(oids) + "\n")
     if res is None or res.returncode != 0:
-        return tips
-    for ref in res.stdout.splitlines():
-        ref = ref.strip()
-        if not ref or ref.endswith("/HEAD") or not safe_arg(ref):
-            continue
-        oid = resolve_commit(prefix, ref)
-        if oid and oid not in tips:
-            tips.append(oid)
-    return tips
+        return set(oids)
+    return {line.strip() for line in res.stdout.splitlines() if is_oid(line.strip())}
 
 
-def reachable(prefix, oid, tips):
+def merged_tags(prefix, tips):
+    names = set()
     for tip in tips:
-        if oid == tip:
-            return True
-        res = git(prefix, "merge-base", "--is-ancestor", oid, tip)
-        if res is not None and res.returncode == 0:
-            return True
-    return False
+        res = git(prefix, "for-each-ref", "--merged=" + tip, "--format=%(refname)", "refs/tags")
+        if res is None or res.returncode != 0:
+            continue
+        for line in res.stdout.splitlines():
+            line = line.strip()
+            if line:
+                names.add(line)
+    return names
 
 
 def effective_remote(prefix, current):
@@ -455,6 +460,8 @@ def mark_fallback(repo=None):
 
 
 MAX_ENUMERATED = 50
+ENUM_TIME_BUDGET = 5.0
+enum_deadline = time.monotonic() + ENUM_TIME_BUDGET
 enum_incomplete = False
 
 for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
@@ -469,24 +476,19 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
         continue
     current_res = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
     current = current_res.stdout.strip() if current_res is not None and current_res.returncode == 0 else None
-    had_repo_opt = repo_opt is not None
-    if had_repo_opt:
-        remote = repo_opt
-        specs = list(pos)
+    if pos:
+        remote = pos[0]
+        specs = pos[1:]
     else:
-        remote = pos[0] if len(pos) >= 1 else None
-        specs = pos[1:] if len(pos) >= 2 else []
+        remote = repo_opt
+        specs = []
     if remote is not None and (not remote or remote.startswith("-") or not safe_arg(remote)):
         mark_fallback(repo)
         remote = None
         specs = []
-    if remote is None and unsupported and not had_repo_opt:
+    if remote is None and unsupported:
         remote = effective_remote(prefix, current)
-    if had_repo_opt:
-        if not specs and not unsupported:
-            mark_fallback(repo)
-            continue
-    elif len(pos) < 2 and not unsupported:
+    if not specs and not unsupported:
         mark_fallback(repo)
         continue
     remote_ok = False
@@ -529,10 +531,10 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
                 head = resolve_commit(prefix, "HEAD")
                 if head and head not in tips:
                     tips.append(head)
+            merged = merged_tags(prefix, tips)
             for ref, oid, objtype in ref_targets(prefix, ["refs/tags"]):
-                if objtype == "tag" and reachable(prefix, oid, tips):
+                if objtype == "tag" and ref in merged:
                     tags.append((ref, oid, objtype))
-        remote_tips = remote_branch_tips(prefix, remote) if remote_ok else []
         kept_branches = []
         for ref, oid, _ in branches:
             name = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
@@ -543,14 +545,12 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
                 if is_oid(prev_oid) and prev_oid == oid:
                     continue
             kept_branches.append((name, oid))
-        kept_tags = []
-        for ref, oid, _ in tags:
-            if remote_ok and remote_tips and reachable(prefix, oid, remote_tips):
-                continue
-            kept_tags.append((ref, oid))
+        tag_oids = [oid for _, oid, _ in tags]
+        new_tag_oids = tags_not_on_remote(prefix, remote, tag_oids) if remote_ok else set(tag_oids)
+        kept_tags = [(ref, oid) for ref, oid, _ in tags if oid in new_tag_oids]
         branch_count = 0
         for name, oid in kept_branches:
-            if branch_count >= MAX_ENUMERATED:
+            if branch_count >= MAX_ENUMERATED or time.monotonic() > enum_deadline:
                 enum_incomplete = True
                 break
             if remote_ok:
@@ -562,7 +562,7 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
             branch_count += 1
         tag_count = 0
         for ref, oid in kept_tags:
-            if tag_count >= MAX_ENUMERATED:
+            if tag_count >= MAX_ENUMERATED or time.monotonic() > enum_deadline:
                 enum_incomplete = True
                 break
             work.append((prefix, repo, remote, remote_ok, oid, None, True))

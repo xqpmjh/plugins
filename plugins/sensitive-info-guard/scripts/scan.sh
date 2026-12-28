@@ -302,7 +302,16 @@ for repo in "${SCAN_REPOS[@]}"; do
   done <<<"$files"
 done
 
-[ -s "$TMP/map" ] || exit 0
+if [ ! -s "$TMP/map" ]; then
+  if [ "$PUSH_INCOMPLETE" = 1 ]; then
+    {
+      echo "sensitive-info-guard: $MODE scan incomplete. Not all pushed refs were scanned."
+      echo "The enumerated target cap was reached; review the remaining pushed refs manually."
+    } >&2
+    exit 2
+  fi
+  exit 0
+fi
 
 # --- deterministic layer 1: owner-supplied literals -------------------------
 # Format: <label><TAB><literal>. A line without a tab is skipped, because the label is

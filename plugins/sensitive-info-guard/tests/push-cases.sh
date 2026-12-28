@@ -316,12 +316,18 @@ git init -q --bare "$bare"
 (cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
 (cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >repo-opt-leak.txt \
   && git add repo-opt-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null && git switch -q main)
-out=$(run_hook "$r" "git push --repo origin other"); rc=$?
-expect_eq "--repo push rc" "$rc" 2
-expect_contains "--repo push names file" "$out" "repo-opt-leak.txt"
-out=$(run_hook "$r" "git push --repo=origin other"); rc=$?
-expect_eq "--repo= push rc" "$rc" 2
-expect_contains "--repo= push names file" "$out" "repo-opt-leak.txt"
+out=$(run_hook "$r" "git push --repo=ignored origin other"); rc=$?
+expect_eq "--repo= ignored push rc" "$rc" 2
+expect_contains "--repo= ignored push names file" "$out" "repo-opt-leak.txt"
+rng=$(cd "$r" && SIG_CMD="git push --repo=ignored origin other" python3 -I "$HERE/../scripts/push_targets.py" 2>/dev/null |
+  awk -F'\t' '$1 == "range" { print $3; exit }')
+case "$rng" in
+  4b825dc642cb6eb9a060e54bf8d69288fbee4904..*) bad "--repo= ignored treated origin as destination: got empty-tree range [$rng]" ;;
+  *) ok ;;
+esac
+out=$(run_hook "$r" "git push --repo ignored origin other"); rc=$?
+expect_eq "--repo ignored push rc" "$rc" 2
+expect_contains "--repo ignored push names file" "$out" "repo-opt-leak.txt"
 
 # --- 38. an unconfigured --repo still enumerates refs for fallback scan ------
 r=$(newrepo push-repo-unconfigured)
@@ -338,3 +344,10 @@ git init -q --bare "$bare"
 out=$(run_hook "$r" "git push origin --all"); rc=$?
 expect_eq "enumerated cap rc" "$rc" 2
 expect_contains "enumerated cap report" "$out" "Not all pushed refs were scanned"
+
+r=$(newrepo push-enum-empty)
+(cd "$r" && git checkout -q --orphan blank && git rm -rqf . && git commit -q --allow-empty -m blank \
+  && git branch -D main -q && for i in $(seq 1 51); do git branch "e$i"; done)
+out=$(run_hook "$r" "git push --repo /nonexistent/x.git --all"); rc=$?
+expect_eq "enumerated cap empty scan rc" "$rc" 2
+expect_contains "enumerated cap empty scan report" "$out" "Not all pushed refs were scanned"
