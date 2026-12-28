@@ -9,6 +9,7 @@ from agent_state_running import numeric
 BALANCE_HINTS = {
     "qoder": "qoderclicn has no balance command; remaining Qoder Credits are shown in the Qoder CN app / qoder.cn usage page",
     "doubao": "doubao CLI has no quota command; the DoubaoWork desktop app (same account) shows remaining quota only in its UI",
+    "workbuddy": "codebuddy CLI has no balance command; remaining credits are shown in the CodeBuddy/WorkBuddy app or account page (the result JSON reports per-run credits and per-model quota percent only)",
 }
 
 

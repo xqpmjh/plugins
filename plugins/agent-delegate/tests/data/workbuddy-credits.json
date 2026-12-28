@@ -1,0 +1,31 @@
+[
+  {
+    "type": "message",
+    "role": "user",
+    "content": [{"type": "text", "text": "只回答 pong"}],
+    "timestamp": 9999999999000
+  },
+  {
+    "type": "message",
+    "role": "assistant",
+    "providerData": {
+      "model": "deepseek-v4.1-flash",
+      "requestModelId": "deepseek-v4.1-flash",
+      "rawUsage": {"credit": 1, "quota": {"model": "deepseek-v4.1-flash", "percent": 2, "reset_at": "1798455947"}}
+    },
+    "content": [{"type": "text", "text": "pong"}],
+    "timestamp": 9999999999300
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "result": "pong",
+    "session_id": "wb-cred-1",
+    "duration_ms": 1427,
+    "duration_api_ms": 1427,
+    "num_turns": 3,
+    "total_cost_usd": 0,
+    "permission_denials": []
+  }
+]

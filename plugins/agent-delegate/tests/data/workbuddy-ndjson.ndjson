@@ -1,0 +1,2 @@
+{"type":"message","role":"assistant","providerData":{"model":"hy4.1-flash-free","requestModelId":"hy4.1-flash","rawUsage":{"credit":0}},"timestamp":9999999999000}
+{"type":"result","subtype":"success","is_error":false,"result":"pong-ndjson","session_id":"wb-sess-ndjson","duration_ms":1000,"duration_api_ms":999,"num_turns":2,"total_cost_usd":0}

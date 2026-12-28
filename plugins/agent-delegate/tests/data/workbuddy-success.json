@@ -1,0 +1,47 @@
+[
+  {
+    "type": "message",
+    "role": "user",
+    "content": [{"type": "text", "text": "只回答 pong"}],
+    "timestamp": 9999999999000
+  },
+  {
+    "type": "reasoning",
+    "providerData": {"model": "hy4.1-flash-free"},
+    "content": "pong",
+    "timestamp": 9999999999100
+  },
+  {
+    "type": "message",
+    "role": "assistant",
+    "providerData": {
+      "model": "hy4.1-flash-free",
+      "requestModelId": "hy4.1-flash",
+      "requestModelName": "Hy4.1 flash",
+      "rawUsage": {
+        "credit": 0,
+        "quota": {"model": "hy4.1-flash", "percent": 11, "reset_at": "1798455947", "shared_models": []}
+      }
+    },
+    "content": [{"type": "text", "text": "pong-fixture-wb9"}],
+    "timestamp": 9999999999200
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "result": "pong-fixture-wb9",
+    "session_id": "wb-sess-1",
+    "duration_ms": 2100,
+    "duration_api_ms": 2099,
+    "num_turns": 3,
+    "total_cost_usd": 0,
+    "usage": {
+      "input_tokens": 26811,
+      "output_tokens": 33,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024
+    },
+    "permission_denials": []
+  }
+]

@@ -21,6 +21,8 @@ with open(sys.argv[1], "w", encoding="utf-8") as f:
                         "ok": True, "credits_run": None}) + "\n")
     f.write(json.dumps({"ts": "2026-12-20T10:00:00Z", "agent": "doubao", "label": "b1",
                         "ok": True, "credits_run": None}) + "\n")
+    f.write(json.dumps({"ts": "2026-12-28T10:00:00Z", "agent": "workbuddy", "label": "w1",
+                        "ok": True, "credits_run": 0}) + "\n")
 PY
 out="$(AGENT_DELEGATE_STATE_DIR="$STATE_CR" "$RUN" -a qoder --credits --json)"
 rc=$?
@@ -53,10 +55,12 @@ python3 -I - "$out" <<'PY' && ok || bad "credits all adapters"
 import json, sys
 d = json.loads(sys.argv[1])
 agents = {a["agent"]: a for a in d["agents"]}
-assert set(agents) == {"qoder", "dsh", "doubao"}, sorted(agents)
+assert set(agents) == {"qoder", "dsh", "doubao", "workbuddy"}, sorted(agents)
 assert agents["qoder"]["history"]["runs"] == 11
 assert agents["dsh"]["balance"]["available"] is False
 assert agents["doubao"]["balance"]["available"] is False
+assert agents["workbuddy"]["balance"]["available"] is False
+assert "codebuddy CLI has no balance command" in agents["workbuddy"]["balance"]["error"]
 PY
 if command -v node >/dev/null 2>&1; then
   out="$(AGENT_DELEGATE_STATE_DIR="$STATE_CR" "$RUN" -a dsh --credits --json)"
@@ -92,7 +96,7 @@ mkdir -p "$STATE_AUTO"
 printf '%s\n' '{"ts":"2026-12-26T10:00:00Z","agent":"qoder","ok":true}' \
   '{"ts":"2026-12-20T10:00:00Z","agent":"doubao","ok":true}' > "$STATE_AUTO/runs.jsonl"
 env_auto=(DSH_BIN="$TOP/no-such-dsh" QODERCLICN_BIN="$STUB" DOUBAO_BIN="$DOUBAO_STUB" \
-  AGENT_DELEGATE_STATE_DIR="$STATE_AUTO")
+  CODEBUDDY_BIN="$TOP/no-such-codebuddy" AGENT_DELEGATE_STATE_DIR="$STATE_AUTO")
 out="$(env "${env_auto[@]}" FAKE_DOUBAO_JSON="$DOUBAO_OK" FAKE_DOUBAO_ARGS_FILE="$TOP/args-auto-db" \
   FAKE_DOUBAO_STDIN_FILE="$TOP/stdin-auto-db" \
   "$RUN" -a auto -w "$FIXTURES" -l auto-lru-1 -- "auto task")"

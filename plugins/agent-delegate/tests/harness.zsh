@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Shared harness for tests/cases/*.sh: paths, assertions, temp dir and CLI stubs (qoderclicn, dsh, doubao).
+# Shared harness for tests/cases/*.sh: paths, assertions, temp dir and CLI stubs (qoderclicn, dsh, doubao, codebuddy).
 set -u
 
 HERE="${${(%):-%x}:A:h}"
@@ -69,6 +69,23 @@ cat > "$FAKE_DOUBAO_STDIN_FILE"
 exit "${FAKE_DOUBAO_EXIT:-0}"
 STUB_EOF
 chmod +x "$DOUBAO_STUB"
+
+# Fake codebuddy: records argv, CODEBUDDY_BASE_URL and stdin, replays help or JSON.
+CODEBUDDY_STUB="${TOP}/fake-codebuddy"
+cat >"$CODEBUDDY_STUB" <<'STUB_EOF'
+#!/bin/zsh
+printf '%s\n' "$@" > "$FAKE_CODEBUDDY_ARGS_FILE"
+[[ -n "${FAKE_CODEBUDDY_BASE_URL_FILE:-}" ]] && print -r -- "${CODEBUDDY_BASE_URL:-}" > "$FAKE_CODEBUDDY_BASE_URL_FILE"
+if [[ "${1:-}" == "--help" ]]; then
+  print -r -- "  --model <model>  Model for the current session. Please provide the model ID. Currently supported: (hy4.1-flash, deepseek-v4.1-flash, hy4.1-flash-paid, deepseek-v4-pro)"
+  exit "${FAKE_CODEBUDDY_EXIT:-0}"
+fi
+cat > "$FAKE_CODEBUDDY_STDIN_FILE"
+[[ -n "${FAKE_CODEBUDDY_STDERR:-}" ]] && print -u2 -r -- "$FAKE_CODEBUDDY_STDERR"
+[[ -n "${FAKE_CODEBUDDY_JSON:-}" ]] && print -r -- "$FAKE_CODEBUDDY_JSON"
+exit "${FAKE_CODEBUDDY_EXIT:-0}"
+STUB_EOF
+chmod +x "$CODEBUDDY_STUB"
 
 # Print counts (or append them for tests/run.sh) and exit nonzero on failure.
 finish() {
