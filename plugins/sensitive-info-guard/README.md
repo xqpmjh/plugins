@@ -97,9 +97,10 @@ Three cases stop and hand the decision back: sensitive personal information (PIP
 ```
 bash tests/run.sh
 shellcheck -S warning scripts/scan.sh scripts/init-denylist.sh scripts/paths.sh tests/run.sh
+python3 -m py_compile scripts/push_targets.py
 claude plugin validate .
 ```
 
-`tests/run.sh` builds throwaway repositories under `$TMPDIR`, uses its own denylist, and asserts that a matched value never appears in the output. The betterleaks case is skipped when that binary is absent.
+`tests/run.sh` (with push-mode sections sourced from `tests/push-cases.sh`) builds throwaway repositories under `$TMPDIR`, uses its own denylist, and asserts that a matched value never appears in the output. The betterleaks case is skipped when that binary is absent.
 
 Environment variables: `SIG_DENYLIST` (denylist path), `CLAUDE_PLUGIN_DATA` (data directory), `CLAUDE_PLUGIN_ROOT` (plugin directory, set by the harness).

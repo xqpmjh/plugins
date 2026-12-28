@@ -21,9 +21,15 @@ AGENT_RUN_EXEMPTION = "zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts
 
 
 def load_module(path, name):
+    script_dir = str(Path(path).parent)
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.path.insert(0, script_dir)
+    sys.modules.pop("plugin_deploy_lib", None)
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(script_dir)
     return module
 
 
@@ -35,6 +41,10 @@ class DeployTest(unittest.TestCase):
         self.repo = self.home / "Codes" / "xqpmjh" / "plugins"
         (self.repo / "scripts").mkdir(parents=True)
         shutil.copyfile(SCRIPT, self.repo / "scripts" / "plugin-deploy.py")
+        shutil.copyfile(
+            REAL_REPO / "scripts" / "plugin_deploy_lib.py",
+            self.repo / "scripts" / "plugin_deploy_lib.py",
+        )
         (self.repo / ".claude-plugin").mkdir(parents=True)
         shutil.copyfile(
             REAL_REPO / ".claude-plugin" / "marketplace.json",
