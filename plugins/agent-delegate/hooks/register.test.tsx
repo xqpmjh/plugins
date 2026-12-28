@@ -208,3 +208,46 @@ test('state override keeps live records in the canonical running dir', async ($,
   expect(state.runs['qoder-404'].status).toBe('done')
   expect(state.runs['qoder-404'].credits_run).toBe(0)
 })
+
+test('a kill -0 permission error counts as a live process', async ($, on) => {
+  const now = 1_700_000_000_000
+  const clock = mock.clock(on, { now })
+  mock.env(on, { HOME: '/home/test' })
+  const session = mock.session(on)
+  const state = captureState(on)
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+
+  const run = {
+    run_id: 'qoder-505',
+    pid: 505,
+    agent: 'qoder',
+    label: 'eperm',
+    started_ts: '2026-12-27T10:00:00Z',
+    started_epoch: now / 1000,
+    heartbeat_ts: '2026-12-27T10:00:00Z',
+    heartbeat_epoch: now / 1000,
+    heartbeat_interval_s: 1,
+    caller_session: 'sess-1',
+    state_dir: '/state',
+  }
+  on('process.run', (() => ({
+    value: {
+      exitCode: 1,
+      stdout: '',
+      stderr: 'kill: 505: Operation not permitted',
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+    },
+  })) as any)
+  on('fs.list', (() => ({ value: [{ name: 'qoder-505.json', kind: 'file', size: 1, mtimeMs: now, isLink: false }] })) as any)
+  on('fs.read', ((_: any, e: any) => ({ value: String(e.path).endsWith('.json') ? JSON.stringify(run) : '' })) as any)
+  on('fs.stat', (() => ({ value: { size: 0, mtimeMs: now, kind: 'file', isLink: false } })) as any)
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(1000)
+  expect(session.appended().length).toBe(1)
+  expect(state.runs['qoder-505'].status).toBe('running')
+  await clock.advance(16000)
+  expect(state.runs['qoder-505'].status).toBe('running')
+})

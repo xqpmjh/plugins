@@ -33,8 +33,10 @@ TEMPLATE="${ROOT}/templates/page.html"
 
 dbg() {
   [ "${AOF_DEBUG:-}" = "1" ] || return 0
+  local msg
+  msg=$(printf '%s' "$*" | tr '\r\n' '  ')
   mkdir -p "${AOF_HOME}" 2>/dev/null &&
-    printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$*" >>"${AOF_HOME}/debug.log" 2>/dev/null
+    printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$msg" >>"${AOF_HOME}/debug.log" 2>/dev/null
   return 0
 }
 
@@ -65,8 +67,11 @@ atomic_write() {
   dir=$(dirname "$1")
   mkdir -p "$dir" 2>/dev/null || return 1
   tmp=$(mktemp "${dir}/.aof.XXXXXX" 2>/dev/null) || return 1
-  # A temp file left by a failed write is removed by the 14-day cleanup.
-  printf '%s\n' "$2" >"$tmp" 2>/dev/null && mv -f "$tmp" "$1" 2>/dev/null
+  if printf '%s\n' "$2" >"$tmp" 2>/dev/null && mv -f "$tmp" "$1" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$tmp" 2>/dev/null
+  return 1
 }
 
 # html_rules — rules/html.md with {{TEMPLATE}} replaced by the template path.
@@ -187,7 +192,8 @@ parse_command() {
     | if test("[\\n\\r]") then "NOCMD"
       else [capture("^/agent-output-formatter(?::agent-output-formatter)?(?<rest>(?:[ \\t　]+.*)?)$"; "i")]
            | if length == 0 then "NOCMD"
-             else "CMD:" + (.[0].rest | gsub("^[ \\t　]+"; "") | gsub("[ \\t　]+"; " ") | ascii_downcase)
+             else "CMD:" + (.[0].rest | gsub("^[ \\t　]+"; "") | gsub("[ \\t　]+"; " ")
+                            | explode | map(if . >= 65 and . <= 90 then . + 32 else . end) | implode)
              end
       end' 2>/dev/null
 }

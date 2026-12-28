@@ -29,7 +29,7 @@ Install (user-run; the sandbox cannot write `~/.claude/skills`): `ln -s ~/Codes/
 
 `SKILL.md` (at the plugin root, so it is invoked as `/agent-output-formatter`) holds no rules. It only tells the model to report the hook's `[agent-output-formatter]` block, and to say the toggle failed if the block is absent. Rules are injected through the hook only, so that compaction cannot leave two copies.
 
-State lives in `~/.claude/aof/`, which can be overridden with `AOF_HOME`: `config` holds `auto=on|off`; `sessions/<session_id>` holds `state`, `source` and `html`. Writes are atomic (temp file + `mv`). session_id must match `^[A-Za-z0-9_-]{1,128}$`. The plugin must not touch anything outside its own folder and this state dir; the user explicitly wants "delete one symlink = fully restored", so ask before adding any external touchpoint (status line, settings, global files).
+State lives in `~/.claude/aof/`, which can be overridden with `AOF_HOME`: `config` holds `auto=on|off`; `sessions/<session_id>` holds `state`, `source` and `html`. Writes are atomic (temp file + `mv`; a failed write removes its temp file). session_id must match `^[A-Za-z0-9_-]{1,128}$`. The plugin must not touch anything outside its own folder and this state dir; the user explicitly wants "delete one symlink = fully restored", so ask before adding any external touchpoint (status line, settings, global files).
 
 Env flags: `AOF_DISABLE=1` (silent no-op, for `claude -p` evals), `AOF_DEBUG=1` (writes `$AOF_HOME/debug.log`), `AOF_HOME`, `AOF_JQ`.
 

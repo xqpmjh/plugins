@@ -48,6 +48,7 @@ DSH_STUB="${TOP}/fake-dsh"
 cat >"$DSH_STUB" <<'STUB_EOF'
 #!/bin/zsh
 printf '%s\n' "$@" > "$FAKE_DSH_ARGS_FILE"
+[[ -n "${FAKE_DSH_SLEEP:-}" ]] && python3 -I -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$FAKE_DSH_SLEEP"
 cat > "$FAKE_DSH_STDIN_FILE"
 [[ -n "${FAKE_DSH_NDJSON_FILE:-}" ]] && cat "$FAKE_DSH_NDJSON_FILE"
 exit "${FAKE_DSH_EXIT:-0}"
@@ -63,6 +64,7 @@ if [[ "${1:-}" == "model" && "${2:-}" == "list" ]]; then
   [[ -n "${FAKE_DOUBAO_MODELS:-}" ]] && print -r -- "$FAKE_DOUBAO_MODELS"
   exit "${FAKE_DOUBAO_EXIT:-0}"
 fi
+[[ -n "${FAKE_DOUBAO_SLEEP:-}" ]] && python3 -I -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$FAKE_DOUBAO_SLEEP"
 cat > "$FAKE_DOUBAO_STDIN_FILE"
 [[ -n "${FAKE_DOUBAO_STDERR:-}" ]] && print -u2 -r -- "$FAKE_DOUBAO_STDERR"
 [[ -n "${FAKE_DOUBAO_JSON:-}" ]] && print -r -- "$FAKE_DOUBAO_JSON"
@@ -77,9 +79,14 @@ cat >"$CODEBUDDY_STUB" <<'STUB_EOF'
 printf '%s\n' "$@" > "$FAKE_CODEBUDDY_ARGS_FILE"
 [[ -n "${FAKE_CODEBUDDY_BASE_URL_FILE:-}" ]] && print -r -- "${CODEBUDDY_BASE_URL:-}" > "$FAKE_CODEBUDDY_BASE_URL_FILE"
 if [[ "${1:-}" == "--help" ]]; then
-  print -r -- "  --model <model>  Model for the current session. Please provide the model ID. Currently supported: (hy4.1-flash, deepseek-v4.1-flash, hy4.1-flash-paid, deepseek-v4-pro)"
+  if [[ -n "${FAKE_CODEBUDDY_HELP:-}" ]]; then
+    print -r -- "$FAKE_CODEBUDDY_HELP"
+  else
+    print -r -- "  --model <model>  Model for the current session. Please provide the model ID. Currently supported: (hy4.1-flash, deepseek-v4.1-flash, hy4.1-flash-paid, deepseek-v4-pro)"
+  fi
   exit "${FAKE_CODEBUDDY_EXIT:-0}"
 fi
+[[ -n "${FAKE_CODEBUDDY_SLEEP:-}" ]] && python3 -I -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$FAKE_CODEBUDDY_SLEEP"
 cat > "$FAKE_CODEBUDDY_STDIN_FILE"
 [[ -n "${FAKE_CODEBUDDY_STDERR:-}" ]] && print -u2 -r -- "$FAKE_CODEBUDDY_STDERR"
 [[ -n "${FAKE_CODEBUDDY_JSON:-}" ]] && print -r -- "$FAKE_CODEBUDDY_JSON"

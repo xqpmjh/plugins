@@ -37,18 +37,193 @@ ROOT=${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 DATA=${CLAUDE_PLUGIN_DATA:-${HOME:-}/.claude/plugins/data/sensitive-info-guard}
 DENYLIST=${SIG_DENYLIST:-$DATA/denylist.txt}
 
-if [ "$MODE" = push ] && git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
-  # PostToolUse runs after the push, so @{u} already equals the pushed tip; the
-  # commits this push sent are the ones its upstream reflog most recently added.
-  RANGE='@{u}@{1}..@{u}'
-  FILES=$(git -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$RANGE" 2>/dev/null)
-elif git rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
-  RANGE='HEAD^..HEAD'
-  FILES=$(git -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$RANGE" 2>/dev/null)
-else
-  RANGE=""
-  FILES=$(git -c core.quotepath=false show --root --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
+RANGES=()
+SHOW_REFS=()
+PUSH_TIP=""
+
+# push_targets — for a push with explicit refspecs on a configured remote, print
+# "range<TAB>A..B" / "show<TAB>REF" / "tip<TAB>SHORT" for the pushed branches'
+# remote-tracking refs. Prints nothing when there is no explicit refspec or the
+# command cannot be parsed; the caller then falls back to the upstream range.
+push_targets() {
+  command -v python3 >/dev/null 2>&1 || return 0
+  SIG_CMD="$CMD" python3 -I - <<'PY' 2>/dev/null || true
+import os, shlex, subprocess, sys
+
+prefix = []
+
+def git(*args):
+    try:
+        return subprocess.run(["git"] + prefix + list(args), capture_output=True, text=True)
+    except OSError:
+        return None
+
+cmd = os.environ.get("SIG_CMD", "")
+try:
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|()")
+    lex.whitespace_split = True
+    tokens = list(lex)
+except ValueError:
+    sys.exit(0)
+commands, cur = [], []
+for tok in tokens:
+    if tok in ("&&", "||", ";", "|", "&", "(", ")"):
+        if cur:
+            commands.append(cur)
+            cur = []
+    else:
+        cur.append(tok)
+if cur:
+    commands.append(cur)
+
+remote = None
+specs = []
+delete = False
+for words in commands:
+    k = 0
+    while k < len(words) and "=" in words[k] and not words[k].startswith("-"):
+        name = words[k].split("=", 1)[0]
+        if not name or not all(c.isalnum() or c == "_" for c in name) or name[0].isdigit():
+            break
+        k += 1
+    if k >= len(words) or os.path.basename(words[k]) not in ("git", "git.exe"):
+        continue
+    git_words = words[k + 1:]
+    g = 0
+    git_prefix = []
+    while g < len(git_words) and git_words[g].startswith("-"):
+        opt = git_words[g]
+        if opt in ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"):
+            if g + 1 < len(git_words):
+                git_prefix.extend([opt, git_words[g + 1]])
+            g += 2
+        else:
+            g += 1
+    if g >= len(git_words) or git_words[g] != "push":
+        continue
+    args = git_words[g + 1:]
+    pos = []
+    delete_flag = False
+    take_value = {"--repo", "-o", "--push-option", "--receive-pack", "--exec", "--upload-pack"}
+    j = 0
+    while j < len(args):
+        a = args[j]
+        if a == "--":
+            pos.extend(args[j + 1:])
+            break
+        if a in ("--delete", "-d"):
+            delete_flag = True
+            j += 1
+            continue
+        if a.startswith("-"):
+            j += 2 if a in take_value else 1
+            continue
+        pos.append(a)
+        j += 1
+    prefix = git_prefix
+    remote = pos[0] if pos else None
+    specs = pos[1:]
+    delete = delete_flag
+
+if delete:
+    print("skip\t")
+    sys.exit(0)
+if not specs or not remote:
+    sys.exit(0)
+geturl = git("remote", "get-url", remote)
+if geturl is None or geturl.returncode != 0:
+    sys.exit(0)
+current = git("symbolic-ref", "--quiet", "--short", "HEAD")
+current = current.stdout.strip() if current and current.returncode == 0 else None
+out, tips, saw_delete = [], [], False
+for spec in specs:
+    s = spec[1:] if spec.startswith("+") else spec
+    src, dst = s.split(":", 1) if ":" in s else (s, s)
+    if not src:
+        saw_delete = True
+        continue
+    if dst.startswith("refs/heads/"):
+        dest = dst[len("refs/heads/"):]
+    elif dst.startswith("refs/"):
+        continue
+    elif dst == "HEAD":
+        if not current:
+            continue
+        dest = current
+    else:
+        dest = dst
+    if not dest or dest.startswith("-"):
+        continue
+    ref = "refs/remotes/%s/%s" % (remote, dest)
+    tip_res = git("rev-parse", "--verify", "--quiet", ref)
+    if tip_res is None or tip_res.returncode != 0:
+        continue
+    short_res = git("rev-parse", "--short", ref)
+    short = short_res.stdout.strip() if short_res is not None and short_res.returncode == 0 else ""
+    prev_res = git("rev-parse", "--verify", "--quiet", ref + "@{1}")
+    parent_res = git("rev-parse", "--verify", "--quiet", ref + "^")
+    if prev_res is not None and prev_res.returncode == 0:
+        out.append("range\t%s@{1}..%s" % (ref, ref))
+    elif parent_res is not None and parent_res.returncode == 0:
+        out.append("range\t%s^..%s" % (ref, ref))
+    else:
+        out.append("show\t%s" % ref)
+    if short:
+        tips.append(short)
+if not out and saw_delete:
+    print("skip\t")
+for line in out:
+    print(line)
+if tips:
+    print("tip\t" + " ".join(tips))
+PY
+}
+
+PUSH_SKIP=0
+if [ "$MODE" = push ]; then
+  TARGETS=$(push_targets)
+  if [ -n "$TARGETS" ]; then
+    while IFS=$'\t' read -r kind val; do
+      case "$kind" in
+        range) RANGES+=("$val") ;;
+        show) SHOW_REFS+=("$val") ;;
+        tip) PUSH_TIP="$val" ;;
+        skip) PUSH_SKIP=1 ;;
+      esac
+    done <<<"$TARGETS"
+  fi
 fi
+if [ "$PUSH_SKIP" = 1 ]; then
+  exit 0
+fi
+
+if [ "${#RANGES[@]}" -eq 0 ] && [ "${#SHOW_REFS[@]}" -eq 0 ]; then
+  if [ "$MODE" = push ] && git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
+    # PostToolUse runs after the push, so @{u} already equals the pushed tip;
+    # the commits this push sent are the ones its upstream reflog most recently added.
+    RANGES=('@{u}@{1}..@{u}')
+  elif git rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
+    RANGES=('HEAD^..HEAD')
+  else
+    SHOW_REFS=(HEAD)
+  fi
+fi
+
+# collect_files — changed file names across all ranges and single-commit refs.
+collect_files() {
+  local r ref
+  if [ "${#RANGES[@]}" -gt 0 ]; then
+    for r in "${RANGES[@]}"; do
+      git -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$r" 2>/dev/null
+    done
+  fi
+  if [ "${#SHOW_REFS[@]}" -gt 0 ]; then
+    for ref in "${SHOW_REFS[@]}"; do
+      git -c core.quotepath=false show --root --name-only --pretty=format: --diff-filter=ACMR "$ref" 2>/dev/null
+    done
+  fi
+}
+FILES=$(collect_files | awk 'NF && !seen[$0]++')
 
 [ -n "$FILES" ] || exit 0
 
@@ -57,13 +232,21 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/a" || exit 0
 : >"$TMP/map"
 
-# added_lines PATH — the lines this commit or push introduces, without the diff markers.
+# added_lines PATH — the lines these commits introduce, without the diff markers.
 added_lines() {
-  if [ -n "$RANGE" ]; then
-    git diff --no-color --no-ext-diff --no-textconv --unified=0 "$RANGE" -- ":(literal,top)$1" 2>/dev/null
-  else
-    git show --root --no-color --no-ext-diff --no-textconv --unified=0 --pretty=format: HEAD -- ":(literal,top)$1" 2>/dev/null
-  fi | sed -n '/^@@/,$p' | grep '^\+' | sed 's/^+//'
+  {
+    local r ref
+    if [ "${#RANGES[@]}" -gt 0 ]; then
+      for r in "${RANGES[@]}"; do
+        git diff --no-color --no-ext-diff --no-textconv --unified=0 "$r" -- ":(literal,top)$1" 2>/dev/null
+      done
+    fi
+    if [ "${#SHOW_REFS[@]}" -gt 0 ]; then
+      for ref in "${SHOW_REFS[@]}"; do
+        git show --root --no-color --no-ext-diff --no-textconv --unified=0 --pretty=format: "$ref" -- ":(literal,top)$1" 2>/dev/null
+      done
+    fi
+  } | sed -n '/^@@/,$p' | grep '^\+' | sed 's/^+//'
 }
 
 n=0
@@ -141,6 +324,9 @@ fi
 [ -n "$LITERALS$SECRETS$SHAPES" ] || exit 0
 
 SHORT=$(git rev-parse --short HEAD 2>/dev/null)
+if [ -n "$PUSH_TIP" ]; then
+  SHORT="$PUSH_TIP"
+fi
 {
   echo "sensitive-info-guard: $MODE ${SHORT:-?} has matches. Values are not printed."
   echo

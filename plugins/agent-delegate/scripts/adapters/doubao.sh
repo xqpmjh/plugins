@@ -46,6 +46,14 @@ adapter_list_models() {
     print -u2 -- "doubao: mktemp failed"
     return 1
   }
+  out="${out:A}"
+  err="${err:A}"
+  local _f tmp_args=""
+  for _f in "$out" "$err"; do tmp_args+=" ${(q)_f}"; done
+  trap "rm -f --${tmp_args}" EXIT
+  trap "rm -f --${tmp_args}; exit 130" INT
+  trap "rm -f --${tmp_args}; exit 143" TERM
+  trap "rm -f --${tmp_args}; exit 129" HUP
   "$bin" model list --json >"$out" 2>"$err"
   rc=$?
   python3 -I - "$out" "$err" "$rc" <<'PY'
@@ -173,6 +181,15 @@ print(json.dumps({"dry_run": True, "agent": "doubao", "command": cmd,
     print -r -- '{"is_error":true,"error":"mktemp failed","usage_source":"unknown"}'
     return 1
   }
+  prompt_file="${prompt_file:A}"
+  tmp="${tmp:A}"
+  err="${err:A}"
+  local _f tmp_args=""
+  for _f in "$prompt_file" "$tmp" "$err"; do tmp_args+=" ${(q)_f}"; done
+  trap "rm -f --${tmp_args}" EXIT
+  trap "rm -f --${tmp_args}; exit 130" INT
+  trap "rm -f --${tmp_args}; exit 143" TERM
+  trap "rm -f --${tmp_args}; exit 129" HUP
 
   print -rn -- "$AD_PROMPT" > "$prompt_file"
   start_ms="$(python3 -I -c 'import time; print(int(time.time() * 1000))')"

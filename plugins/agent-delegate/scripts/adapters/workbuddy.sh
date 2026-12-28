@@ -37,8 +37,10 @@ adapter_list_models() {
     return 1
   fi
   print -r -- "$help" | python3 -I -c 'import re, sys
-text = sys.stdin.read()
-m = re.search(r"--model <model>.*?Currently supported:\s*\(([^)]*)\)", text, re.S)
+text = re.sub(r"\s+", " ", sys.stdin.read())
+m = re.search(r"Currently supported[^:]*:\s*\(([^)]*)\)", text)
+if not m:
+    m = re.search(r"Currently supported[^:]*:\s*([A-Za-z0-9._-]+(?:\s*,\s*[A-Za-z0-9._-]+)+)", text)
 if not m:
     print("workbuddy: could not read the model list from codebuddy --help", file=sys.stderr)
     sys.exit(1)
@@ -126,6 +128,15 @@ print(json.dumps({"dry_run": True, "agent": "workbuddy", "command": cmd,
     print -r -- '{"is_error":true,"error":"mktemp failed","usage_source":"unknown"}'
     return 1
   }
+  prompt_file="${prompt_file:A}"
+  tmp="${tmp:A}"
+  err="${err:A}"
+  local _f tmp_args=""
+  for _f in "$prompt_file" "$tmp" "$err"; do tmp_args+=" ${(q)_f}"; done
+  trap "rm -f --${tmp_args}" EXIT
+  trap "rm -f --${tmp_args}; exit 130" INT
+  trap "rm -f --${tmp_args}; exit 143" TERM
+  trap "rm -f --${tmp_args}; exit 129" HUP
 
   print -rn -- "$AD_PROMPT" > "$prompt_file"
   start_ms="$(python3 -I -c 'import time; print(int(time.time() * 1000))')"

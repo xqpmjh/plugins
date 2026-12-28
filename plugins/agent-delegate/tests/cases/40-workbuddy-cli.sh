@@ -34,6 +34,31 @@ assert_contains "wb list-models deepseek" "$out" "deepseek-v4.1-flash"
 args="$(cat "$TOP/args-wb-models")"
 has_line "wb list-models cmd" "--help"
 
+ALT_HELP="$(printf '%s\n' '  --model <name>  Choose the model.' '  Currently supported models:' '    (hy4.1-flash, deepseek-v4.1-flash)')"
+out="$(FAKE_CODEBUDDY_HELP="$ALT_HELP" FAKE_CODEBUDDY_ARGS_FILE="$TOP/args-wb-models-alt" \
+  FAKE_CODEBUDDY_STDIN_FILE="$TOP/stdin-wb-models-alt" \
+  CODEBUDDY_BIN="$CODEBUDDY_STUB" "$RUN" -a workbuddy --list-models 2>&1)"
+rc=$?
+assert_eq "wb list-models alt format rc" "$rc" 0
+assert_contains "wb list-models alt format hy" "$out" "hy4.1-flash"
+assert_contains "wb list-models alt format deepseek" "$out" "deepseek-v4.1-flash"
+
+PLAIN_HELP="  --model <name>  Choose the model. Currently supported: hy4.1-flash, deepseek-v4-pro."
+out="$(FAKE_CODEBUDDY_HELP="$PLAIN_HELP" FAKE_CODEBUDDY_ARGS_FILE="$TOP/args-wb-models-plain" \
+  FAKE_CODEBUDDY_STDIN_FILE="$TOP/stdin-wb-models-plain" \
+  CODEBUDDY_BIN="$CODEBUDDY_STUB" "$RUN" -a workbuddy --list-models 2>&1)"
+rc=$?
+assert_eq "wb list-models plain format rc" "$rc" 0
+assert_contains "wb list-models plain format hy" "$out" "hy4.1-flash"
+assert_contains "wb list-models plain format deepseek" "$out" "deepseek-v4-pro"
+
+out="$(FAKE_CODEBUDDY_HELP="  --model <name>  no model list here" \
+  FAKE_CODEBUDDY_ARGS_FILE="$TOP/args-wb-models-bad" FAKE_CODEBUDDY_STDIN_FILE="$TOP/stdin-wb-models-bad" \
+  CODEBUDDY_BIN="$CODEBUDDY_STUB" "$RUN" -a workbuddy --list-models 2>&1)"
+rc=$?
+assert_eq "wb list-models unreadable help rc" "$rc" 1
+assert_contains "wb list-models unreadable help msg" "$out" "could not read the model list"
+
 out="$(FAKE_CODEBUDDY_ARGS_FILE="$TOP/args-wb-models-err" FAKE_CODEBUDDY_STDIN_FILE="$TOP/stdin-wb-models-err" \
   FAKE_CODEBUDDY_EXIT=2 CODEBUDDY_BIN="$CODEBUDDY_STUB" \
   "$RUN" -a workbuddy --list-models 2>&1)"

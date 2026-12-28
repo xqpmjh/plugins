@@ -30,6 +30,57 @@ def detect_indent(raw):
     return 2
 
 
+def top_level_keys(text):
+    """Top-level object keys in source order (strings inside values skipped)."""
+    keys = []
+    depth = 0
+    in_str = False
+    esc = False
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif c == "\\":
+                esc = True
+            elif c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            j = i + 1
+            esc = False
+            while j < n:
+                if esc:
+                    esc = False
+                elif text[j] == "\\":
+                    esc = True
+                elif text[j] == '"':
+                    break
+                j += 1
+            if depth == 1:
+                try:
+                    token = json.loads(text[i:j + 1])
+                except ValueError:
+                    token = None
+                if isinstance(token, str):
+                    k = j + 1
+                    while k < n and text[k] in " \t\n\r":
+                        k += 1
+                    if k < n and text[k] == ":":
+                        keys.append(token)
+            i = j + 1
+            continue
+        if c in "{[":
+            depth += 1
+        elif c in "}]":
+            depth -= 1
+        i += 1
+    return keys
+
+
 def load(raw):
     if not raw.strip():
         return {}
@@ -39,6 +90,14 @@ def load(raw):
         die("settings.json is not valid JSON: %s" % exc)
     if not isinstance(data, dict):
         die("settings.json must contain a JSON object")
+    seen, dups = set(), []
+    for key in top_level_keys(raw):
+        if key in seen and key not in dups:
+            dups.append(key)
+        seen.add(key)
+    if dups:
+        die("settings.json has duplicate top-level key(s): %s; remove one and retry"
+            % ", ".join(dups))
     return data
 
 
@@ -134,6 +193,8 @@ def block(indent, entry):
 def insert_block(raw, entry):
     body = raw.rstrip()
     trailing = "\n" if raw.endswith("\n") else ""
+    if not body:
+        return "{\n" + " " * 2 + block(2, entry) + "\n}\n"
     if not body.endswith("}"):
         die("settings.json does not end with an object")
     indent = detect_indent(raw)
@@ -218,9 +279,16 @@ def main():
         elif a == "--command" and i + 1 < len(args):
             command = args[i + 1]; i += 2
         elif a == "--refresh" and i + 1 < len(args):
-            if not args[i + 1].isdigit() or int(args[i + 1]) < 1:
+            value = args[i + 1]
+            if not (value.isascii() and value.isdigit()):
                 die("--refresh needs a whole number of seconds >= 1", 2)
-            refresh = int(args[i + 1]); i += 2
+            try:
+                refresh = int(value)
+            except ValueError:
+                die("--refresh needs a whole number of seconds >= 1", 2)
+            if refresh < 1:
+                die("--refresh needs a whole number of seconds >= 1", 2)
+            i += 2
         elif a == "--force":
             force = True; i += 1
         elif a == "--dry-run":

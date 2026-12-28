@@ -86,7 +86,12 @@ def _store_peer_cache(path, ident, scanned_to, peers):
     data = {"version": 2, "file": list(ident), "scanned_to": scanned_to,
             "peers": [list(peer) for peer in peers]}
     try:
-        with open(tmp, "w", encoding="utf-8") as fh:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh, ensure_ascii=False)
         os.replace(tmp, cpath)
     except OSError:
@@ -104,7 +109,7 @@ def _peer_of(raw):
         obj = json.loads(raw)
     except ValueError:
         return None
-    if obj.get("type") != "user" or obj.get("isSidechain"):
+    if not isinstance(obj, dict) or obj.get("type") != "user" or obj.get("isSidechain"):
         return None
     if obj.get("promptSource") == "typed":
         return None

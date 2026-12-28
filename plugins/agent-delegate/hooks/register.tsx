@@ -58,7 +58,9 @@ async function pidAlive($: any, pid: unknown): Promise<boolean | null> {
   if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return null
   try {
     const res = await $.process.run(['kill', '-0', String(pid)], { timeoutMs: 2000 })
-    return res.exitCode === 0
+    if (res.exitCode === 0) return true
+    const err = String(res.stderr ?? '').toLowerCase()
+    return /operation not permitted|not permitted|eperm/.test(err)
   } catch {
     return null
   }

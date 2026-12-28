@@ -137,14 +137,14 @@ export const register: Register = (on, options) => {
     return (
       <Box flexDirection="column">
         <Text dimColor>{hint} {note} Scroll with the wheel or arrows; Esc closes.</Text>
-        {groups.map(group => (
-          <Box flexDirection="column" marginTop={1}>
+        {groups.map((group, gi) => (
+          <Box key={`${group.session}-${group.start}-${gi}`} flexDirection="column" marginTop={1}>
             <Text bold>
               {group.start} · {group.rows.length} {words.count}
               {group.session === current ? ` · ${words.current}` : ` · ${words.session} ${group.session.slice(0, 8)}`}
             </Text>
-            {group.rows.map(([text, age, tag]) => (
-              <Box flexDirection="row">
+            {group.rows.map(([text, age, tag], ri) => (
+              <Box key={`${gi}-${ri}`} flexDirection="row">
                 {tag ? (
                   <Text dimColor>{age.padEnd(5)}</Text>
                 ) : (

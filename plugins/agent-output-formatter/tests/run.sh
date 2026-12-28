@@ -156,6 +156,24 @@ reset_state
 hook UserPromptSubmit $S "/agent-output-formatter html on" >/dev/null
 o=$(hook UserPromptSubmit $S "/agent-output-formatter off");        expect_contains "off html inactive" "$o" "inactive while agent-output-formatter is off"
 
+# Debug log stays one line per event even when the payload carries newlines.
+reset_state
+printf '%s' '{"hook_event_name":"UserPromptSubmit\nFORGED event","session_id":"d1"}' | AOF_DEBUG=1 "$HOOK" >/dev/null
+expect_eq "debug event newline sanitized" "$(wc -l < "${AOF_HOME}/debug.log" | tr -d ' ')" 1
+grep -q "^FORGED" "${AOF_HOME}/debug.log" && bad "debug event forged a line" || ok
+reset_state
+printf '%s' '{"hook_event_name":"SessionStart","session_id":"d2","source":"startup\nFORGED source"}' | AOF_DEBUG=1 "$HOOK" >/dev/null
+expect_eq "debug source newline sanitized" "$(wc -l < "${AOF_HOME}/debug.log" | tr -d ' ')" 2
+grep -q "^FORGED" "${AOF_HOME}/debug.log" && bad "debug source forged a line" || ok
+
+# A failed atomic write removes its temp file instead of leaving it behind.
+reset_state
+FAKEBIN="${TOP}/fakebin"; mkdir -p "$FAKEBIN"
+printf '#!/bin/sh\nexit 1\n' > "$FAKEBIN/mv"; chmod +x "$FAKEBIN/mv"
+printf '%s' '{"hook_event_name":"UserPromptSubmit","session_id":"fail1","prompt":"/agent-output-formatter on"}' | PATH="$FAKEBIN:$PATH" "$HOOK" >/dev/null
+[ -z "$(find "${AOF_HOME}/sessions" -name '.aof.*' 2>/dev/null)" ] && ok || bad "failed write left a temp file"
+[ ! -e "${AOF_HOME}/sessions/fail1" ] && ok || bad "failed write created a session file"
+
 if [ -s "$RCLOG" ]; then
   while IFS= read -r line; do bad "$line"; done <"$RCLOG"
 else

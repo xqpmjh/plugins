@@ -135,3 +135,61 @@ import json,sys
 d=json.load(open(sys.argv[1]))
 assert \"statusLine\" in d
 " "$RO/settings.json"'
+
+# A fresh config dir with no settings.json, an empty settings file, a duplicate
+# top-level statusLine, and non-ASCII digits in --refresh.
+FRESH_NONE="$WORK/fresh-none"
+mkdir -p "$FRESH_NONE"
+CLAUDE_CONFIG_DIR="$FRESH_NONE" python3 "$NOSH/install.py" --lang en >/dev/null
+check "install into a missing settings.json creates it" 'python3 -c "
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert \"prompt-history-bar/statusline.py\" in d[\"statusLine\"][\"command\"]
+" "$FRESH_NONE/settings.json"'
+
+FRESH_EMPTY="$WORK/fresh-empty"
+mkdir -p "$FRESH_EMPTY"
+printf '' > "$FRESH_EMPTY/settings.json"
+set +e
+python3 "$SCRIPTS/settings_helper.py" --settings "$FRESH_EMPTY/settings.json" --command "python3 /x/statusline.py" >/dev/null 2>&1
+EMPTY_CODE=$?
+set -e
+check "an empty settings.json gets a statusLine" '[ "$EMPTY_CODE" = 0 ] && python3 -c "
+import json,sys
+d=json.load(open(sys.argv[1]))
+assert d[\"statusLine\"][\"command\"]==\"python3 /x/statusline.py\"
+" "$FRESH_EMPTY/settings.json"'
+
+DUP="$WORK/dup"
+mkdir -p "$DUP"
+cat > "$DUP/settings.json" <<'JSON'
+{
+  "model": "sonnet",
+  "statusLine": {"type": "command", "command": "/one/statusline.py"},
+  "statusLine": {"type": "command", "command": "/two/statusline.py"}
+}
+JSON
+DUP_BEFORE="$(shasum "$DUP/settings.json" | awk '{print $1}')"
+set +e
+DUP_OUT="$(python3 "$SCRIPTS/settings_helper.py" --settings "$DUP/settings.json" --command "python3 /x/statusline.py" 2>&1)"
+DUP_CODE=$?
+set -e
+check "duplicate top-level statusLine is refused" '[ "$DUP_CODE" = 4 ]'
+check "duplicate message names the key" 'printf "%s" "$DUP_OUT" | grep -q "duplicate top-level key.*statusLine"'
+check "duplicate refusal prints no traceback" '! printf "%s" "$DUP_OUT" | grep -q Traceback'
+check "duplicate refusal leaves settings unchanged" '[ "$(shasum "$DUP/settings.json" | awk "{print \$1}")" = "$DUP_BEFORE" ]'
+
+for val in '²' '٥' '1e2' 'abc' '0'; do
+  set +e
+  python3 "$NOSH/install.py" --dry-run --refresh "$val" >/dev/null 2>&1
+  c1=$?
+  python3 "$SCRIPTS/settings_helper.py" --settings "$DUP/settings.json" --command x --refresh "$val" >/dev/null 2>&1
+  c2=$?
+  set -e
+  check "--refresh rejects $val (install.py)" '[ "$c1" = 2 ]'
+  check "--refresh rejects $val (settings_helper)" '[ "$c2" = 2 ]'
+done
+set +e
+BAD_REFRESH_OUT="$(python3 "$NOSH/install.py" --dry-run --refresh '²' 2>&1)"
+set -e
+check "a unicode-digit --refresh prints no traceback" '! printf "%s" "$BAD_REFRESH_OUT" | grep -q Traceback'

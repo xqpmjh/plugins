@@ -73,9 +73,14 @@ def _iso_ms(stamp):
         return None
 
 
+def _message_content(obj):
+    message = obj.get("message")
+    return message.get("content") if isinstance(message, dict) else None
+
+
 def _first_text(obj):
     """First non-empty line of an assistant record's text blocks, markup removed."""
-    content = (obj.get("message") or {}).get("content")
+    content = _message_content(obj)
     if not isinstance(content, list):
         return ""
     for block in content:
@@ -114,7 +119,7 @@ def transcript_replies(path, oldest_ms):
                     obj = json.loads(raw)
                 except ValueError:
                     continue
-                if obj.get("isSidechain"):
+                if not isinstance(obj, dict) or obj.get("isSidechain"):
                     continue
                 if obj.get("type") == "assistant":
                     reply = _first_text(obj) or reply
@@ -202,6 +207,8 @@ def transcript_choices(path, oldest_ms, limit, cut=True):
                     obj = json.loads(raw)
                 except ValueError:
                     continue
+                if not isinstance(obj, dict):
+                    continue
                 result = obj.get("toolUseResult")
                 answers = result.get("answers") if isinstance(result, dict) else None
                 if obj.get("type") != "user" or obj.get("isSidechain") or not isinstance(answers, dict):
@@ -246,7 +253,7 @@ INTERRUPT = "[Request interrupted by user]"
 
 
 def _turn_text(obj):
-    content = (obj.get("message") or {}).get("content")
+    content = _message_content(obj)
     if isinstance(content, str):
         return content
     if isinstance(content, list):
@@ -257,7 +264,7 @@ def _turn_text(obj):
 
 def _did_work(obj):
     """True when an assistant record has reply text or a tool call."""
-    content = (obj.get("message") or {}).get("content")
+    content = _message_content(obj)
     return isinstance(content, list) and any(
         isinstance(b, dict) and b.get("type") in ("text", "tool_use") for b in content)
 
@@ -293,7 +300,7 @@ def transcript_cancelled(path, oldest_ms):
                     obj = json.loads(raw)
                 except ValueError:
                     continue
-                if obj.get("isSidechain"):
+                if not isinstance(obj, dict) or obj.get("isSidechain"):
                     continue
                 if obj.get("type") == "assistant":
                     worked = worked or _did_work(obj)

@@ -197,4 +197,46 @@ assert_eq "auto exhausted rc" "$rc" 0
 assert_contains "auto exhausted agent" "$out" '"agent": "poor"'
 assert_contains "auto exhausted reason" "$out" 'all known balances are exhausted'
 
+# Zero-cost history with a known balance reports unlimited coverage.
+cat > "$FAKE_PLUGIN/scripts/adapters/free.sh" <<'EOF'
+adapter_name="free"
+adapter_default_model="free-model"
+adapter_default_effort=""
+adapter_default_permission="accept_edits"
+adapter_allowed_permissions=(accept_edits)
+adapter_balance() { print -r -- '{"available":true,"remaining":100,"source":"fake-free"}'; }
+adapter_run() { print -r -- '{"is_error":false,"result":"free-pong","credits":0,"credits_scope":"run","usage_source":"reported"}'; }
+EOF
+FREE_STATE="$TOP/state-free"
+mkdir -p "$FREE_STATE"
+python3 -I - "$FREE_STATE/runs.jsonl" <<'PY'
+import json, sys
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    for i in range(2):
+        f.write(json.dumps({"ts": "2026-12-2%dT10:00:00Z" % (i % 7), "agent": "free",
+                            "ok": True, "credits_run": 0}) + "\n")
+PY
+out="$(AGENT_DELEGATE_STATE_DIR="$FREE_STATE" "$FAKE_PLUGIN/scripts/agent-run" -a free --credits --json)"
+rc=$?
+assert_eq "credits free rc" "$rc" 0
+python3 -I - "$out" <<'PY' && ok || bad "credits free unlimited zero-cost estimate"
+import json, sys
+d = json.loads(sys.argv[1])["agents"][0]
+e = d["estimate"]
+assert e["samples"] == 2 and e["median"] == 0 and e["p90"] == 0, e
+assert e["remaining_runs_at_p90"] == "unlimited" and e["remaining_runs_at_median"] == "unlimited", e
+assert e["enough_for_p90"] is True, e
+PY
+out="$(AGENT_DELEGATE_STATE_DIR="$FREE_STATE" "$FAKE_PLUGIN/scripts/agent-run" -a free --credits)"
+assert_contains "credits free human unlimited" "$out" "remaining covers unlimited runs at p90"
+
+STATE_ZERO="$TOP/state-zero-sample"
+mkdir -p "$STATE_ZERO"
+printf '%s\n' '{"ts":"2026-12-28T10:00:00Z","agent":"workbuddy","ok":false,"credits_run":null}' > "$STATE_ZERO/runs.jsonl"
+out="$(AGENT_DELEGATE_STATE_DIR="$STATE_ZERO" "$RUN" -a workbuddy --credits)"
+assert_contains "zero-sample workbuddy history" "$out" "history: 1 runs, 0 with reported credits"
+[[ "$out" != *"does not report per-run credits"* ]] && ok || bad "zero-sample workbuddy wrongly says CLI does not report"
+out="$(AGENT_DELEGATE_STATE_DIR="$STATE_CR" "$RUN" -a doubao --credits)"
+assert_contains "zero-sample doubao history" "$out" "does not report per-run credits"
+
 finish

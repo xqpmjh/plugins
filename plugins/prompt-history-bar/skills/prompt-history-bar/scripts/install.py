@@ -95,11 +95,15 @@ def parse_args(argv: list[str]) -> dict:
 
     refresh = opts["refresh"]
     if refresh is not None:
-        if not refresh.isdigit():
+        if not (refresh.isascii() and refresh.isdigit()):
             fail("--refresh must be a whole number of seconds >= 1", 2)
-        if int(refresh) < 1:
+        try:
+            seconds = int(refresh)
+        except ValueError:
             fail("--refresh must be a whole number of seconds >= 1", 2)
-        opts["refresh"] = str(int(refresh))
+        if seconds < 1:
+            fail("--refresh must be a whole number of seconds >= 1", 2)
+        opts["refresh"] = str(seconds)
 
     return opts
 

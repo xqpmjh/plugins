@@ -6,6 +6,8 @@ import sys
 
 from agent_state_running import numeric
 
+NO_CREDIT_AGENTS = {"dsh", "doubao"}
+
 BALANCE_HINTS = {
     "qoder": "qoderclicn has no balance command; remaining Qoder Credits are shown in the Qoder CN app / qoder.cn usage page",
     "doubao": "doubao CLI has no quota command; the DoubaoWork desktop app (same account) shows remaining quota only in its UI",
@@ -136,12 +138,18 @@ def credit_estimate(stats, balance):
     remaining = numeric(balance.get("remaining")) if balance.get("available") else None
     p90 = stats["p90_credits_run"]
     median = stats["median_credits_run"]
+    samples = stats["with_credits"]
     if remaining is not None:
-        if p90 and p90 > 0:
+        if p90 is not None and p90 > 0:
             out["remaining_runs_at_p90"] = int(remaining // p90)
             out["enough_for_p90"] = remaining >= p90
-        if median and median > 0:
+        elif samples and p90 == 0:
+            out["remaining_runs_at_p90"] = "unlimited"
+            out["enough_for_p90"] = True
+        if median is not None and median > 0:
             out["remaining_runs_at_median"] = int(remaining // median)
+        elif samples and median == 0:
+            out["remaining_runs_at_median"] = "unlimited"
     return out
 
 
@@ -201,11 +209,16 @@ def _print_credit_report(rep):
             h["runs"], h["with_credits"], fmt_num(h["sum_credits_run"]),
             fmt_num(h["median_credits_run"]), fmt_num(h["p90_credits_run"]), fmt_num(h["max_credits_run"])))
     else:
-        print("  history: %d runs, 0 with reported credits (this agent's CLI does not report per-run credits)" % h["runs"])
+        if rep["agent"] in NO_CREDIT_AGENTS:
+            print("  history: %d runs, 0 with reported credits (this agent's CLI does not report per-run credits)" % h["runs"])
+        else:
+            print("  history: %d runs, 0 with reported credits" % h["runs"])
     est = rep["estimate"]
     if est["samples"]:
         line = "  estimate: next run median %s, p90 %s (history)" % (fmt_num(est["median"]), fmt_num(est["p90"]))
-        if est["remaining_runs_at_p90"] is not None:
+        if est["remaining_runs_at_p90"] == "unlimited":
+            line += "; remaining covers unlimited runs at p90"
+        elif est["remaining_runs_at_p90"] is not None:
             line += "; remaining covers ~%d runs at p90" % est["remaining_runs_at_p90"]
         print(line)
     last = h.get("last_run")

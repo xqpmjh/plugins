@@ -84,6 +84,14 @@ print(json.dumps({"dry_run": True, "agent": "qoder", "command": cmd,
     print -r -- '{"is_error":true,"error":"mktemp failed","usage_source":"unknown"}'
     return 1
   }
+  tmp="${tmp:A}"
+  err="${err:A}"
+  local _f tmp_args=""
+  for _f in "$tmp" "$err"; do tmp_args+=" ${(q)_f}"; done
+  trap "rm -f --${tmp_args}" EXIT
+  trap "rm -f --${tmp_args}; exit 130" INT
+  trap "rm -f --${tmp_args}; exit 143" TERM
+  trap "rm -f --${tmp_args}; exit 129" HUP
 
   "$bin" "${args[@]}" >"$tmp" 2>"$err"
   rc=$?

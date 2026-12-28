@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 
-def load(path: Path) -> dict:
+def load(path: Path):
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -24,22 +24,42 @@ def load(path: Path) -> dict:
         raise SystemExit(2)
 
 
+def load_object(path: Path, what: str) -> dict:
+    data = load(path)
+    if not isinstance(data, dict):
+        print("%s must be a JSON object: %s" % (what, path), file=sys.stderr)
+        raise SystemExit(2)
+    return data
+
+
 def main(argv: list[str]) -> int:
     root = Path(argv[0]) if argv else Path(__file__).resolve().parent.parent
-    marketplace = load(root / ".claude-plugin" / "marketplace.json")
+    marketplace = load_object(root / ".claude-plugin" / "marketplace.json",
+                              "marketplace manifest")
     entries = marketplace.get("plugins", [])
+    if not isinstance(entries, list):
+        print("marketplace manifest plugins must be a list: %s"
+              % (root / ".claude-plugin" / "marketplace.json"), file=sys.stderr)
+        raise SystemExit(2)
     problems = []
     listed = {}
 
     for entry in entries:
+        if not isinstance(entry, dict):
+            print("marketplace entry must be a JSON object: %r" % (entry,), file=sys.stderr)
+            raise SystemExit(2)
         name = entry.get("name")
         source = entry.get("source")
         if not isinstance(name, str) or not isinstance(source, str):
             problems.append("marketplace entry without a string name/source: %r" % (entry,))
             continue
-        listed[name] = entry
+        if name in listed:
+            problems.append("%s: duplicate marketplace entry" % name)
+        else:
+            listed[name] = entry
         plugin_dir = root / source
-        manifest = load(plugin_dir / ".claude-plugin" / "plugin.json")
+        manifest = load_object(plugin_dir / ".claude-plugin" / "plugin.json",
+                               "plugin manifest")
         if manifest.get("name") != name:
             problems.append("%s: plugin.json names %r" % (name, manifest.get("name")))
         if plugin_dir.name != name:

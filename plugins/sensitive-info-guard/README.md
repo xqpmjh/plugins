@@ -29,7 +29,7 @@ The denylist is `<label><TAB><literal>`, one per line. Edit or delete any line. 
 `hooks/hooks.json` runs `scripts/scan.sh` as a `PostToolUse` hook on `Bash`, filtered by `if: Bash(git*commit*)` and `Bash(git*push*)`, with `asyncRewake: true`. On matches the script prints file and rule label and exits 2, which wakes the session with the findings attached.
 
 - **commit** scans what `HEAD` introduces relative to its first parent (`git diff HEAD^..HEAD`); a root commit uses `git show --root`.
-- **push** scans `@{u}@{1}..@{u}` — the commits the push just sent — falling back to `HEAD` (relative to its first parent when it has one) when the upstream has no earlier reflog entry (first push, or a branch with no upstream).
+- **push** scans the commits the push just sent. With an explicit branch refspec on a configured remote (for example `git push origin other`) it reads that branch's remote-tracking reflog (`refs/remotes/<remote>/<branch>@{1}..`), otherwise the current branch's upstream reflog (`@{u}@{1}..@{u}`); with no earlier reflog entry (first push, or a branch with no upstream) it uses the pushed commit against its first parent (`^..`), or the root commit. Pushing another branch therefore does not re-report the previous push to the current branch. Deleting a remote branch sends no commits and is not scanned; tag refspecs, unparseable commands and a missing `python3` fall back to the upstream range.
 - Removed lines are not scanned; the concern is what goes out, not what goes away.
 - Unstaged and untracked files are not scanned, because a commit or push is not sending them.
 

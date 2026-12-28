@@ -29,7 +29,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from entries import (  # noqa: E402
     SCOPE, SEG_WIDTH, _cells, build, build_cells, collect, is_noise,
-    paste_first_line, prompt_prefix_end)
+    paste_first_line, prompt_prefix_end, valid_timestamp)
 from transcript import (  # noqa: E402
     ANSI, _state_dir, clean, disp_width, fit, text_width)
 
@@ -160,7 +160,12 @@ def _remember_width(width):
     if not path:
         return
     try:
-        with open(path, "w") as fh:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w") as fh:
             fh.write(str(width))
     except OSError:
         pass
@@ -387,19 +392,27 @@ def full_history(project, limit=FULL_LIMIT, session=None, origin=None):
     groups, index = [], {}
     for text, age, obj in _cells(collect(project, limit, session, full=True,
                                          origin=origin or session), full=True):
-        sid = obj.get("sessionId") or ""
+        sid = obj.get("sessionId")
+        if not isinstance(sid, str):
+            sid = ""
         if sid not in index:
             index[sid] = {"session": sid, "first": None, "rows": []}
             groups.append(index[sid])
         group = index[sid]
-        group["rows"].append([text, age, obj.get("hidden") or ""])
-        ts = obj.get("timestamp") or 0
+        tag = obj.get("hidden")
+        group["rows"].append([text, age, tag if isinstance(tag, str) else ""])
+        ts = obj.get("timestamp")
+        if not valid_timestamp(ts):
+            ts = 0
         if ts and (group["first"] is None or ts < group["first"]):
             group["first"] = ts
     for group in groups:
         first = group.pop("first")
-        group["start"] = (time.strftime("%Y-%m-%d %H:%M", time.localtime(first / 1000))
-                          if first else "")
+        try:
+            group["start"] = (time.strftime("%Y-%m-%d %H:%M", time.localtime(first / 1000))
+                              if first else "")
+        except (OverflowError, OSError, ValueError):
+            group["start"] = ""
     return groups
 
 

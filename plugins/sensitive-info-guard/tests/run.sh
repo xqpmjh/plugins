@@ -295,5 +295,35 @@ expect_eq "merge commit rc" "$rc" 2
 expect_contains "merge literal filename" "$out" "secret[1].txt"
 expect_absent "merge value not printed" "$out" "$LITERAL"
 
+# --- 17. pushing another branch scans that branch, not the old upstream range --
+r=$(newrepo push-other)
+bare="${TOP}/origin-other.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+printf 'x %s y\n' "$LITERAL" >"$r/leak-main.md"
+(cd "$r" && git add leak-main.md && git commit -q -m leak-main && git push -q 2>/dev/null)
+out=$(run_hook "$r" "git push"); rc=$?
+expect_eq "push-other baseline rc" "$rc" 2
+expect_contains "push-other baseline names file" "$out" "leak-main.md"
+(cd "$r" && git switch -q -c other HEAD~1 && printf 'clean\n' >clean-other.txt \
+  && git add clean-other.txt && git commit -q -m clean-other && git switch -q main)
+(cd "$r" && git push -q origin other 2>/dev/null)
+out=$(run_hook "$r" "git push origin other"); rc=$?
+expect_eq "push other clean rc" "$rc" 0
+expect_empty "push other clean output" "$out"
+(cd "$r" && git switch -q other && printf 'x %s y\n' "$LITERAL" >other-leak.txt \
+  && git add other-leak.txt && git commit -q -m other-leak && git switch -q main)
+(cd "$r" && git push -q origin other 2>/dev/null)
+out=$(run_hook "$r" "git push origin other"); rc=$?
+expect_eq "push other leak rc" "$rc" 2
+expect_contains "push other leak names file" "$out" "other-leak.txt"
+expect_absent "push other leak value not printed" "$out" "$LITERAL"
+
+# --- 18. deleting a remote branch sends no commits ---------------------------
+(cd "$r" && git push -q origin --delete other 2>/dev/null)
+out=$(run_hook "$r" "git push origin --delete other"); rc=$?
+expect_eq "push delete rc" "$rc" 0
+expect_empty "push delete output" "$out"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

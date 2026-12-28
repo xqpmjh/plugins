@@ -5,6 +5,7 @@ Holds the noise filters, deduplication, project-directory matching and
 transcript merge used by both the status line and the detailed list."""
 
 import json
+import math
 import os
 import re
 import sys
@@ -177,7 +178,9 @@ def display_text(obj, summary=""):
         return raw
     if not PASTE_ENABLED:
         return PASTED.sub(PASTE_LABEL, raw)
-    pastes = obj.get("pastedContents") or {}
+    pastes = obj.get("pastedContents")
+    if not isinstance(pastes, dict):
+        pastes = {}
 
     def sub(match):
         line = summary or paste_first_line(pastes.get(match.group(1)))
@@ -250,8 +253,19 @@ def dedup_key(obj):
     return text, tuple(ids)
 
 
+def valid_timestamp(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
+
+
 def rel_age(ts_ms):
-    d = max(0.0, time.time() - (ts_ms or 0) / 1000.0)
+    if not valid_timestamp(ts_ms):
+        ts_ms = 0
+    d = max(0.0, time.time() - ts_ms / 1000.0)
     if d < 60:
         return LABELS[LANG]["now"]
     if d < 3600:
@@ -296,12 +310,21 @@ def scan_back(order, count, session=None, hidden=False):
                 obj = json.loads(raw)
             except ValueError:
                 return False
+            if not isinstance(obj, dict):
+                return False
             proj = obj.get("project")
-            reason = noise_reason(obj.get("display")) if proj in found else None
+            if not isinstance(proj, str) or proj not in found:
+                return False
+            ts = obj.get("timestamp")
+            if not valid_timestamp(ts):
+                obj["timestamp"] = None
+            if not isinstance(obj.get("sessionId"), str):
+                obj["sessionId"] = None
+            reason = noise_reason(obj.get("display"))
             if reason and hidden and reason in LISTABLE:
                 obj["hidden"] = reason
                 reason = None
-            if (proj in found and len(found[proj]) < count
+            if (len(found[proj]) < count
                     and (session is None or obj.get("sessionId") == session)
                     and not reason):
                 key = dedup_key(obj)
@@ -349,6 +372,8 @@ def session_project(session):
             try:
                 obj = json.loads(raw)
             except ValueError:
+                return ""
+            if not isinstance(obj, dict):
                 return ""
             if obj.get("sessionId") == session:
                 proj = obj.get("project")
@@ -483,11 +508,11 @@ def _cells(entries, full=False):
     summaries = agent_summaries(entries) if PASTE_ENABLED else {}
     for obj in entries:
         if obj.get("choice"):
-            cells.append((CHOICE_MARK + clean(obj["display"]),
+            cells.append((CHOICE_MARK + clean(str(obj.get("display") or "")),
                           rel_age(obj.get("timestamp")), obj))
             continue
         if obj.get("peer"):
-            cells.append((PEER_MARK + clean(obj["display"]),
+            cells.append((PEER_MARK + clean(str(obj.get("display") or "")),
                           rel_age(obj.get("timestamp")), obj))
             continue
         if is_noise(obj.get("display")) and not obj.get("hidden"):
