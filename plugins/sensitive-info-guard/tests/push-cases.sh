@@ -171,3 +171,58 @@ expect_contains "shell heredoc body names file" "$out" "heredoc-leak.txt"
 out=$(run_hook "$r" "cat <<'EOF';\ngit push origin other\nEOF"); rc=$?
 expect_eq "separator before heredoc rc" "$rc" 0
 expect_empty "separator before heredoc output" "$out"
+
+# --- 29. git -C <other> push scans the pushed repository, not cwd -----------
+r=$(newrepo push-cwd-clean)
+other=$(newrepo push-cross-repo)
+bare="${TOP}/origin-cross.git"
+git init -q --bare "$bare"
+(cd "$other" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+branch=$(cd "$other" && git symbolic-ref --short HEAD)
+(cd "$other" && printf 'x %s y\n' "$LITERAL" >cross-leak.txt && git add cross-leak.txt \
+  && git commit -q -m cross-leak && git push -q origin HEAD 2>/dev/null)
+out=$(run_hook "$r" "git -C $other push origin $branch"); rc=$?
+expect_eq "cross-repo explicit push rc" "$rc" 2
+expect_contains "cross-repo explicit push names file" "$out" "cross-leak.txt"
+out=$(run_hook "$r" "git -C $other push"); rc=$?
+expect_eq "cross-repo bare push rc" "$rc" 2
+expect_contains "cross-repo bare push names file" "$out" "cross-leak.txt"
+plain2="${TOP}/plain-outside"
+mkdir -p "$plain2"
+out=$(run_hook "$plain2" "git -C $other push origin $branch"); rc=$?
+expect_eq "cross-repo push from outside rc" "$rc" 2
+expect_contains "cross-repo push from outside names file" "$out" "cross-leak.txt"
+
+# --- 30. shell wrappers and unsupported push options fall back safely -------
+r=$(newrepo push-wrapper)
+bare="${TOP}/origin-wrapper.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >wrapper-leak.txt \
+  && git add wrapper-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin --delete old && { git push origin other; }"); rc=$?
+expect_eq "braced push after delete rc" "$rc" 2
+expect_contains "braced push after delete names file" "$out" "wrapper-leak.txt"
+out=$(run_hook "$r" "if true; then git push origin other; fi"); rc=$?
+expect_eq "then-wrapped push rc" "$rc" 2
+expect_contains "then-wrapped push names file" "$out" "wrapper-leak.txt"
+out=$(run_hook "$r" "env git push origin other"); rc=$?
+expect_eq "env-wrapped push rc" "$rc" 2
+expect_contains "env-wrapped push names file" "$out" "wrapper-leak.txt"
+out=$(cd "$r" && SIG_CMD="git push origin --delete old --tags" python3 -I "$HERE/../scripts/push_targets.py" 2>/dev/null)
+expect_contains "unsupported push option falls back" "$out" "fallback"
+expect_absent "unsupported push option is not skipped" "$out" "skip"
+
+# --- 31. push target ranges contain resolved object IDs only -----------------
+r=$(newrepo push-oid)
+out=$(cd "$r" && SIG_CMD="git push /nonexistent/repo HEAD" python3 -I "$HERE/../scripts/push_targets.py" 2>/dev/null)
+range_val=$(printf '%s\n' "$out" | awk -F'\t' '$1 == "range" { print $3; exit }')
+if [[ $range_val =~ ^[0-9a-f]{40}\.\.[0-9a-f]{40}$ ]]; then
+  ok
+else
+  bad "push targets resolved range: got [$range_val]"
+fi
+inj="${TOP}/sig-inj"
+out=$(cd "$r" && SIG_CMD="git push /nonexistent/repo \$'HEAD\\nrange\\t--output=${inj}'" python3 -I "$HERE/../scripts/push_targets.py" 2>/dev/null)
+expect_absent "newline refspec does not inject a range line" "$out" "--output"
+if [ -e "$inj" ]; then bad "newline refspec wrote injection file"; else ok; fi

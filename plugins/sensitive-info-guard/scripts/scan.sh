@@ -33,22 +33,46 @@ case "$CMD" in
 esac
 
 [ -n "$CWD" ] && [ -d "$CWD" ] && cd "$CWD" 2>/dev/null || exit 0
-git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+if [ "$MODE" != push ]; then
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
+fi
 
 . "$SCRIPT_DIR/paths.sh"
 ROOT=${CLAUDE_PLUGIN_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}
 
 RANGES=()
+RANGE_REPOS=()
 SHOW_REFS=()
+SHOW_REPOS=()
+FALLBACK_REPOS=()
 PUSH_TIP=""
+CWD_REPO=$(git rev-parse --show-toplevel 2>/dev/null)
+[ -n "$CWD_REPO" ] || CWD_REPO=$PWD
 
 # push_targets — for a push with explicit refspecs on a configured remote, print
-# "range<TAB>A..B" / "show<TAB>REF" / "tip<TAB>SHORT" for the pushed branches'
-# remote-tracking refs. Prints nothing when there is no explicit refspec or the
-# command cannot be parsed; the caller then falls back to the upstream range.
+# "range<TAB>REPO<TAB>A..B" / "fallback<TAB>REPO" / "tip<TAB>SHORT" for the
+# pushed branches' remote-tracking refs. A bare or unresolved push asks for a
+# fallback in its repository; a missing python3 prints nothing, and the caller
+# falls back to the hook working directory's upstream range.
 push_targets() {
   command -v python3 >/dev/null 2>&1 || return 0
   SIG_CMD="$CMD" python3 -I "$SCRIPT_DIR/push_targets.py" 2>/dev/null || true
+}
+
+valid_repo() {
+  [ -n "$1" ] && [ -d "$1" ] || return 1
+  case "$1" in *$'\t'*|*$'\n'*|*$'\r'*) return 1 ;; esac
+  return 0
+}
+
+valid_range() {
+  local left right
+  case "$1" in *..*) ;; *) return 1 ;; esac
+  left=${1%%..*}
+  right=${1#*..}
+  case "$left$right" in *..*) return 1 ;; esac
+  [[ $left =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || return 1
+  [[ $right =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || return 1
 }
 
 PUSH_SKIP=0
@@ -56,13 +80,60 @@ PUSH_FALLBACK=0
 if [ "$MODE" = push ]; then
   TARGETS=$(push_targets)
   if [ -n "$TARGETS" ]; then
-    while IFS=$'\t' read -r kind val; do
+    while IFS=$'\t' read -r kind a b; do
       case "$kind" in
-        range) RANGES+=("$val") ;;
-        show) SHOW_REFS+=("$val") ;;
-        tip) PUSH_TIP="$val" ;;
-        skip) PUSH_SKIP=1 ;;
-        fallback) PUSH_FALLBACK=1 ;;
+        range)
+          if valid_repo "$a" && valid_range "$b"; then
+            RANGES+=("$b")
+            RANGE_REPOS+=("$a")
+          else
+            PUSH_SKIP=0
+            PUSH_FALLBACK=1
+          fi
+          ;;
+        show)
+          if [[ $a == HEAD ]] || [[ $a =~ ^[0-9a-f]{4,64}$ ]]; then
+            SHOW_REFS+=("$a")
+            SHOW_REPOS+=("$CWD_REPO")
+          else
+            PUSH_SKIP=0
+            PUSH_FALLBACK=1
+          fi
+          ;;
+        tip)
+          if [[ $a =~ ^[0-9a-f]{4,64}$ ]]; then
+            PUSH_TIP="$a"
+          else
+            PUSH_SKIP=0
+            PUSH_FALLBACK=1
+          fi
+          ;;
+        skip)
+          if [ -z "$a" ] && [ -z "$b" ] && [ "$PUSH_FALLBACK" = 0 ] && \
+             [ "${#FALLBACK_REPOS[@]}" -eq 0 ] && [ "${#RANGES[@]}" -eq 0 ] && \
+             [ "${#SHOW_REFS[@]}" -eq 0 ]; then
+            PUSH_SKIP=1
+          else
+            PUSH_SKIP=0
+            PUSH_FALLBACK=1
+          fi
+          ;;
+        fallback)
+          if [ -n "$a" ]; then
+            if valid_repo "$a"; then
+              FALLBACK_REPOS+=("$a")
+            else
+              PUSH_SKIP=0
+              PUSH_FALLBACK=1
+            fi
+          else
+            PUSH_FALLBACK=1
+          fi
+          ;;
+        *)
+          PUSH_SKIP=0
+          PUSH_FALLBACK=1
+          ;;
       esac
     done <<<"$TARGETS"
   fi
@@ -71,44 +142,61 @@ if [ "$PUSH_SKIP" = 1 ]; then
   exit 0
 fi
 
-# push_fallback — range for a bare push or an unresolved refspec.
+# push_fallback REPO — range for a bare push or an unresolved refspec.
 push_fallback() {
-  if git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
+  local repo=$1
+  if git -C "$repo" rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
     # PostToolUse runs after the push, so @{u} already equals the pushed tip;
     # the commits this push sent are the ones its upstream reflog most recently added.
     RANGES+=('@{u}@{1}..@{u}')
-  elif git rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
+    RANGE_REPOS+=("$repo")
+  elif git -C "$repo" rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
     RANGES+=('HEAD^..HEAD')
+    RANGE_REPOS+=("$repo")
   else
     SHOW_REFS+=(HEAD)
+    SHOW_REPOS+=("$repo")
   fi
 }
 if [ "$PUSH_FALLBACK" = 1 ]; then
-  push_fallback
+  push_fallback "$CWD_REPO"
+fi
+if [ "${#FALLBACK_REPOS[@]}" -gt 0 ]; then
+  for repo in "${FALLBACK_REPOS[@]}"; do
+    push_fallback "$repo"
+  done
 fi
 if [ "${#RANGES[@]}" -eq 0 ] && [ "${#SHOW_REFS[@]}" -eq 0 ]; then
   if [ "$MODE" = push ]; then
-    push_fallback
-  elif git rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
+    push_fallback "$CWD_REPO"
+  elif git -C "$CWD_REPO" rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
     RANGES=('HEAD^..HEAD')
+    RANGE_REPOS+=("$CWD_REPO")
   else
     SHOW_REFS=(HEAD)
+    SHOW_REPOS+=("$CWD_REPO")
   fi
+fi
+SCAN_REPO=$CWD_REPO
+if [ "${#RANGE_REPOS[@]}" -gt 0 ]; then
+  SCAN_REPO=${RANGE_REPOS[0]}
+elif [ "${#SHOW_REPOS[@]}" -gt 0 ]; then
+  SCAN_REPO=${SHOW_REPOS[0]}
 fi
 
 # collect_files — changed file names across all ranges and single-commit refs.
 collect_files() {
-  local r ref
-  if [ "${#RANGES[@]}" -gt 0 ]; then
-    for r in "${RANGES[@]}"; do
-      git -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$r" 2>/dev/null
-    done
-  fi
-  if [ "${#SHOW_REFS[@]}" -gt 0 ]; then
-    for ref in "${SHOW_REFS[@]}"; do
-      git -c core.quotepath=false show --root --name-only --pretty=format: --diff-filter=ACMR "$ref" 2>/dev/null
-    done
-  fi
+  local i r ref repo
+  for i in "${!RANGES[@]}"; do
+    r=${RANGES[$i]}
+    repo=${RANGE_REPOS[$i]}
+    git -C "$repo" -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$r" 2>/dev/null
+  done
+  for i in "${!SHOW_REFS[@]}"; do
+    ref=${SHOW_REFS[$i]}
+    repo=${SHOW_REPOS[$i]}
+    git -C "$repo" -c core.quotepath=false show --root --name-only --pretty=format: --diff-filter=ACMR "$ref" 2>/dev/null
+  done
 }
 FILES=$(collect_files | awk 'NF && !seen[$0]++')
 
@@ -122,17 +210,17 @@ mkdir -p "$TMP/a" || exit 0
 # added_lines PATH — the lines these commits introduce, without the diff markers.
 added_lines() {
   {
-    local r ref
-    if [ "${#RANGES[@]}" -gt 0 ]; then
-      for r in "${RANGES[@]}"; do
-        git diff --no-color --no-ext-diff --no-textconv --unified=0 "$r" -- ":(literal,top)$1" 2>/dev/null
-      done
-    fi
-    if [ "${#SHOW_REFS[@]}" -gt 0 ]; then
-      for ref in "${SHOW_REFS[@]}"; do
-        git show --root --no-color --no-ext-diff --no-textconv --unified=0 --pretty=format: "$ref" -- ":(literal,top)$1" 2>/dev/null
-      done
-    fi
+    local i r ref repo
+    for i in "${!RANGES[@]}"; do
+      r=${RANGES[$i]}
+      repo=${RANGE_REPOS[$i]}
+      git -C "$repo" diff --no-color --no-ext-diff --no-textconv --unified=0 "$r" -- ":(literal,top)$1" 2>/dev/null
+    done
+    for i in "${!SHOW_REFS[@]}"; do
+      ref=${SHOW_REFS[$i]}
+      repo=${SHOW_REPOS[$i]}
+      git -C "$repo" show --root --no-color --no-ext-diff --no-textconv --unified=0 --pretty=format: "$ref" -- ":(literal,top)$1" 2>/dev/null
+    done
   } | sed -n '/^@@/,$p' | grep '^\+' | sed 's/^+//'
 }
 
@@ -198,7 +286,7 @@ fi
 SHAPES=""
 if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
   IGNORE=""
-  TOPDIR=$(git rev-parse --show-toplevel 2>/dev/null)
+  TOPDIR=$(git -C "$SCAN_REPO" rev-parse --show-toplevel 2>/dev/null)
   [ -n "$TOPDIR" ] && [ -f "$TOPDIR/.sensitive-info-guard-ignore" ] && IGNORE=$TOPDIR/.sensitive-info-guard-ignore
   SHAPES=$(awk -v off="${SIG_SHAPES_OFF:-}" -v ignore="$IGNORE" -f "$ROOT/scripts/shapes.awk" "$TMP"/a/* 2>/dev/null |
     while IFS=$'\t' read -r idx label; do
@@ -210,7 +298,7 @@ fi
 
 [ -n "$LITERALS$SECRETS$SHAPES" ] || exit 0
 
-SHORT=$(git rev-parse --short HEAD 2>/dev/null)
+SHORT=$(git -C "$SCAN_REPO" rev-parse --short HEAD 2>/dev/null)
 if [ -n "$PUSH_TIP" ]; then
   SHORT="$PUSH_TIP"
 fi

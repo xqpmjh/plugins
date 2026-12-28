@@ -57,6 +57,38 @@ def decode_ansi(body):
 
 
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "mksh", "fish", "ash"}
+WRAPPERS = {"{", "}", "then", "do", "else", "elif", "if", "while", "until", "!", "time", "command", "env"}
+UNSUPPORTED_PUSH_OPTIONS = {"--all", "--mirror", "--tags", "--follow-tags"}
+
+
+def is_env_assignment(word):
+    if "=" not in word or word.startswith("-"):
+        return False
+    name = word.split("=", 1)[0]
+    return bool(name) and not name[0].isdigit() and all(c.isalnum() or c == "_" for c in name)
+
+
+def safe_arg(value):
+    return all(ord(c) >= 32 and c != "\x7f" for c in value)
+
+
+def is_oid(value):
+    return len(value) in (40, 64) and all(c in "0123456789abcdef" for c in value)
+
+
+def looks_like_git_push(words):
+    has_git = any(os.path.basename(w) in ("git", "git.exe") for w in words)
+    return has_git and "push" in words
+
+
+def repo_root(prefix):
+    res = git(prefix, "rev-parse", "--show-toplevel")
+    if res is None or res.returncode != 0:
+        return None
+    path = res.stdout.rstrip("\n")
+    if not path or not os.path.isdir(path) or "\t" in path or "\n" in path or "\r" in path:
+        return None
+    return path
 
 
 def line_has_shell(cmd):
@@ -230,12 +262,15 @@ for seg in parts:
         parse_failed = True
         continue
     k = 0
-    while k < len(words) and "=" in words[k] and not words[k].startswith("-"):
-        name = words[k].split("=", 1)[0]
-        if not name or not all(c.isalnum() or c == "_" for c in name) or name[0].isdigit():
-            break
-        k += 1
+    while k < len(words):
+        w = words[k]
+        if w in WRAPPERS or is_env_assignment(w):
+            k += 1
+            continue
+        break
     if k >= len(words) or os.path.basename(words[k]) not in ("git", "git.exe"):
+        if looks_like_git_push(words):
+            parse_failed = True
         continue
     git_words = words[k + 1:]
     g = 0
@@ -249,10 +284,13 @@ for seg in parts:
         else:
             g += 1
     if g >= len(git_words) or git_words[g] != "push":
+        if looks_like_git_push(words):
+            parse_failed = True
         continue
     args = git_words[g + 1:]
     pos = []
     delete_flag = False
+    unsupported = False
     take_value = {"--repo", "-o", "--push-option", "--receive-pack", "--exec", "--upload-pack"}
     j = 0
     while j < len(args):
@@ -264,12 +302,16 @@ for seg in parts:
             delete_flag = True
             j += 1
             continue
+        if a in UNSUPPORTED_PUSH_OPTIONS:
+            unsupported = True
+            j += 1
+            continue
         if a.startswith("-"):
             j += 2 if a in take_value else 1
             continue
         pos.append(a)
         j += 1
-    pushes.append((git_prefix, pos, delete_flag))
+    pushes.append((git_prefix, pos, delete_flag, unsupported))
 
 
 def dest_name(dst, current):
@@ -299,42 +341,72 @@ def outgoing_base(prefix, tip_ref, updated_refs, remote):
     for ref in sorted(updated_refs):
         if not ref.startswith(prefix_ref) or ref.endswith("/HEAD"):
             continue
-        prev = git(prefix, "rev-parse", "--verify", "--quiet", ref + "@{1}")
-        if prev is not None and prev.returncode == 0 and prev.stdout.strip():
-            baselines.append(prev.stdout.strip())
+        prev = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "@{1}")
+        prev_oid = prev.stdout.strip() if prev is not None and prev.returncode == 0 else ""
+        if is_oid(prev_oid):
+            baselines.append(prev_oid)
     argv = ["rev-list", "--first-parent", tip_ref]
     if baselines:
         argv += ["--not"] + baselines
     rl = git(prefix, *argv)
     if rl is None or rl.returncode != 0:
-        return "%s..%s" % (EMPTY_TREE, tip_ref)
-    commits = [line.strip() for line in rl.stdout.splitlines() if line.strip()]
+        return "%s..%s" % (EMPTY_TREE, tip_ref) if is_oid(tip_ref) else None
+    commits = [line.strip() for line in rl.stdout.splitlines() if is_oid(line.strip())]
     if not commits:
         return None
-    par = git(prefix, "rev-parse", "--verify", "--quiet", commits[-1] + "^")
-    base = par.stdout.strip() if par is not None and par.returncode == 0 and par.stdout.strip() else EMPTY_TREE
-    return "%s..%s" % (base, tip_ref)
+    par = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", commits[-1] + "^")
+    par_oid = par.stdout.strip() if par is not None and par.returncode == 0 else ""
+    base = par_oid if is_oid(par_oid) else EMPTY_TREE
+    return "%s..%s" % (base, tip_ref) if is_oid(tip_ref) else None
 
 
 work = []
 updated_refs = set()
 any_delete = False
 fallback = parse_failed
-for prefix, pos, delete_flag in pushes:
+fallback_repos = []
+
+
+def mark_fallback(repo=None):
+    global fallback
+    if repo and safe_arg(repo) and os.path.isdir(repo):
+        if repo not in fallback_repos:
+            fallback_repos.append(repo)
+    else:
+        fallback = True
+
+
+for prefix, pos, delete_flag, unsupported in pushes:
+    repo = repo_root(prefix)
+    if unsupported:
+        mark_fallback(repo)
+        continue
     if delete_flag:
         any_delete = True
         continue
     if len(pos) < 2:
-        fallback = True
+        mark_fallback(repo)
         continue
     remote, specs = pos[0], pos[1:]
+    if not remote or remote.startswith("-") or not safe_arg(remote):
+        mark_fallback(repo)
+        continue
+    if repo is None:
+        fallback = True
+        continue
     geturl = git(prefix, "remote", "get-url", remote)
     remote_ok = geturl is not None and geturl.returncode == 0
     current = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
     current = current.stdout.strip() if current and current.returncode == 0 else None
     for spec in specs:
+        if not safe_arg(spec):
+            mark_fallback(repo)
+            continue
         s = spec[1:] if spec.startswith("+") else spec
         src, dst = s.split(":", 1) if ":" in s else (s, s)
+        if not safe_arg(src) or not safe_arg(dst):
+            mark_fallback(repo)
+            continue
         dest = dest_name(dst, current)
         if dest and dest.startswith("-"):
             dest = None
@@ -344,51 +416,58 @@ for prefix, pos, delete_flag in pushes:
         if not src:
             any_delete = True
             continue
-        work.append((prefix, remote, remote_ok, src, ref))
+        work.append((prefix, repo, remote, remote_ok, src, ref))
 
-out, tips = [], []
-for prefix, remote, remote_ok, src, ref in work:
-    tip_ref = None
+ranges, tips = [], []
+for prefix, repo, remote, remote_ok, src, ref in work:
+    tip_oid = None
     if ref:
-        tip_res = git(prefix, "rev-parse", "--verify", "--quiet", ref)
-        if tip_res is not None and tip_res.returncode == 0:
-            prev = git(prefix, "rev-parse", "--verify", "--quiet", ref + "@{1}")
-            if prev is not None and prev.returncode == 0:
-                out.append("range\t%s@{1}..%s" % (ref, ref))
-                tip_ref = ref
+        tip_res = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref)
+        cand = tip_res.stdout.strip() if tip_res is not None and tip_res.returncode == 0 else ""
+        if is_oid(cand):
+            tip_oid = cand
+            prev = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref + "@{1}")
+            prev_oid = prev.stdout.strip() if prev is not None and prev.returncode == 0 else ""
+            if is_oid(prev_oid):
+                ranges.append((repo, "%s..%s" % (prev_oid, tip_oid)))
             else:
-                rng = outgoing_base(prefix, ref, updated_refs, remote)
+                rng = outgoing_base(prefix, tip_oid, updated_refs, remote)
                 if rng is None:
-                    fallback = True
+                    mark_fallback(repo)
                 else:
-                    out.append("range\t%s" % rng)
-                    tip_ref = ref
-    if tip_ref is None:
-        src_res = git(prefix, "rev-parse", "--verify", "--quiet", src)
-        if src_res is not None and src_res.returncode == 0:
+                    ranges.append((repo, rng))
+    if tip_oid is None:
+        src_res = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", src + "^{commit}")
+        src_oid = src_res.stdout.strip() if src_res is not None and src_res.returncode == 0 else ""
+        if is_oid(src_oid):
             if remote_ok:
-                rng = outgoing_base(prefix, src, updated_refs, remote)
+                rng = outgoing_base(prefix, src_oid, updated_refs, remote)
                 if rng is None:
-                    fallback = True
+                    mark_fallback(repo)
                 else:
-                    out.append("range\t%s" % rng)
-                    tip_ref = src
+                    ranges.append((repo, rng))
+                    tip_oid = src_oid
             else:
-                out.append("range\t%s..%s" % (EMPTY_TREE, src))
-                tip_ref = src
-    if tip_ref is None:
-        fallback = True
+                ranges.append((repo, "%s..%s" % (EMPTY_TREE, src_oid)))
+                tip_oid = src_oid
+        else:
+            mark_fallback(repo)
+            continue
+    if tip_oid is None:
+        mark_fallback(repo)
         continue
-    short_res = git(prefix, "rev-parse", "--short", tip_ref)
+    short_res = git(prefix, "rev-parse", "--short", "--end-of-options", tip_oid)
     short = short_res.stdout.strip() if short_res is not None and short_res.returncode == 0 else ""
-    if short:
+    if short and 4 <= len(short) <= 64 and all(c in "0123456789abcdef" for c in short):
         tips.append(short)
 
 if fallback:
     print("fallback\t")
-elif not out and any_delete:
+for repo in fallback_repos:
+    print("fallback\t%s" % repo)
+if not fallback and not fallback_repos and not ranges and any_delete:
     print("skip\t")
-for line in out:
-    print(line)
+for repo, rng in ranges:
+    print("range\t%s\t%s" % (repo, rng))
 if tips:
     print("tip\t" + " ".join(tips))
