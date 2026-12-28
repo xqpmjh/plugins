@@ -14,7 +14,7 @@ Two layers, deliberately different in nature:
 /plugin install sensitive-info-guard@xqpmjh-plugins
 ```
 
-Then write a starter denylist. It collects this machine's login name, real name, home path, host name and global git identity, and prints only the path and the entry count:
+Then write a starter denylist. It collects this machine's login name, real name, home path, host name and global git identity, and prints only the path and the entry count. For the local live-checkout setup used by this repository, the plugin is loaded through a skills-dir symlink (`~/.claude/skills/sensitive-info-guard` -> repo plugin directory) instead of a marketplace install; do not install both at once because the installed plugin shadows the symlink and causes a name collision. See root `DEPLOYMENT.md`.
 
 ```
 bash ~/.claude/plugins/marketplaces/xqpmjh-plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh
@@ -72,9 +72,9 @@ Three cases stop and hand the decision back: sensitive personal information (PIP
 - **Shapes are regex plus checksum, not proof.** A test fixture with a valid-looking number is reported like a real one; the semantic pass decides. Dashed phone numbers and 15-digit legacy IDs are not matched.
 - **At most 200 changed files per commit are scanned.** Beyond that the scan stops silently; split very large commits if that matters.
 - **The hook filter is textual.** Any command containing `commit` or `push` runs the matching handler, so `git stash push` or `git config commit.gpgsign false` can re-scan `HEAD` and re-report a match that is already committed. The report names the commit, so an old hash means nothing new went out.
-- **Verified in a live session on 2026-12-09**, installed as a skills-dir plugin: a commit adding a `ghp_` token woke the session with `sig-wake-test.txt  github-pat`; a commit made from a subdirectory woke with the file; `git status` and `ls` woke nothing; a compound command (`tok=… && git add … && git commit …`) also matched. Wake delivery is asynchronous and can lag by seconds to a couple of minutes.
+- **Verified in a live session on 2026-12-09**, installed as a skills-dir plugin through a symlink in `~/.claude/skills/`: a commit adding a `ghp_` token woke the session with `sig-wake-test.txt  github-pat`; a commit made from a subdirectory woke with the file; `git status` and `ls` woke nothing; a compound command (`tok=… && git add … && git commit …`) also matched. Wake delivery is asynchronous and can lag by seconds to a couple of minutes.
 - **Push mode was not covered by that live run.** The push-shaped command that woke it did not complete, so the old `@{u}..HEAD` range was still non-empty; a completed push empties it. Push mode is now covered by `tests/run.sh` section 12 against a local bare remote.
-- **Not yet exercised:** installing from the marketplace. The run above used a symlink in `~/.claude/skills/`.
+- **Marketplace install was exercised on 2026-12-28** and then uninstalled to keep the local skills-dir symlink channel; the two must not coexist (name collision, installed plugin takes precedence).
 
 ## Tests
 

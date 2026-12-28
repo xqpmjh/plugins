@@ -6,13 +6,15 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 | :--- | :--- | :--- |
 | [`prompt-history-bar`](plugins/prompt-history-bar/) | Right-side column of recent prompts in the Claude Code status line | Has its own installer and skill-hub package |
 | [`agent-output-formatter`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
-| [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | Verification status: see its README |
+| [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | Local channel is the skills-dir symlink (see [DEPLOYMENT.md](./DEPLOYMENT.md)); verification status in its README |
 | [`agent-delegate`](plugins/agent-delegate/) | Delegates self-contained tasks to local external agent CLIs through one runner and quota ledger (adapters: Qoder CN CLI, DSH headless with vendored QwenWork Connect, official Doubao CLI, WorkBuddy via CodeBuddy CLI) | Qoder verified 2026-12-22 against Qoder CN CLI 1.1.75 (`DeepSeek-Flash` + `high`); DSH/QwenWork verified 2026-12-25 (headless smoke returned `pong`); Doubao verified 2026-12-26 (headless smoke returned `pong`; default DeepSeek V4.1 Flash); WorkBuddy verified 2026-12-28 (headless smoke returned `pong`; default `hy4.1-flash` free with reported credits; token refresh verified with the desktop app open); see its README |
 
 ## Layout
 
 ```
 .claude-plugin/marketplace.json   marketplace listing every plugin below
+DEPLOYMENT.md                     per-plugin local deployment matrix and constraints
+scripts/plugin-deploy.py          local deployment status and update entry
 plugins/<dir>/                    one plugin: .claude-plugin/plugin.json, its own README.md and CLAUDE.md, tests
 ```
 
@@ -26,6 +28,15 @@ Each plugin directory is self-contained. Read its `README.md` for install and us
 ```
 
 The repository root is the marketplace (`.claude-plugin/marketplace.json`). Validated with `claude plugin validate`; a local `marketplace add` and install of `prompt-history-bar@xqpmjh-plugins` from it were used on 2026-12-15.
+
+## Deployment
+
+Local deployment channels differ per plugin: marketplace plugin, `prompt-history-bar` statusline runtime, `sensitive-info-guard` skills-dir symlink, and `agent-delegate` stable runner plus settings exemptions. See [DEPLOYMENT.md](./DEPLOYMENT.md) for the target agents, audience, channels and update constraints of each plugin, and check or sync existing local deployments from the repository root:
+
+```text
+python3 scripts/plugin-deploy.py status
+python3 scripts/plugin-deploy.py update [plugin ...]
+```
 
 ## Local-only material
 

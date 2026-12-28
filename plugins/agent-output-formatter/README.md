@@ -60,8 +60,8 @@ The HTML sub-mode writes self-contained pages from `templates/page.html` to `/tm
 
 - `/clear`, `/branch` and `--fork-session` start a new session_id. Manual agent-output-formatter state does not carry over; auto-start does.
 - Subagents do not receive the contract. The main loop applies it when relaying their output.
+- Symlinked plugin folders under `~/.claude/skills/` load as `@skills-dir` plugins (observed 2026-12-28 with `sensitive-info-guard` in the same repository; this plugin itself has not been installed or exercised in a live session).
 - Not yet verified in a real session:
-  - that a symlinked folder under `~/.claude/skills/` loads as a plugin (the docs confirm symlinked skill folders, not symlinked plugin folders; if it doesn't load, move the folder there instead);
   - that the hook's `prompt` field holds the raw `/agent-output-formatter …` text;
   - that the model does not treat the injected text as prompt injection;
   - that `/agent-output-formatter` works in plan mode.

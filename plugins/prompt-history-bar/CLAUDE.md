@@ -46,20 +46,10 @@ Invariants worth preserving:
 
 `README.md` and `skills/prompt-history-bar/SKILL.md` describe options, privacy, and "How it works"; `SUBMISSION.md` holds listing text and privacy answers. A behavior change needs matching edits in `README.md` and `SKILL.md`, plus `SUBMISSION.md` when the description or privacy answers become stale. Bump the plugin version in `.claude-plugin/plugin.json` and the repository-root `.claude-plugin/marketplace.json`.
 
-## After every change to the runtime scripts: remind the user to reinstall
+## After every change to the runtime scripts: refresh the installed copy
 
-The status line runs the installed copy, so an edit here has no effect until the user reinstalls. After any change to `statusline.py`, `history_bar.py`, `entries.py`, `transcript.py`, `peers.py`, `settings_helper.py`, `install.py` or `uninstall.sh`, end the reply with this reminder: read the installed `statusLine` in `~/.claude/settings.json` and align the flags below to it (see the bullets), give the `--dry-run` preview first, and after the user agrees give the install command (the sandbox cannot write to `~/.claude/statusline/`, so the user runs them; say once to type `!` before pasting, and keep `!` out of the blocks):
-Before copying either command below, compare its `--lang/--paste/--session/--refresh` flags with the installed `statusLine` in `~/.claude/settings.json` and substitute the installed values (the `CLAUDE_HISTORY_*` env prefix and `refreshInterval` map to them).
+The status line runs the installed copy, so an edit to `statusline.py`, `history_bar.py`, `entries.py`, `transcript.py`, `peers.py`, `settings_helper.py`, `install.py` or `uninstall.sh` has no effect until the runtime copy is refreshed. Deployment ownership and constraints are in root `DEPLOYMENT.md`; the sync entry is `python3 scripts/plugin-deploy.py update prompt-history-bar` from the repository root (it reads the installed flags from `settings.json` and calls this plugin's `install.py`, which owns the settings write and backup). Use `python3 scripts/plugin-deploy.py status` or `--dry-run` to check drift first. The installer is in `skills/prompt-history-bar/scripts/install.py`; read its `--help` for the flags when invoking it directly.
 
-```bash
-python3 ~/Codes/xqpmjh/plugins/plugins/prompt-history-bar/skills/prompt-history-bar/scripts/install.py --dry-run --lang zh --paste --session --refresh 10
-```
-
-```bash
-python3 ~/Codes/xqpmjh/plugins/plugins/prompt-history-bar/skills/prompt-history-bar/scripts/install.py --lang zh --paste --session --refresh 10
-```
-
-- The flags above must equal the installed `statusLine` in `~/.claude/settings.json` (the `CLAUDE_HISTORY_*` env prefix and `refreshInterval` map to `--lang`, `--paste`, `--session`, `--refresh`); read it before giving the command. Re-running is idempotent for `settings.json` and only refreshes runtime files. Use `--force` only if the installer reports an existing `statusLine` it will not replace.
-- Reinstalling with the same `statusLine` command needs no restart: Claude Code starts the command on each refresh, so the next refresh picks up new files. A first install (adding the `statusLine` key) still needs a new session or settings reload.
-- Changes that touch only `README.md`, `SKILL.md` or `tests/` do not need a reinstall.
-- To check for drift: `cmp skills/prompt-history-bar/scripts/history_bar.py ~/.claude/statusline/prompt-history-bar/history_bar.py` (and likewise for other runtime files).
+- The sandbox cannot write `~/.claude/statusline/` or `settings.json`, so the user runs the update command, or it runs with an explicit exemption; do not edit the runtime copy by hand.
+- Re-running `install.py` with the same `statusLine` command needs no restart; a first install (adding the `statusLine` key) needs a new session or settings reload.
+- Changes that touch only `README.md`, `SKILL.md` or `tests/` do not need a runtime refresh.

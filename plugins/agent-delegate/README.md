@@ -47,6 +47,8 @@ Run the plugin directly from the checkout without installing it:
 zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --help
 ```
 
+Local deployment is checked and synced from the repository root with `python3 scripts/plugin-deploy.py status` and `update agent-delegate`; see root `DEPLOYMENT.md` for the stable runner and settings-exemption constraints.
+
 ## QwenWork via DSH
 
 The connector is vendored at `plugins/agent-delegate/vendor/dsh-qwenwork-connect/` (MIT; source, tag and local changes in `UPSTREAM.md`). Nothing is installed from the `dsh-qwenwork-connect` npm package. Run these steps in your own terminal, outside Claude Code's Bash sandbox, because DSH initializes and writes `~/.dsh`:
