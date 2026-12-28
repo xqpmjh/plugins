@@ -77,6 +77,7 @@ adapter_run() {
   if (( ${AD_DRY_RUN:-0} )); then
     WORKBUDDY_DRY_BIN="$bin" WORKBUDDY_DRY_CWD="$AD_CWD" WORKBUDDY_DRY_PERM="$AD_PERM" \
     WORKBUDDY_DRY_RESUME="${AD_RESUME_SESSION:-}" \
+    WORKBUDDY_DRY_BASE="${CODEBUDDY_BASE_URL:-https://www.codebuddy.cn/v2}" \
     WORKBUDDY_DRY_PROMPT="$AD_PROMPT" WORKBUDDY_DRY_MODEL="$AD_MODEL" \
     WORKBUDDY_DRY_EFFORT="$AD_EFFORT" WORKBUDDY_DRY_MAX_TURNS="$AD_MAX_TURNS" \
     python3 -I -c '
@@ -99,6 +100,7 @@ if e.get("WORKBUDDY_DRY_EFFORT"):
 if e.get("WORKBUDDY_DRY_MAX_TURNS"):
     cmd += ["--max-turns", e["WORKBUDDY_DRY_MAX_TURNS"]]
 print(json.dumps({"dry_run": True, "agent": "workbuddy", "command": cmd,
+                  "base_url": e.get("WORKBUDDY_DRY_BASE"),
                   "stdin": e.get("WORKBUDDY_DRY_PROMPT", ""),
                   "model": e.get("WORKBUDDY_DRY_MODEL") or None,
                   "reasoning_effort": e.get("WORKBUDDY_DRY_EFFORT") or None,
@@ -215,14 +217,23 @@ wall_ms = end_ms - start_ms if start_ms and end_ms >= start_ms else None
 
 def msg_ts_ms(m):
     ts = m.get("timestamp")
-    if isinstance(ts, (int, float)) and not isinstance(ts, bool):
-        return int(ts)
+    if isinstance(ts, bool):
+        return None
+    if isinstance(ts, (int, float)):
+        if ts != ts or ts in (float("inf"), float("-inf")):
+            return None
+        value = int(ts)
+        return value * 1000 if 0 < value < 100_000_000_000 else value
     if isinstance(ts, str) and ts:
         if ts.isdigit():
-            return int(ts)
+            value = int(ts)
+            return value * 1000 if 0 < value < 100_000_000_000 else value
         try:
-            from datetime import datetime
-            return int(datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp() * 1000)
+            from datetime import datetime, timezone
+            parsed = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return int(parsed.timestamp() * 1000)
         except Exception:
             return None
     return None
@@ -231,7 +242,7 @@ def in_run(m):
     if not start_ms:
         return True
     ts = msg_ts_ms(m)
-    return ts is None or ts >= start_ms
+    return ts is not None and ts >= start_ms
 
 credits = None
 models = set()

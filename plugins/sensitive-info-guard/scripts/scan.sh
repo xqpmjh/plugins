@@ -37,19 +37,17 @@ ROOT=${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 DATA=${CLAUDE_PLUGIN_DATA:-${HOME:-}/.claude/plugins/data/sensitive-info-guard}
 DENYLIST=${SIG_DENYLIST:-$DATA/denylist.txt}
 
-if [ "$MODE" = push ]; then
+if [ "$MODE" = push ] && git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
   # PostToolUse runs after the push, so @{u} already equals the pushed tip; the
   # commits this push sent are the ones its upstream reflog most recently added.
-  if git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
-    RANGE='@{u}@{1}..@{u}'
-    FILES=$(git -c core.quotepath=false diff --name-only --diff-filter=ACMR "$RANGE" 2>/dev/null)
-  else
-    RANGE=""
-    FILES=$(git -c core.quotepath=false show --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
-  fi
+  RANGE='@{u}@{1}..@{u}'
+  FILES=$(git -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$RANGE" 2>/dev/null)
+elif git rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
+  RANGE='HEAD^..HEAD'
+  FILES=$(git -c core.quotepath=false diff --no-ext-diff --no-textconv --name-only --diff-filter=ACMR "$RANGE" 2>/dev/null)
 else
   RANGE=""
-  FILES=$(git -c core.quotepath=false show --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
+  FILES=$(git -c core.quotepath=false show --root --name-only --pretty=format: --diff-filter=ACMR HEAD 2>/dev/null)
 fi
 
 [ -n "$FILES" ] || exit 0
@@ -61,10 +59,10 @@ mkdir -p "$TMP/a" || exit 0
 
 # added_lines PATH — the lines this commit or push introduces, without the diff markers.
 added_lines() {
-  if [ "$MODE" = push ] && [ -n "$RANGE" ]; then
-    git diff --no-color --unified=0 "$RANGE" -- ":/$1" 2>/dev/null
+  if [ -n "$RANGE" ]; then
+    git diff --no-color --no-ext-diff --no-textconv --unified=0 "$RANGE" -- ":(literal,top)$1" 2>/dev/null
   else
-    git show --no-color --unified=0 --pretty=format: HEAD -- ":/$1" 2>/dev/null
+    git show --root --no-color --no-ext-diff --no-textconv --unified=0 --pretty=format: HEAD -- ":(literal,top)$1" 2>/dev/null
   fi | sed -n '/^@@/,$p' | grep '^\+' | sed 's/^+//'
 }
 
@@ -89,6 +87,8 @@ done <<<"$FILES"
 LITERALS=""
 if [ -f "$DENYLIST" ]; then
   while IFS=$'\t' read -r label literal; do
+    label=${label%$'\r'}
+    literal=${literal%$'\r'}
     case "$label" in ''|'#'*) continue ;; esac
     [ -n "$literal" ] || continue
     while IFS=$'\t' read -r idx path; do
@@ -102,13 +102,22 @@ fi
 # --- deterministic layer 2: credential shapes -------------------------------
 SECRETS=""
 if command -v betterleaks >/dev/null 2>&1; then
-  REPORT=$(betterleaks dir --redact --no-banner --report-format json --report-path - "$TMP/a" 2>/dev/null)
+  case "$(betterleaks --version 2>/dev/null)" in
+    2.*)
+      REPORT=$(betterleaks --redact --no-banner --silent -o - "$TMP/a" 2>/dev/null)
+      FILTER='.findings[]? | "\(.location.path)\t\(.rule_id)"'
+      ;;
+    *)
+      REPORT=$(betterleaks dir --redact --no-banner --report-format json --report-path - "$TMP/a" 2>/dev/null)
+      FILTER='.[] | "\(.File)\t\(.RuleID)"'
+      ;;
+  esac
   if [ -n "$REPORT" ]; then
-    SECRETS=$(printf '%s' "$REPORT" | jq -r '.[] | "\(.File)\t\(.RuleID)"' 2>/dev/null |
+    SECRETS=$(printf '%s' "$REPORT" | jq -r "$FILTER" 2>/dev/null |
       while IFS=$'\t' read -r file rule; do
         [ -n "$file" ] || continue
         idx=$(basename "$file")
-        path=$(awk -F'\t' -v k="$idx" '$1 == k { print $2; exit }' "$TMP/map")
+        path=$(awk -F'\t' -v k="$idx" '$1 == k { print substr($0, index($0, "\t") + 1); exit }' "$TMP/map")
         [ -n "$path" ] && printf '%s  %s\n' "$path" "$rule"
       done | sort -u)
   fi
@@ -124,7 +133,7 @@ if [ -f "$ROOT/scripts/shapes.awk" ] && command -v awk >/dev/null 2>&1; then
   SHAPES=$(awk -v off="${SIG_SHAPES_OFF:-}" -v ignore="$IGNORE" -f "$ROOT/scripts/shapes.awk" "$TMP"/a/* 2>/dev/null |
     while IFS=$'\t' read -r idx label; do
       [ -n "$idx" ] || continue
-      path=$(awk -F'\t' -v k="$idx" '$1 == k { print $2; exit }' "$TMP/map")
+      path=$(awk -F'\t' -v k="$idx" '$1 == k { print substr($0, index($0, "\t") + 1); exit }' "$TMP/map")
       [ -n "$path" ] && printf '%s  %s\n' "$path" "$label"
     done | sort -u)
 fi

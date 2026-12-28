@@ -168,7 +168,7 @@ PY
 out="$(AGENT_DELEGATE_STATE_DIR="$TOP/state-stale" AGENT_DELEGATE_RUNNING_DIR="$TOP/state-stale/running" "$RUN" --watch --interval 1)"
 assert_contains "stale watch record" "$out" "stale record:"
 assert_contains "stale watch exit" "$out" "no running delegations"
-out="$(AGENT_DELEGATE_STATE_DIR="$TOP/empty-state" "$RUN" --status)"
+out="$(AGENT_DELEGATE_STATE_DIR="$TOP/empty-state" AGENT_DELEGATE_RUNNING_DIR="$TOP/empty-state/running" "$RUN" --status)"
 assert_eq "status empty" "$out" "no running delegations"
 
 out="$("$RUN" --watch --interval 0 2>&1)"

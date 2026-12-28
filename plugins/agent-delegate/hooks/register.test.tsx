@@ -145,3 +145,66 @@ test('a stale run without a ledger record ends instead of spinning forever', asy
   expect(view.ok).toBe(null)
   expect(view.duration_ms).toBe(0)
 })
+
+test('state override keeps live records in the canonical running dir', async ($, on) => {
+  const now = 1_700_000_000_000
+  const clock = mock.clock(on, { now })
+  mock.env(on, { HOME: '/home/test', AGENT_DELEGATE_STATE_DIR: '/tmp/override-state' })
+  const session = mock.session(on)
+  const state = captureState(on)
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+
+  const run = {
+    run_id: 'qoder-404',
+    pid: 404,
+    agent: 'qoder',
+    label: 'override',
+    started_ts: '2026-12-27T10:00:00Z',
+    started_epoch: now / 1000,
+    heartbeat_ts: '2026-12-27T10:00:00Z',
+    heartbeat_epoch: now / 1000,
+    heartbeat_interval_s: 5,
+    caller_session: 'sess-1',
+    state_dir: '/tmp/override-state',
+  }
+  let running: unknown[] = [{ name: 'qoder-404.json', kind: 'file', size: 1, mtimeMs: now, isLink: false }]
+  let ledger = ''
+  const listCalls: string[] = []
+  on('process.run', (() => ({ value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })) as any)
+  on('fs.list', ((...args: any[]) => {
+    listCalls.push(JSON.stringify(args))
+    return { value: running }
+  }) as any)
+  on('fs.read', ((_: any, e: any) => {
+    const path = String(e.path)
+    if (path.endsWith('/qoder-404.json')) return { value: JSON.stringify(run) }
+    if (path.endsWith('/runs.jsonl')) {
+      const opt = e.options ?? {}
+      if (typeof opt.offset === 'number') {
+        const end = typeof opt.length === 'number' ? opt.offset + opt.length : ledger.length
+        return { value: ledger.slice(opt.offset, end) }
+      }
+      return { value: ledger }
+    }
+    return { value: '' }
+  }) as any)
+  on('fs.stat', ((_: any, e: any) => {
+    const path = String(e.path)
+    const size = path.endsWith('/runs.jsonl') ? ledger.length : 1
+    return { value: { size, mtimeMs: now, kind: 'file', isLink: false } }
+  }) as any)
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(1000)
+  expect(listCalls.some(c => c.includes('/home/test/.claude/agent-delegate/running'))).toBe(true)
+  expect(listCalls.some(c => c.includes('/tmp/override-state/running'))).toBe(false)
+  expect(session.appended().length).toBe(1)
+  expect(state.runs['qoder-404'].status).toBe('running')
+
+  running = []
+  ledger = '{"run_id":"qoder-404","duration_ms":900,"ok":true,"credits_run":0}\n'
+  await clock.advance(1000)
+  expect(state.runs['qoder-404'].status).toBe('done')
+  expect(state.runs['qoder-404'].credits_run).toBe(0)
+})

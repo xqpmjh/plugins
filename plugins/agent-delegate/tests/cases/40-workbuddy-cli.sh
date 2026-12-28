@@ -12,6 +12,7 @@ assert_eq "wb dry rc" "$rc" 0
 assert_contains "wb dry flag" "$out" '"dry_run": true'
 assert_contains "wb dry agent" "$out" '"agent": "workbuddy"'
 assert_contains "wb dry cwd" "$out" "\"cwd\": \"$FIXTURES\""
+assert_contains "wb dry base url" "$out" '"base_url": "https://www.codebuddy.cn/v2"'
 assert_contains "wb dry stdin prompt" "$out" '"stdin": "只回答 pong"'
 assert_contains "wb dry default model" "$out" '"model": "hy4.1-flash"'
 assert_contains "wb dry default effort" "$out" '"reasoning_effort": "high"'

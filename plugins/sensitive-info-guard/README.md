@@ -4,7 +4,7 @@ One Claude Code plugin, **sensitive-info-guard**. It scans what a `git commit` o
 
 Two layers, deliberately different in nature:
 
-- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals; credential shapes from `betterleaks` if it is installed (on macOS: `/opt/homebrew/bin/brew install betterleaks`; other platforms: use the betterleaks project's install method; 1.x); and built-in personal-data shapes (`scripts/shapes.awk`, see below).
+- **Deterministic** (`scripts/scan.sh`): a local denylist of your own literals; credential shapes from `betterleaks` if it is installed (on macOS: `/opt/homebrew/bin/brew install betterleaks`; other platforms: use the betterleaks project's install method; 1.x and 2.x CLIs are supported); and built-in personal-data shapes (`scripts/shapes.awk`, see below).
 - **Semantic** (`skills/review`): a three-question triage for what regex cannot see — whose information it is, where it is going, which category it falls in. PIPL appears only as stop criteria.
 
 ## Install
@@ -28,8 +28,8 @@ The denylist is `<label><TAB><literal>`, one per line. Edit or delete any line. 
 
 `hooks/hooks.json` runs `scripts/scan.sh` as a `PostToolUse` hook on `Bash`, filtered by `if: Bash(git*commit*)` and `Bash(git*push*)`, with `asyncRewake: true`. On matches the script prints file and rule label and exits 2, which wakes the session with the findings attached.
 
-- **commit** scans what `HEAD` introduces (`git show --diff-filter=ACMR`).
-- **push** scans `@{u}@{1}..@{u}` — the commits the push just sent — falling back to `HEAD` when the upstream has no earlier reflog entry (first push, or a branch with no upstream).
+- **commit** scans what `HEAD` introduces relative to its first parent (`git diff HEAD^..HEAD`); a root commit uses `git show --root`.
+- **push** scans `@{u}@{1}..@{u}` — the commits the push just sent — falling back to `HEAD` (relative to its first parent when it has one) when the upstream has no earlier reflog entry (first push, or a branch with no upstream).
 - Removed lines are not scanned; the concern is what goes out, not what goes away.
 - Unstaged and untracked files are not scanned, because a commit or push is not sending them.
 

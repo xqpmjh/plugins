@@ -1,0 +1,45 @@
+[
+  {
+    "type": "message",
+    "role": "assistant",
+    "providerData": {
+      "model": "deepseek-v4.1-flash",
+      "requestModelId": "deepseek-v4.1-flash",
+      "rawUsage": {"credit": 5}
+    },
+    "content": [{"type": "text", "text": "untimestamped history"}]
+  },
+  {
+    "type": "message",
+    "role": "assistant",
+    "providerData": {
+      "model": "deepseek-v4.1-flash",
+      "requestModelId": "deepseek-v4.1-flash",
+      "rawUsage": {"credit": 7}
+    },
+    "content": [{"type": "text", "text": "seconds history"}],
+    "timestamp": 2
+  },
+  {
+    "type": "message",
+    "role": "assistant",
+    "providerData": {
+      "model": "hy4.1-flash-free",
+      "requestModelId": "hy4.1-flash",
+      "rawUsage": {"credit": 0}
+    },
+    "content": [{"type": "text", "text": "pong"}],
+    "timestamp": 9999999999
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "result": "pong",
+    "session_id": "wb-resume-ts",
+    "duration_ms": 1200,
+    "duration_api_ms": 1199,
+    "num_turns": 2,
+    "total_cost_usd": 0
+  }
+]

@@ -4,6 +4,7 @@ source "${0:A:h:h}/harness.zsh"
 WB_OK="$(fixture workbuddy-success.json)"
 WB_CR="$(fixture workbuddy-credits.json)"
 WB_RESUME="$(fixture workbuddy-resume.json)"
+WB_RESUME_MISSING_TS="$(fixture workbuddy-resume-missing-ts.json)"
 WB_NDJSON="$(fixture workbuddy-ndjson.ndjson)"
 
 # --- 41. workbuddy adapter: success, credits/models, resume filtering --------
@@ -84,6 +85,27 @@ assert_contains "wb resume credits current run" "$out" '"credits": 0'
 assert_contains "wb resume models current run" "$out" '"hy4.1-flash-free"'
 [[ "$out" != *'"deepseek-v4.1-flash"'* ]] && ok || bad "wb resume counted history model"
 python3 -I - "$out" <<'PY' && ok || bad "wb resume credits are not 5"
+import json, sys
+rec = json.loads(sys.argv[1])
+assert rec["credits"] == 0 and rec["models"] == ["hy4.1-flash-free"], rec
+PY
+
+out="$(FAKE_CODEBUDDY_JSON="$WB_OK" FAKE_CODEBUDDY_ARGS_FILE="$TOP/args-wb-ts1" \
+  FAKE_CODEBUDDY_STDIN_FILE="$TOP/stdin-wb-ts1" CODEBUDDY_BIN="$CODEBUDDY_STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-wb-ts" \
+  "$RUN" -a workbuddy -k ts -w "$FIXTURES" -l ts1 -- "first")"
+rc=$?
+assert_eq "wb ts session first rc" "$rc" 0
+out="$(FAKE_CODEBUDDY_JSON="$WB_RESUME_MISSING_TS" FAKE_CODEBUDDY_ARGS_FILE="$TOP/args-wb-ts2" \
+  FAKE_CODEBUDDY_STDIN_FILE="$TOP/stdin-wb-ts2" CODEBUDDY_BIN="$CODEBUDDY_STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-wb-ts" \
+  "$RUN" -a workbuddy -k ts -w "$FIXTURES" -l ts2 -- "resume")"
+rc=$?
+assert_eq "wb ts resume rc" "$rc" 0
+args="$(cat "$TOP/args-wb-ts2")"
+print -r -- "$args" | grep -Fxq -- "--resume" && ok || bad "wb ts resume missing --resume"
+print -r -- "$args" | grep -Fxq -- "wb-sess-1" && ok || bad "wb ts resume missing session id"
+python3 -I - "$out" <<'PY' && ok || bad "wb ts resume filter"
 import json, sys
 rec = json.loads(sys.argv[1])
 assert rec["credits"] == 0 and rec["models"] == ["hy4.1-flash-free"], rec

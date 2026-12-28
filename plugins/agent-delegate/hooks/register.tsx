@@ -45,13 +45,13 @@ function cleanText(value: unknown): string {
 async function statePaths($: any): Promise<{ runningDir: string; stateDir: string | null } | null> {
   const runningOverride = await $.env.get('AGENT_DELEGATE_RUNNING_DIR')
   const stateOverride = await $.env.get('AGENT_DELEGATE_STATE_DIR')
-  if (runningOverride) return { runningDir: runningOverride, stateDir: stateOverride || null }
-  if (stateOverride) return { runningDir: `${stateOverride}/running`, stateDir: stateOverride }
+  const stateDir = stateOverride || null
+  if (runningOverride) return { runningDir: runningOverride, stateDir }
   const configDir = await $.env.get('CLAUDE_CONFIG_DIR')
-  if (configDir) return { runningDir: `${configDir}/agent-delegate/running`, stateDir: null }
+  if (configDir) return { runningDir: `${configDir}/agent-delegate/running`, stateDir }
   const home = await $.env.get('HOME')
   if (!home) return null
-  return { runningDir: `${home}/.claude/agent-delegate/running`, stateDir: null }
+  return { runningDir: `${home}/.claude/agent-delegate/running`, stateDir }
 }
 
 async function pidAlive($: any, pid: unknown): Promise<boolean | null> {

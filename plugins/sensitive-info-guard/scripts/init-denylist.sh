@@ -19,6 +19,7 @@ if [ -f "$OUT" ] && [ "$FORCE" != 1 ]; then
   exit 1
 fi
 
+umask 077
 mkdir -p "$(dirname "$OUT")" 2>/dev/null || exit 1
 
 TMP=$(mktemp "${TMPDIR:-/tmp}/sig-deny.XXXXXX" 2>/dev/null) || exit 1
@@ -53,13 +54,13 @@ fi
 
 [ -s "$TMP" ] || { echo "nothing to collect; no denylist written" >&2; exit 1; }
 
-umask 077
 {
   echo "# sensitive-info-guard denylist"
   echo "# Format: <label><TAB><literal>. The label is printed; the literal never is."
   echo "# Delete a line to stop matching it. Paths match case-insensitively as substrings."
   cat "$TMP"
 } >"$OUT" || exit 1
+chmod 600 "$OUT" 2>/dev/null || exit 1
 
 count=$(awk -F'\t' '!/^#/ && NF >= 2 && length($2) > 0 { n++ } END { print n + 0 }' "$OUT" 2>/dev/null)
 echo "wrote $OUT (${count:-0} entries)"

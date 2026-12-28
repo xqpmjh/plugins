@@ -157,8 +157,10 @@ entries=$(awk -F'\t' '!/^#/ && NF >= 2 && length($2) > 0' "$ideny" | wc -l | tr 
 expect_contains "init reports the real entry count" "$out" "(${entries} entries)"
 out=$(SIG_DENYLIST="$ideny" bash "$init" 2>&1); rc=$?
 expect_eq "init refuses to overwrite" "$rc" 1
+chmod 644 "$ideny"
 out=$(SIG_DENYLIST="$ideny" bash "$init" --force 2>&1); rc=$?
 expect_eq "init --force rc" "$rc" 0
+expect_eq "init --force mode" "$(stat -f %Lp "$ideny" 2>/dev/null)" 600
 
 # --- 11. commit scanned from a subdirectory ---------------------------------
 r=$(newrepo subdir)
@@ -281,6 +283,17 @@ printf 'a %s b %s\n' "$mail" "$ip" >"$r/mix.md"
 out=$(run_hook "$r"); rc=$?
 expect_eq "repo ignore unknown rc" "$rc" 2
 expect_contains "repo ignore unknown keeps email" "$out" "mix.md  email"
+
+# --- 16. merge commit and a filename with glob metacharacters ----------------
+r=$(newrepo merge-scan)
+(cd "$r" && git switch -q -c feature && printf 'x %s y\n' "$LITERAL" >"secret[1].txt" \
+  && git add "secret[1].txt" && git commit -q -m feature \
+  && git switch -q main && printf 'main change\n' >base.txt && git commit -q -am main \
+  && git merge -q --no-ff feature -m merge)
+out=$(run_hook "$r"); rc=$?
+expect_eq "merge commit rc" "$rc" 2
+expect_contains "merge literal filename" "$out" "secret[1].txt"
+expect_absent "merge value not printed" "$out" "$LITERAL"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

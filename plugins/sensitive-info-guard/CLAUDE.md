@@ -20,7 +20,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 
 - `scripts/scan.sh` — the deterministic layer's driver. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr to wake the session; exits 0 on every other path.
 - `scripts/shapes.awk` — third deterministic layer: mobile, resident ID (date + check character), bank card (Luhn), email, IPv4, MAC, run over the added-line files. Prints `<file index><TAB><label>`; `scan.sh` maps the index back to a path. Labels are skipped via `SIG_SHAPES_OFF` (session-wide) or a `.sensitive-info-guard-ignore` file at the repository root, labels separated by whitespace (one or more per line), `#` starts a comment.
-- `scripts/init-denylist.sh` — writes a starter denylist from local identity. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
+- `scripts/init-denylist.sh` — writes a starter denylist from local identity with mode 600. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
 - `hooks/hooks.json` — two PostToolUse handlers on `Bash`, `if: Bash(git*commit*)` and `Bash(git*push*)`, both `asyncRewake: true`, timeout 120.
 - `skills/review/SKILL.md` — `disable-model-invocation: true`. The semantic layer: three-question triage, PIPL as stop criteria only.
 
@@ -39,11 +39,12 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 
 - **Wake delivery is asynchronous.** A scan started by a commit can reach the session seconds to a couple of minutes later. Tests that wait a few seconds and see nothing prove nothing; confirm with a marking log or wait longer.
 - **A wake can come from a command that never pushed.** The `if` filter is textual, so one command string containing `git` and `push` (for example `git log … "--- unpushed:"`) starts a push-mode scan whose report names the current `HEAD`, not a new push. Check the triggering command before concluding that two handlers fired.
-- **Paths are root-relative.** `git show --name-only` prints paths from the repository root, so `added_lines` must pass `":/$1"` as the pathspec; a bare `"$1"` is resolved against the current directory and silently matches nothing when the commit was made from a subdirectory.
-- **Push mode scans after the push.** PostToolUse runs once the push is done, so `@{u}..HEAD` is empty. The range is `@{u}@{1}..@{u}`, read from the upstream reflog; with no earlier reflog entry it falls back to `HEAD`. A push of a different branch (`git push origin other`) moves no upstream and is not scanned.
+- **Paths are root-relative and literal.** `git diff`/`git show` print paths from the repository root, so `added_lines` passes `":(literal,top)$1"` as the pathspec; a bare `"$1"` is resolved against the current directory and silently matches nothing when the commit was made from a subdirectory, while `:/` still treats glob characters as wildcards.
+- **Push mode scans after the push.** PostToolUse runs once the push is done, so `@{u}..HEAD` is empty. The range is `@{u}@{1}..@{u}`, read from the upstream reflog; with no earlier reflog entry it falls back to `HEAD` against its first parent. A push of a different branch (`git push origin other`) moves no upstream; the handler still re-reads `@{u}@{1}..@{u}` and can re-report the previous push's findings.
 - **At most 200 changed files are scanned.** `n -gt 200` breaks the loop silently; a larger commit is only partly covered.
 - **The `if` filter is textual.** `git stash push` and `git config commit.gpgsign false` both match and re-scan `HEAD`, so an old commit hash in the report can mean a re-report rather than a new leak.
 - `betterleaks` suppresses low-entropy values: a fabricated `ghp_` plus repeated characters reports "no leaks found". The secret test uses a random 36-character token for that reason.
+- `betterleaks` changed its CLI and JSON shape in 2.x: 1.x uses `dir --report-format json --report-path -` with `.File`/`.RuleID`; 2.x uses `--silent -o -` with `.findings[].location.path`/`.rule_id`. `scan.sh` branches on `--version`.
 - Run through the `Bash` tool, a commit inside a compound command still matches `Bash(git*commit*)` (verified: `tok=… && git add … && git commit …` fired the hook); a commit typed with the `!` prefix does not reach the hook at all.
 - `CLAUDE_PLUGIN_ROOT` is version-specific (it changes when the plugin updates) and `${CLAUDE_PLUGIN_DATA}` is `~/.claude/plugins/data/<id>/`, which survives updates. Never persist a denylist under the plugin root.
 - The macOS `/bin/bash` 3.2 constraint applies: no associative arrays, no `mapfile`, no `${var,,}`.
