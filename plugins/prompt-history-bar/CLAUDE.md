@@ -49,6 +49,7 @@ Invariants worth preserving:
 ## After every change to the runtime scripts: remind the user to reinstall
 
 The status line runs the installed copy, so an edit here has no effect until the user reinstalls. After any change to `statusline.py`, `history_bar.py`, `entries.py`, `transcript.py`, `peers.py`, `settings_helper.py`, `install.py` or `uninstall.sh`, end the reply with this reminder: read the installed `statusLine` in `~/.claude/settings.json` and align the flags below to it (see the bullets), give the `--dry-run` preview first, and after the user agrees give the install command (the sandbox cannot write to `~/.claude/statusline/`, so the user runs them; say once to type `!` before pasting, and keep `!` out of the blocks):
+Before copying either command below, compare its `--lang/--paste/--session/--refresh` flags with the installed `statusLine` in `~/.claude/settings.json` and substitute the installed values (the `CLAUDE_HISTORY_*` env prefix and `refreshInterval` map to them).
 
 ```bash
 python3 ~/Codes/xqpmjh/plugins/plugins/prompt-history-bar/skills/prompt-history-bar/scripts/install.py --dry-run --lang zh --paste --session --refresh 10
