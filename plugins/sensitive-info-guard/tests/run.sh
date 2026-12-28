@@ -325,5 +325,55 @@ out=$(run_hook "$r" "git push origin --delete other"); rc=$?
 expect_eq "push delete rc" "$rc" 0
 expect_empty "push delete output" "$out"
 
+# --- 19. multi-line command scans every push ---------------------------------
+r=$(newrepo push-multiline)
+bare="${TOP}/origin-multiline.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >multiline-leak.txt \
+  && git add multiline-leak.txt && git commit -q -m leak && git push -q origin other 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" 'git push origin main\ngit push origin other'); rc=$?
+expect_eq "multiline push rc" "$rc" 2
+expect_contains "multiline push names file" "$out" "multiline-leak.txt"
+
+# --- 20. compound command scans every push, not just the last ----------------
+r=$(newrepo push-compound)
+bare="${TOP}/origin-compound.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c other && printf 'x %s y\n' "$LITERAL" >compound-leak.txt \
+  && git add compound-leak.txt && git commit -q -m leak && git push -q origin other \
+  && git switch -q main && printf 'clean\n' >clean-main.txt && git add clean-main.txt && git commit -q -m clean \
+  && git push -q origin main 2>/dev/null)
+out=$(run_hook "$r" "git push origin other && git push origin main"); rc=$?
+expect_eq "compound push rc" "$rc" 2
+expect_contains "compound push names file" "$out" "compound-leak.txt"
+
+# --- 21. a new remote branch scans every commit, not only its tip ------------
+r=$(newrepo push-newbranch)
+bare="${TOP}/origin-newbranch.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c feature && printf 'x %s y\n' "$LITERAL" >newbranch-leak.txt \
+  && git add newbranch-leak.txt && git commit -q -m leak && printf 'clean\n' >tip-clean.txt \
+  && git add tip-clean.txt && git commit -q -m clean && git push -q origin feature 2>/dev/null && git switch -q main)
+out=$(run_hook "$r" "git push origin feature"); rc=$?
+expect_eq "new branch push rc" "$rc" 2
+expect_contains "new branch push names file" "$out" "newbranch-leak.txt"
+expect_absent "new branch push value not printed" "$out" "$LITERAL"
+
+# --- 22. deletion plus unresolved non-delete refspec is not skipped ----------
+r=$(newrepo push-delete-plus-tag)
+bare="${TOP}/origin-delete-plus-tag.git"
+git init -q --bare "$bare"
+(cd "$r" && git remote add origin "$bare" && git push -q -u origin HEAD 2>/dev/null)
+(cd "$r" && git switch -q -c old && printf 'clean\n' >old-clean.txt && git add old-clean.txt \
+  && git commit -q -m clean && git push -q origin old && git switch -q -c tagged HEAD~1 \
+  && printf 'x %s y\n' "$LITERAL" >tag-leak.txt && git add tag-leak.txt && git commit -q -m leak \
+  && git tag v1 && git switch -q main)
+out=$(run_hook "$r" "git push origin :old v1"); rc=$?
+expect_eq "delete-plus-tag push rc" "$rc" 2
+expect_contains "delete-plus-tag push names file" "$out" "tag-leak.txt"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

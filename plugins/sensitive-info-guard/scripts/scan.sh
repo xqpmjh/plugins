@@ -50,36 +50,56 @@ push_targets() {
   SIG_CMD="$CMD" python3 -I - <<'PY' 2>/dev/null || true
 import os, shlex, subprocess, sys
 
-prefix = []
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
-def git(*args):
+
+def git(prefix, *args):
     try:
         return subprocess.run(["git"] + prefix + list(args), capture_output=True, text=True)
     except OSError:
         return None
 
-cmd = os.environ.get("SIG_CMD", "")
-try:
-    lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|()")
-    lex.whitespace_split = True
-    tokens = list(lex)
-except ValueError:
-    sys.exit(0)
-commands, cur = [], []
-for tok in tokens:
-    if tok in ("&&", "||", ";", "|", "&", "(", ")"):
-        if cur:
-            commands.append(cur)
-            cur = []
-    else:
-        cur.append(tok)
-if cur:
-    commands.append(cur)
 
-remote = None
-specs = []
-delete = False
-for words in commands:
+def split_commands(text):
+    parts, cur, quote, esc = [], [], None, False
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\" and quote != "'":
+            cur.append(ch)
+            esc = True
+        elif quote:
+            cur.append(ch)
+            if ch == quote:
+                quote = None
+        elif ch in ("'", '"'):
+            quote = ch
+            cur.append(ch)
+        elif ch in "\n;|&()<>":
+            parts.append("".join(cur))
+            cur = []
+            while i + 1 < len(text) and text[i + 1] in "\n;|&()<>":
+                i += 1
+        elif ch == "#" and (not cur or cur[-1].isspace()):
+            while i + 1 < len(text) and text[i + 1] != "\n":
+                i += 1
+        else:
+            cur.append(ch)
+        i += 1
+    parts.append("".join(cur))
+    return parts
+
+
+cmd = os.environ.get("SIG_CMD", "")
+pushes = []
+for seg in split_commands(cmd):
+    try:
+        words = shlex.split(seg, posix=True)
+    except ValueError:
+        continue
     k = 0
     while k < len(words) and "=" in words[k] and not words[k].startswith("-"):
         name = words[k].split("=", 1)[0]
@@ -120,57 +140,101 @@ for words in commands:
             continue
         pos.append(a)
         j += 1
-    prefix = git_prefix
-    remote = pos[0] if pos else None
-    specs = pos[1:]
-    delete = delete_flag
+    pushes.append((git_prefix, pos, delete_flag))
 
-if delete:
-    print("skip\t")
-    sys.exit(0)
-if not specs or not remote:
-    sys.exit(0)
-geturl = git("remote", "get-url", remote)
-if geturl is None or geturl.returncode != 0:
-    sys.exit(0)
-current = git("symbolic-ref", "--quiet", "--short", "HEAD")
-current = current.stdout.strip() if current and current.returncode == 0 else None
-out, tips, saw_delete = [], [], False
-for spec in specs:
-    s = spec[1:] if spec.startswith("+") else spec
-    src, dst = s.split(":", 1) if ":" in s else (s, s)
-    if not src:
-        saw_delete = True
+
+def remote_tracked_base(prefix, tip_ref, exclude_ref, remote):
+    # Conservative start for a branch whose previous remote tip is unknown: the
+    # closest merge-base with the remote's other refs, or the empty tree.
+    listing = git(prefix, "for-each-ref", "--format=%(refname)", "refs/remotes/%s/" % remote)
+    best = None
+    if listing is not None and listing.returncode == 0:
+        for name in listing.stdout.splitlines():
+            name = name.strip()
+            if not name or name == exclude_ref or name.endswith("/HEAD"):
+                continue
+            mb = git(prefix, "merge-base", tip_ref, name)
+            if mb is None or mb.returncode != 0 or not mb.stdout.strip():
+                continue
+            base = mb.stdout.strip()
+            cnt = git(prefix, "rev-list", "--count", base + ".." + tip_ref)
+            try:
+                dist = int(cnt.stdout.strip()) if cnt is not None and cnt.returncode == 0 else None
+            except ValueError:
+                dist = None
+            if dist is not None and (best is None or dist < best[0]):
+                best = (dist, base)
+    return "%s..%s" % (best[1] if best else EMPTY_TREE, tip_ref)
+
+
+out, tips = [], []
+any_delete = False
+fallback = False
+for prefix, pos, delete_flag in pushes:
+    if delete_flag:
+        any_delete = True
         continue
-    if dst.startswith("refs/heads/"):
-        dest = dst[len("refs/heads/"):]
-    elif dst.startswith("refs/"):
+    if len(pos) < 2:
+        fallback = True
         continue
-    elif dst == "HEAD":
-        if not current:
+    remote, specs = pos[0], pos[1:]
+    geturl = git(prefix, "remote", "get-url", remote)
+    remote_ok = geturl is not None and geturl.returncode == 0
+    current = git(prefix, "symbolic-ref", "--quiet", "--short", "HEAD")
+    current = current.stdout.strip() if current and current.returncode == 0 else None
+    for spec in specs:
+        s = spec[1:] if spec.startswith("+") else spec
+        src, dst = s.split(":", 1) if ":" in s else (s, s)
+        if not src:
+            any_delete = True
             continue
-        dest = current
-    else:
-        dest = dst
-    if not dest or dest.startswith("-"):
-        continue
-    ref = "refs/remotes/%s/%s" % (remote, dest)
-    tip_res = git("rev-parse", "--verify", "--quiet", ref)
-    if tip_res is None or tip_res.returncode != 0:
-        continue
-    short_res = git("rev-parse", "--short", ref)
-    short = short_res.stdout.strip() if short_res is not None and short_res.returncode == 0 else ""
-    prev_res = git("rev-parse", "--verify", "--quiet", ref + "@{1}")
-    parent_res = git("rev-parse", "--verify", "--quiet", ref + "^")
-    if prev_res is not None and prev_res.returncode == 0:
-        out.append("range\t%s@{1}..%s" % (ref, ref))
-    elif parent_res is not None and parent_res.returncode == 0:
-        out.append("range\t%s^..%s" % (ref, ref))
-    else:
-        out.append("show\t%s" % ref)
-    if short:
-        tips.append(short)
-if not out and saw_delete:
+        dest = None
+        if dst.startswith("refs/heads/"):
+            dest = dst[len("refs/heads/"):]
+        elif dst.startswith("refs/"):
+            dest = None
+        elif dst == "HEAD":
+            dest = current
+        elif dst:
+            dest = dst
+        if dest and dest.startswith("-"):
+            dest = None
+        if dest and remote_ok:
+            ref = "refs/remotes/%s/%s" % (remote, dest)
+            tip_ref = None
+            tip_res = git(prefix, "rev-parse", "--verify", "--quiet", ref)
+            if tip_res is not None and tip_res.returncode == 0:
+                prev = git(prefix, "rev-parse", "--verify", "--quiet", ref + "@{1}")
+                if prev is not None and prev.returncode == 0:
+                    out.append("range\t%s@{1}..%s" % (ref, ref))
+                    tip_ref = ref
+                else:
+                    out.append("range\t%s" % remote_tracked_base(prefix, ref, ref, remote))
+                    tip_ref = ref
+            if tip_ref is None:
+                src_res = git(prefix, "rev-parse", "--verify", "--quiet", src)
+                if src_res is not None and src_res.returncode == 0:
+                    out.append("range\t%s" % remote_tracked_base(prefix, src, ref, remote))
+                    tip_ref = src
+        else:
+            src_res = git(prefix, "rev-parse", "--verify", "--quiet", src)
+            if src_res is not None and src_res.returncode == 0:
+                if remote_ok:
+                    out.append("range\t%s" % remote_tracked_base(prefix, src, None, remote))
+                else:
+                    out.append("range\t%s..%s" % (EMPTY_TREE, src))
+                tip_ref = src
+        if tip_ref is None:
+            fallback = True
+            continue
+        short_res = git(prefix, "rev-parse", "--short", tip_ref)
+        short = short_res.stdout.strip() if short_res is not None and short_res.returncode == 0 else ""
+        if short:
+            tips.append(short)
+
+if fallback:
+    print("fallback\t")
+elif not out and any_delete:
     print("skip\t")
 for line in out:
     print(line)
@@ -180,6 +244,7 @@ PY
 }
 
 PUSH_SKIP=0
+PUSH_FALLBACK=0
 if [ "$MODE" = push ]; then
   TARGETS=$(push_targets)
   if [ -n "$TARGETS" ]; then
@@ -189,6 +254,7 @@ if [ "$MODE" = push ]; then
         show) SHOW_REFS+=("$val") ;;
         tip) PUSH_TIP="$val" ;;
         skip) PUSH_SKIP=1 ;;
+        fallback) PUSH_FALLBACK=1 ;;
       esac
     done <<<"$TARGETS"
   fi
@@ -197,11 +263,24 @@ if [ "$PUSH_SKIP" = 1 ]; then
   exit 0
 fi
 
-if [ "${#RANGES[@]}" -eq 0 ] && [ "${#SHOW_REFS[@]}" -eq 0 ]; then
-  if [ "$MODE" = push ] && git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
+# push_fallback — range for a bare push or an unresolved refspec.
+push_fallback() {
+  if git rev-parse --verify --quiet '@{u}@{1}' >/dev/null 2>&1; then
     # PostToolUse runs after the push, so @{u} already equals the pushed tip;
     # the commits this push sent are the ones its upstream reflog most recently added.
-    RANGES=('@{u}@{1}..@{u}')
+    RANGES+=('@{u}@{1}..@{u}')
+  elif git rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
+    RANGES+=('HEAD^..HEAD')
+  else
+    SHOW_REFS+=(HEAD)
+  fi
+}
+if [ "$PUSH_FALLBACK" = 1 ]; then
+  push_fallback
+fi
+if [ "${#RANGES[@]}" -eq 0 ] && [ "${#SHOW_REFS[@]}" -eq 0 ]; then
+  if [ "$MODE" = push ]; then
+    push_fallback
   elif git rev-parse --verify --quiet HEAD^ >/dev/null 2>&1; then
     RANGES=('HEAD^..HEAD')
   else
