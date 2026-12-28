@@ -107,18 +107,27 @@ def resolve_commit(prefix, ref):
 def ref_targets(prefix, patterns):
     if not patterns:
         return []
-    res = git(prefix, "for-each-ref", "--sort=-creatordate", "--format=%(objecttype) %(refname)", *patterns)
+    res = git(prefix, "for-each-ref", "--sort=-creatordate",
+              "--format=%(objecttype) %(refname) %(objectname) %(*objecttype) %(*objectname)", *patterns)
     if res is None or res.returncode != 0:
         return []
     targets = []
     for line in res.stdout.splitlines():
-        if " " not in line:
+        parts = line.split(" ", 4)
+        if len(parts) != 5:
             continue
-        objtype, ref = line.split(" ", 1)
+        objtype, ref, objname, peeled_type, peeled_oid = parts
         ref = ref.strip()
         if not ref or not safe_arg(ref):
             continue
-        oid = resolve_commit(prefix, ref)
+        if objtype == "commit" and is_oid(objname):
+            oid = objname
+        elif objtype == "tag" and peeled_type == "commit" and is_oid(peeled_oid):
+            oid = peeled_oid
+        elif objtype == "tag":
+            oid = resolve_commit(prefix, ref)
+        else:
+            oid = None
         if oid:
             targets.append((ref, oid, objtype))
     return targets
@@ -460,9 +469,19 @@ def mark_fallback(repo=None):
 
 
 MAX_ENUMERATED = 50
-ENUM_TIME_BUDGET = 5.0
-enum_deadline = time.monotonic() + ENUM_TIME_BUDGET
-enum_incomplete = False
+MIN_ENUMERATED = 10
+try:
+    ENUM_TIME_BUDGET = max(0.0, float(os.environ.get("SIG_ENUM_TIME_BUDGET", "5")))
+except ValueError:
+    ENUM_TIME_BUDGET = 5.0
+enum_deadline = None
+enum_incomplete_reason = None
+
+
+def set_enum_incomplete(reason):
+    global enum_incomplete_reason
+    if enum_incomplete_reason is None:
+        enum_incomplete_reason = reason
 
 for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
     repo = repo_root(prefix)
@@ -519,6 +538,8 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
         if tip and tip not in pushed_tips:
             pushed_tips.append(tip)
     if unsupported:
+        if enum_deadline is None:
+            enum_deadline = time.monotonic() + ENUM_TIME_BUDGET
         branches = []
         if "--all" in unsupported or "--mirror" in unsupported:
             branches = ref_targets(prefix, ["refs/heads"])
@@ -537,6 +558,9 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
                     tags.append((ref, oid, objtype))
         kept_branches = []
         for ref, oid, _ in branches:
+            if len(kept_branches) >= MIN_ENUMERATED and time.monotonic() > enum_deadline:
+                set_enum_incomplete("time")
+                break
             name = ref[len("refs/heads/"):] if ref.startswith("refs/heads/") else ref
             if remote_ok:
                 tracking = "refs/remotes/%s/%s" % (remote, name)
@@ -550,8 +574,11 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
         kept_tags = [(ref, oid) for ref, oid, _ in tags if oid in new_tag_oids]
         branch_count = 0
         for name, oid in kept_branches:
-            if branch_count >= MAX_ENUMERATED or time.monotonic() > enum_deadline:
-                enum_incomplete = True
+            if branch_count >= MAX_ENUMERATED:
+                set_enum_incomplete("cap")
+                break
+            if branch_count >= MIN_ENUMERATED and time.monotonic() > enum_deadline:
+                set_enum_incomplete("time")
                 break
             if remote_ok:
                 tracking = "refs/remotes/%s/%s" % (remote, name)
@@ -562,8 +589,11 @@ for prefix, pos, delete_flag, unsupported, repo_opt in pushes:
             branch_count += 1
         tag_count = 0
         for ref, oid in kept_tags:
-            if tag_count >= MAX_ENUMERATED or time.monotonic() > enum_deadline:
-                enum_incomplete = True
+            if tag_count >= MAX_ENUMERATED:
+                set_enum_incomplete("cap")
+                break
+            if tag_count >= MIN_ENUMERATED and time.monotonic() > enum_deadline:
+                set_enum_incomplete("time")
                 break
             work.append((prefix, repo, remote, remote_ok, oid, None, True))
             tag_count += 1
@@ -578,7 +608,13 @@ def add_range(enum_flag, repo, rng):
         ranges.append((repo, rng))
 
 
+enum_processed = 0
 for prefix, repo, remote, remote_ok, src, ref, enum_flag in work:
+    if enum_flag:
+        if enum_processed >= MIN_ENUMERATED and enum_deadline is not None and time.monotonic() > enum_deadline:
+            set_enum_incomplete("time")
+            continue
+        enum_processed += 1
     tip_oid = None
     if ref:
         tip_res = git(prefix, "rev-parse", "--verify", "--quiet", "--end-of-options", ref)
@@ -624,8 +660,8 @@ if fallback:
     print("fallback\t")
 for repo in fallback_repos:
     print("fallback\t%s" % repo)
-if enum_incomplete:
-    print("incomplete\t")
+if enum_incomplete_reason:
+    print("incomplete\t%s" % enum_incomplete_reason)
 if not fallback and not fallback_repos and not ranges and not enum_ranges and any_delete:
     print("skip\t")
 for repo, rng in ranges:

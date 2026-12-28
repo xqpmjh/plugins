@@ -80,6 +80,7 @@ valid_range() {
 PUSH_SKIP=0
 PUSH_FALLBACK=0
 PUSH_INCOMPLETE=0
+PUSH_INCOMPLETE_REASON=""
 if [ "$MODE" = push ]; then
   TARGETS=$(push_targets)
   if [ -n "$TARGETS" ]; then
@@ -143,9 +144,18 @@ if [ "$MODE" = push ]; then
           fi
           ;;
         incomplete)
-          if [ -z "$a" ] && [ -z "$b" ]; then
-            PUSH_INCOMPLETE=1
-            PUSH_SKIP=0
+          if [ -z "$b" ]; then
+            case "$a" in
+              ''|cap|time)
+                PUSH_INCOMPLETE=1
+                PUSH_INCOMPLETE_REASON="$a"
+                PUSH_SKIP=0
+                ;;
+              *)
+                PUSH_SKIP=0
+                PUSH_FALLBACK=1
+                ;;
+            esac
           else
             PUSH_SKIP=0
             PUSH_FALLBACK=1
@@ -304,9 +314,14 @@ done
 
 if [ ! -s "$TMP/map" ]; then
   if [ "$PUSH_INCOMPLETE" = 1 ]; then
+    incomplete_reason=""
+    case "$PUSH_INCOMPLETE_REASON" in
+      cap) incomplete_reason=" (target cap)" ;;
+      time) incomplete_reason=" (time limit)" ;;
+    esac
     {
-      echo "sensitive-info-guard: $MODE scan incomplete. Not all pushed refs were scanned."
-      echo "The enumerated target cap was reached; review the remaining pushed refs manually."
+      echo "sensitive-info-guard: $MODE scan incomplete. Not all pushed refs were scanned$incomplete_reason."
+      echo "Review the remaining pushed refs manually."
     } >&2
     exit 2
   fi
@@ -383,9 +398,14 @@ fi
 
 if [ -z "$LITERALS$SECRETS$SHAPES" ]; then
   if [ "$PUSH_INCOMPLETE" = 1 ]; then
+    incomplete_reason=""
+    case "$PUSH_INCOMPLETE_REASON" in
+      cap) incomplete_reason=" (target cap)" ;;
+      time) incomplete_reason=" (time limit)" ;;
+    esac
     {
-      echo "sensitive-info-guard: $MODE scan incomplete. Not all pushed refs were scanned."
-      echo "The enumerated target cap was reached; review the remaining pushed refs manually."
+      echo "sensitive-info-guard: $MODE scan incomplete. Not all pushed refs were scanned$incomplete_reason."
+      echo "Review the remaining pushed refs manually."
     } >&2
     exit 2
   fi
@@ -400,7 +420,7 @@ fi
 {
   echo "sensitive-info-guard: $MODE ${SHORT:-?} has matches. Values are not printed."
   if [ "$PUSH_INCOMPLETE" = 1 ]; then
-    echo "Note: not all pushed refs were scanned (enumerated target cap reached)."
+    echo "Note: not all pushed refs were scanned (${PUSH_INCOMPLETE_REASON:-cap} limit reached)."
   fi
   if [ "$TRUNCATED" = 1 ]; then
     echo "Note: scan stopped after 200 changed files; later files were not scanned."

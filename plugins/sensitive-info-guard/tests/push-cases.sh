@@ -351,3 +351,9 @@ r=$(newrepo push-enum-empty)
 out=$(run_hook "$r" "git push --repo /nonexistent/x.git --all"); rc=$?
 expect_eq "enumerated cap empty scan rc" "$rc" 2
 expect_contains "enumerated cap empty scan report" "$out" "Not all pushed refs were scanned"
+
+r=$(newrepo push-enum-time)
+(cd "$r" && for i in $(seq 1 12); do git branch "t$i"; done)
+out=$(cd "$r" && SIG_CMD="git push --repo /nonexistent/x.git --all" SIG_ENUM_TIME_BUDGET=0 \
+  python3 -I "$HERE/../scripts/push_targets.py" 2>/dev/null)
+expect_contains "enumerated time budget reports incomplete" "$out" "incomplete	time"
