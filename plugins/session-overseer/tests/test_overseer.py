@@ -888,6 +888,18 @@ class StateSchema(unittest.TestCase):
         self.assertEqual(saved["alerts"], {})
         self.assertEqual(saved["last_user_prompt"], "fresh")
 
+    def test_late_subagent_stop_state_is_repaired_on_load(self):
+        (self.state / "sessions").mkdir(parents=True)
+        broken = {"schema_version": 1, "session_id": "old1", "phase": "working",
+                  "classification": "DONE", "last_event": "SubagentStop",
+                  "last_event_at": BASE - 1000, "alerts": {"stall": {"since": BASE - 10}}}
+        (self.state / "sessions" / "old1.json").write_text(json.dumps(broken))
+        res = subprocess.run([sys.executable, str(SCRIPT), "status", "--json"],
+                             text=True, capture_output=True, env=self.env)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        row = json.loads(res.stdout)["sessions"][0]
+        self.assertEqual(row["phase"], "idle")
+
     def test_status_skips_invalid_phase_from_old_file(self):
         (self.state / "sessions").mkdir(parents=True)
         bad = {"schema_version": 1, "session_id": "old1", "phase": "bogus", "classification": "NOPE"}
