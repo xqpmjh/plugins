@@ -14,10 +14,10 @@ Watches Claude Code sessions, including subagents, for being stuck, looping or a
 | `error-cascade` | Consecutive `PostToolUseFailure` results | `error_cascade` |
 | `context-cliff` | Status line `context_window.used_percentage` above threshold without a `PostCompact` since | `context_threshold_pct`, `context_hold_seconds` |
 | `compact-hang` | `PreCompact` without `PostCompact` | `compact_stall_seconds` |
-| `api-error` | Consecutive non-quota `StopFailure` results (quota errors become `waiting-quota`; rule in `_conditions` in `scripts/overseer.py`) | not configurable |
+| `api-error` | Consecutive non-quota `StopFailure` results (quota errors become `waiting-quota`; rule in `_conditions` in `scripts/overseer_lib/detect.py`) | not configurable |
 | `watchdog-stale` | Status line probe heartbeat older than the limit while a probe is installed | `self_heartbeat_seconds` |
 
-Default values live only in `DEFAULTS` in `scripts/overseer.py`; run `overseer.py config` to print the effective values, including overrides.
+Default values live only in `DEFAULTS` in `scripts/overseer_lib/constants.py`; run `overseer.py config` to print the effective values, including overrides.
 
 `StopFailure` messages that look like a real usage limit (`rate_limit`, `429`, `usage limit`, `resets at`, …) are classified as waiting-on-quota, not as an anomaly.
 
@@ -44,7 +44,7 @@ The wrapper replaces `statusLine` in `settings.json` with its own command and ke
 
 `overseer.py config --set key=value` writes `<state>/config.json`; `OVERSEER_<KEY>` environment variables override it. Environment variables are trusted operator input; `OVERSEER_NOW` and `OVERSEER_NOTIFY_LOG` are test-only and require `OVERSEER_TESTING=1`. Threshold keys: `stall_seconds`, `tool_stall_seconds`, `subagent_stall_seconds`, `loop_window_seconds`, `edit_undo_cycles`, `grep_repeats`, `permission_hammer`, `error_cascade`, `context_threshold_pct`, `context_hold_seconds`, `compact_stall_seconds`, `notify_cooldown_seconds`, `self_heartbeat_seconds`. Other keys: `notify`, `wake`, `lang` (`en` by default, or `zh`), `statusline_line`, `statusline_refresh_seconds` (default `refreshInterval` when `install-statusline` has none to inherit), `wake_window_seconds`, `wake_max_per_window`, `wake_max_per_day`, `wake_max_per_round`, `wake_backoff_base_seconds`, `wake_backoff_max_seconds`.
 
-State directory: `${OVERSEER_STATE_DIR:-${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer}`. Installation metadata is separate: the status line delegate always lives at `${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer/statusline.json`, unaffected by `OVERSEER_STATE_DIR`, because `scripts/plugin-deploy.py` reads it there. State files store only event metadata, tool names and hashed tool inputs, paths, alert evidence and a bounded excerpt of the last user prompt used for wake messages. Each session file carries `schema_version` (defined by `STATE_VERSION` in `scripts/overseer.py`). No network calls and no model calls.
+State directory: `${OVERSEER_STATE_DIR:-${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer}`. Installation metadata is separate: the status line delegate always lives at `${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer/statusline.json`, unaffected by `OVERSEER_STATE_DIR`, because `scripts/plugin-deploy.py` reads it there. State files store event metadata, tool names, hashed tool inputs, search patterns, paths (including raw tool paths and error text), alert evidence and a bounded excerpt of the last user prompt used for wake messages. Each session file carries `schema_version` (defined by `STATE_VERSION` in `scripts/overseer_lib/constants.py`). No network calls and no model calls.
 
 ## Limits
 

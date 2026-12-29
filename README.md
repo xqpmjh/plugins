@@ -16,6 +16,7 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 .claude-plugin/marketplace.json   marketplace listing every plugin below
 DEPLOYMENT.md                     per-plugin local deployment matrix and constraints
 scripts/plugin-deploy.py          local deployment status and update entry
+.run-plugins/driver.sh            runtime verification entry (run with --help)
 plugins/<dir>/                    one plugin: .claude-plugin/plugin.json, its own README.md and CLAUDE.md, tests
 ```
 

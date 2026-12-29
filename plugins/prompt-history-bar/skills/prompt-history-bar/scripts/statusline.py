@@ -9,11 +9,20 @@ right-side column. Nothing is sent over the network.
 
 import json
 import os
+import re
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import history_bar  # noqa: E402
+
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def clean_text(value):
+    if not isinstance(value, str):
+        return ""
+    return CONTROL_CHARS.sub("", value)
 
 
 def _get(obj, *keys, default=None):
@@ -44,18 +53,18 @@ def git_branch(cwd):
             stdin=subprocess.DEVNULL,
         )
         if res.returncode == 0:
-            return res.stdout.strip()
+            return clean_text(res.stdout.strip())
     except (OSError, subprocess.SubprocessError):
         pass
     return ""
 
 
 def effort_level(payload):
-    level = _get(payload, "effort", "level")
-    if isinstance(level, str) and level:
+    level = clean_text(_get(payload, "effort", "level"))
+    if level:
         return level
     for key in ("CLAUDE_EFFORT", "CLAUDE_CODE_EFFORT_LEVEL"):
-        val = os.environ.get(key)
+        val = clean_text(os.environ.get(key))
         if val:
             return val
     return "high"
@@ -80,16 +89,25 @@ def context_text(payload):
 
 
 def history_project(payload):
-    return (_get(payload, "workspace", "project_dir")
-            or _get(payload, "workspace", "current_dir")
-            or os.getcwd())
+    for path in (_get(payload, "workspace", "project_dir"),
+                 _get(payload, "workspace", "current_dir")):
+        cleaned = clean_text(path)
+        if cleaned:
+            return cleaned
+    return clean_text(os.getcwd())
 
 
 def build_left(payload):
-    cwd = (_get(payload, "workspace", "current_dir")
-           or _get(payload, "workspace", "project_dir")
-           or os.getcwd())
-    model = _get(payload, "model", "display_name") or _get(payload, "model", "id") or "?"
+    cwd = ""
+    for path in (_get(payload, "workspace", "current_dir"),
+                 _get(payload, "workspace", "project_dir")):
+        cwd = clean_text(path)
+        if cwd:
+            break
+    if not cwd:
+        cwd = clean_text(os.getcwd())
+    model = clean_text(_get(payload, "model", "display_name")) or clean_text(
+        _get(payload, "model", "id")) or "?"
     rows = [short_path(cwd)]
     branch = git_branch(cwd)
     if branch:
@@ -125,7 +143,8 @@ def main():
         project = history_project(payload)
     lefts = build_left(payload)
     try:
-        history_bar.render_statusline(lefts, project, payload.get("session_id"))
+        session_id = clean_text(payload.get("session_id")) or None
+        history_bar.render_statusline(lefts, project, session_id)
     except Exception:
         # A status line must never fail visibly; show the left column instead.
         if os.environ.get("DEBUG"):

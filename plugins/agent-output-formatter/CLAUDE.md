@@ -18,7 +18,7 @@ claude plugin validate .
 
 There is no single-test runner. `tests/run.sh` is one linear script whose sections each start with `reset_state`; to iterate on one case, copy the harness header (lines 1–45) plus that section into a scratch script. The suite uses a temporary `AOF_HOME`, so it never touches `~/.claude/aof/`.
 
-Install (user-run; kept, not installed by default — do not install or promote it unless the user asks; git commits and pushes still follow the root CLAUDE.md rule): either the marketplace plugin `agent-output-formatter@xqpmjh-plugins` or a skills-dir symlink `ln -s ~/Codes/xqpmjh/plugins/plugins/agent-output-formatter ~/.claude/skills/agent-output-formatter` (the sandbox cannot write `~/.claude/skills`), never both channels at once; after installing, run `/reload-plugins` and check that `claude plugin list` shows the plugin. Uninstall a skills-dir install with `trash ~/.claude/skills/agent-output-formatter`.
+Install (user-run; kept, not installed by default — do not install or promote it unless the user asks; git commits and pushes still follow the root CLAUDE.md rule): either the marketplace plugin `agent-output-formatter@xqpmjh-plugins` or a skills-dir symlink (macOS: `ln -s ~/Codes/xqpmjh/plugins/plugins/agent-output-formatter ~/.claude/skills/agent-output-formatter`; Windows: `mklink /J %USERPROFILE%\.claude\skills\agent-output-formatter <repo>\plugins\agent-output-formatter`; the sandbox cannot write `~/.claude/skills`), never both channels at once; after installing, run `/reload-plugins` and check that `claude plugin list` shows the plugin. Uninstall a skills-dir install with `trash ~/.claude/skills/agent-output-formatter` (macOS; on Windows remove the junction/symlink with `rmdir` or Explorer).
 
 ## Architecture
 

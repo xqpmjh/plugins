@@ -26,6 +26,17 @@ OVERSEER_RUNTIME_REL = "statusline/session-overseer/overseer.py"
 OVERSEER_DELEGATE_REL = "session-overseer/statusline.json"
 
 
+def overseer_runtime_sources(plugin_dir: Path):
+    """Relative runtime path -> source path for the wrapper entry and package."""
+    scripts = plugin_dir / "scripts"
+    sources = [(Path("overseer.py"), scripts / "overseer.py")]
+    pkg = scripts / "overseer_lib"
+    if pkg.is_dir():
+        for path in sorted(pkg.glob("*.py")):
+            sources.append((Path("overseer_lib") / path.name, path))
+    return sources
+
+
 def claude_dir() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR", "~/.claude")).expanduser()
 
@@ -342,23 +353,39 @@ def inspect_plugin(name: str, cdir: Path, settings: dict, installed: dict):
         cmd = sl.get("command") if isinstance(sl, dict) and isinstance(sl.get("command"), str) else ""
         wrapped = OVERSEER_RUNTIME_REL in cmd.replace("\\", "/")
         runtime = cdir / OVERSEER_RUNTIME_REL
-        source = ROOT / "plugins" / name / "scripts" / "overseer.py"
+        runtime_dir = runtime.parent
         if not wrapped:
-            channels.append(channel("not-installed", "statusline wrapper not installed"))
+            stored = read_json(cdir / OVERSEER_DELEGATE_REL) or {}
+            recorded = stored.get("delegate") if isinstance(stored, dict) else None
+            if isinstance(recorded, str) and recorded:
+                channels.append(channel(
+                    "drift", "statusline wrapper missing while delegate is recorded",
+                    "overseer-statusline-reinstall"))
+            else:
+                channels.append(channel("not-installed", "statusline wrapper not installed"))
         elif not runtime.is_file():
             channels.append(channel(
                 "drift", "statusline wrapper runtime missing: %s" % tilde(runtime),
                 "overseer-statusline-reinstall"))
-        elif not source.is_file() or source.read_bytes() != runtime.read_bytes():
-            channels.append(channel(
-                "drift", "statusline wrapper runtime differs from repo: %s" % tilde(runtime),
-                "overseer-statusline-reinstall"))
         else:
-            channels.append(channel("ok", "statusline wrapper runtime matches repo (%s)" % tilde(runtime)))
-            stored = read_json(cdir / OVERSEER_DELEGATE_REL) or {}
-            delegate = stored.get("delegate") if isinstance(stored, dict) else None
-            channels.append(channel(
-                "info", "statusline wrapper delegate: %s" % ("present" if delegate else "none")))
+            sources = overseer_runtime_sources(ROOT / "plugins" / name)
+            differing = []
+            for rel, source in sources:
+                dest = runtime_dir / rel
+                if (not source.is_file() or not dest.is_file()
+                        or source.read_bytes() != dest.read_bytes()):
+                    differing.append(str(rel))
+            if differing:
+                channels.append(channel(
+                    "drift", "statusline wrapper runtime differs from repo: %s (%s)" % (
+                        tilde(runtime), ", ".join(differing)),
+                    "overseer-statusline-reinstall"))
+            else:
+                channels.append(channel("ok", "statusline wrapper runtime matches repo (%s)" % tilde(runtime)))
+                stored = read_json(cdir / OVERSEER_DELEGATE_REL) or {}
+                delegate = stored.get("delegate") if isinstance(stored, dict) else None
+                channels.append(channel(
+                    "info", "statusline wrapper delegate: %s" % ("present" if delegate else "none")))
 
     drift = any(c["state"] in ("drift", "error") for c in channels)
     if any(c["state"] == "drift" for c in channels):

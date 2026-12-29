@@ -73,3 +73,21 @@ PY
 MODE_RC=$?
 set -e
 check "cache files are private (0600)" '[ "$MODE_RC" = 0 ] && printf "%s" "$MODE_OUT" | grep -q "\[384, 384\]"'
+
+CTRL_SAMPLE="$(python3 - <<'PY'
+import json
+print(json.dumps({
+    "model": {"display_name": "Claude\x1b]52;c;x\x07\x9b"},
+    "workspace": {"current_dir": "\x1b/tmp\x07"},
+    "effort": {"level": "high\x1b\x07"},
+    "session_id": "sess\x1b",
+}))
+PY
+)"
+CTRL_OUT="$(printf '%s' "$CTRL_SAMPLE" | CLAUDE_CONFIG_DIR="$ROB" CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPTS/statusline.py" 2>&1)"
+check "control characters from stdin fields are stripped" 'printf "%s" "$CTRL_OUT" | python3 -c "
+import sys
+s = sys.stdin.read()
+assert chr(7) not in s and chr(0x9b) not in s and \"\x1b]52\" not in s, repr(s)
+assert \"Claude]52;c;x[high]\" in s, repr(s)
+"'
