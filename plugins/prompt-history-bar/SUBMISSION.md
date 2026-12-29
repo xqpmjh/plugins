@@ -74,7 +74,7 @@ telemetry.
 Prompt History Bar adds a right-side column to the Claude Code status line with
 the most recent prompts entered in the current project, newest at the bottom,
 each with an age. The left side keeps the path, branch (inside a git checkout),
-model, effort, and context information, one item per row. On the terminal the
+model and effort on one row (`model[effort]`), and context information. On the terminal the
 plugin shows a small inline `ph-bar [-]` / `ph-bar [+]` toggle at the end of the mode/hint
 line under the prompt, separated from the hint text by ` · ` and drawn in the plugin's `color` (default `#87afff`); clicking it folds the bar, hiding the status line output
 until clicked again, and the folded state lasts for the current session (in the

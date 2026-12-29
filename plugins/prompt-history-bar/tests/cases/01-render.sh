@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # --- rendering ---------------------------------------------------------------
 OUT="$(render)"
-check "renders four rows" '[ "$(printf "%s\n" "$OUT" | wc -l | tr -d " ")" = "4" ]'
+check "renders three rows" '[ "$(printf "%s\n" "$OUT" | wc -l | tr -d " ")" = "3" ]'
 check "shows the newest project prompt" 'printf "%s" "$OUT" | grep -q "newest prompt"'
 check "does not show another project's prompt" '! printf "%s" "$OUT" | grep -q "other project prompt"'
 check "width stays at or below 100 cells" 'printf "%s" "$OUT" | python3 -c "
@@ -45,8 +45,8 @@ CD_OUT="$(printf '%s' "$CD_SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPTS/
 check "history stays on the launch project dir after cd" 'printf "%s" "$CD_OUT" | grep -q "newest prompt"'
 check "left path follows current_dir after cd" 'printf "%s" "$CD_OUT" | grep -q "cd-sub" && ! printf "%s" "$CD_OUT" | grep -qF "$PROJ"'
 
-# A git checkout puts the branch on its own row under the path, so the left
-# column is five rows; colon labels have a space after the colon.
+# A git checkout puts the branch on its own row under the path and model shares
+# a row with effort, so the left column is four rows.
 GIT_DIR_TEST="$WORK/gitbranch"
 git init -q "$GIT_DIR_TEST"
 git -C "$GIT_DIR_TEST" symbolic-ref HEAD refs/heads/main
@@ -56,7 +56,7 @@ GIT_OUT="$(printf '%s' "$GIT_SAMPLE" | CLAUDE_HISTORY_WIDTH=100 python3 "$SCRIPT
 check "branch is on its own row below the path" 'printf "%s\n" "$GIT_OUT" | python3 -c "
 import sys
 rows = [l.rstrip() for l in sys.stdin.read().splitlines() if l.strip()]
-assert rows == [\"$GIT_DIR_TEST\", \"[main]\", \"Claude\", \"effort: high\", \"compact: 42.0k/200k (21%)\"], rows
+assert rows == [\"$GIT_DIR_TEST\", \"[main]\", \"Claude[high]\", \"compact: 42.0k/200k (21%)\"], rows
 "'
 
 # A wide pane spreads history over up to five columns, capped by width and rows.

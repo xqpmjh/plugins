@@ -2,7 +2,7 @@
 """Claude Code status line: project/model/effort/context on the left, recent
 prompts for the current project on the right.
 
-Claude Code passes a JSON object on stdin. This script turns it into up to five
+Claude Code passes a JSON object on stdin. This script turns it into up to four
 left rows and hands them to history_bar.render_statusline, which adds the
 right-side column. Nothing is sent over the network.
 """
@@ -95,8 +95,7 @@ def build_left(payload):
     if branch:
         rows.append("[%s]" % branch)
     rows.extend([
-        str(model),
-        "effort: %s" % effort_level(payload),
+        "%s[%s]" % (model, effort_level(payload)),
         context_text(payload),
     ])
     return rows

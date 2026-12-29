@@ -37,7 +37,7 @@ PHASES = ("working", "idle", "waiting-user", "waiting-quota", "ended")
 CLASSIFICATIONS = ("DONE", "WAITING-ON-USER", "WAITING-ON-QUOTA", "STOPPED-MID-TASK", "ERROR")
 
 DEFAULTS = {
-    "lang": "zh",
+    "lang": "en",
     "stall_seconds": 900,
     "tool_stall_seconds": 1800,
     "subagent_stall_seconds": 900,
@@ -234,7 +234,7 @@ def load_config() -> dict:
             except (ValueError, TypeError):
                 pass
     if cfg["lang"] not in ("zh", "en"):
-        cfg["lang"] = "zh"
+        cfg["lang"] = "en"
     return cfg
 
 
@@ -1022,14 +1022,12 @@ def render_line(session: dict, cfg: dict) -> str:
     lang = cfg["lang"]
     labels = KIND_LABEL[lang]
     alerts = session.get("alerts") or {}
-    pct = session.get("context_used_pct")
-    ctx = (" 上下文 %.0f%%" % pct if lang == "zh" else " ctx %.0f%%") if isinstance(pct, (int, float)) else ""
     if alerts:
         top = sorted(alerts.items(), key=lambda kv: (-SEVERITY.get(kv[0], 1), -float(kv[1].get("since") or 0)))[0]
         kind, entry = top
         hint = KIND_PROPOSAL[lang][kind].split("：")[-1].split(": ")[-1]
-        text = "%s ⚠ %s · %s → %s" % (
-            "监军" if lang == "zh" else "overseer", labels[kind],
+        text = "%s%s ⚠ %s → %s" % (
+            "监军: " if lang == "zh" else "overseer: ", labels[kind],
             sanitize_text(entry.get("evidence", "")), hint[:36])
         if len(text) > 140:
             text = text[:139] + "…"
@@ -1038,8 +1036,8 @@ def render_line(session: dict, cfg: dict) -> str:
     status = PHASE_LABEL[lang].get(phase, phase)
     if phase == "idle" and session.get("classification") in ("STOPPED-MID-TASK", "ERROR"):
         status = session["classification"]
-    head = ("监军 %s" % status) if lang == "zh" else ("overseer %s" % status)
-    return "\x1b[32m%s\x1b[0m%s" % (head, ctx)
+    head = ("监军: %s" % status) if lang == "zh" else ("overseer: %s" % status)
+    return "\x1b[32m%s\x1b[0m" % head
 
 
 def handle_statusline() -> int:
@@ -1076,7 +1074,7 @@ def handle_statusline() -> int:
     out = delegate_out
     if show_line:
         line = render_line(session, cfg) if session else (
-            "监军 探针正常" if cfg["lang"] == "zh" else "overseer probe ok")
+            "监军: 探针正常" if cfg["lang"] == "zh" else "overseer: probe ok")
         if out and not out.endswith(b"\n"):
             out += b"\n"
         out += line.encode("utf-8")

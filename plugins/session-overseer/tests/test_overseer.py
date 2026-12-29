@@ -146,7 +146,7 @@ class StallDetection(OverseerCase):
         self.hook("UserPromptSubmit", prompt="work")
         self.advance(901)
         res = self.run_cli(["check"])
-        self.assertIn("会话卡住", res.stdout)
+        self.assertIn("stalled", res.stdout)
         self.assertEqual(self.alert_kinds(), ["stall"])
         self.assertEqual(len(self.notifications()), 1)
         self.advance(10)
@@ -211,7 +211,7 @@ class LoopDetectors(OverseerCase):
         self.assertEqual(self.alert_kinds(), ["edit-undo"])
         self.assertIn("terminalSequence", last)
         self.assertTrue(last["terminalSequence"].startswith("\x1b]777;notify;"))
-        self.assertIn("编辑反复", last["systemMessage"])
+        self.assertIn("edit-undo loop", last["systemMessage"])
 
     def test_edits_without_revert_do_not_alert(self):
         self.start()
@@ -272,12 +272,12 @@ class ContextAndCompact(OverseerCase):
         self.assertEqual(self.alert_kinds(), [])
         self.advance(101)
         out = self.probe(pct=92)
-        self.assertIn("上下文未压缩", out)
+        self.assertIn("context cliff", out)
         self.assertEqual(self.alert_kinds(), ["context-cliff"])
         self.hook("PostCompact")
         self.probe(pct=40)
         self.assertEqual(self.alert_kinds(), [])
-        self.assertNotIn("上下文未压缩", self.probe(pct=40))
+        self.assertNotIn("context cliff", self.probe(pct=40))
 
     def test_compact_hang_and_resolution(self):
         self.start()
@@ -512,7 +512,7 @@ class Notifications(OverseerCase):
         out = self.hook("PostToolUseFailure", tool_name="Bash",
                         tool_input={"command": "x"}, error="boom")
         self.assertIn("terminalSequence", out)
-        self.assertIn("连续报错", out["systemMessage"])
+        self.assertIn("error cascade", out["systemMessage"])
         entries = self.notifications()
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["kind"], "error-cascade")
@@ -536,6 +536,17 @@ class StatuslineAndInstaller(OverseerCase):
         path.write_text(json.dumps(data, indent=2) + "\n")
         return path
 
+    def test_statusline_format_is_english_and_omits_context_percentage(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        out = self.probe(pct=27)
+        self.assertIn("overseer: working", out)
+        self.assertNotIn("27%", out)
+        res = self.run_cli(["statusline"], {})
+        self.assertIn("overseer: probe ok", res.stdout)
+        self.set_config(lang="zh")
+        self.assertIn("监军: 工作中", self.probe(pct=27))
+
     def test_wrapper_preserves_delegate_and_appends_line(self):
         delegate = "python3 %s" % (self.tmp / "delegate.py")
         (self.tmp / "delegate.py").write_text("import sys; sys.stdin.read(); print('LEFT ROW')\n")
@@ -556,7 +567,7 @@ class StatuslineAndInstaller(OverseerCase):
         self.assertEqual(stored["delegate"], delegate)
         out = self.probe(pct=20)
         self.assertIn("LEFT ROW", out)
-        self.assertIn("监军", out.splitlines()[-1])
+        self.assertIn("overseer:", out.splitlines()[-1])
         # The installed command from settings.json itself runs the wrapper end to end.
         installed_cmd = data["statusLine"]["command"]
         res2 = subprocess.run(
@@ -566,7 +577,7 @@ class StatuslineAndInstaller(OverseerCase):
         )
         self.assertEqual(res2.returncode, 0, res2.stderr)
         self.assertIn("LEFT ROW", res2.stdout)
-        self.assertIn("监军", res2.stdout)
+        self.assertIn("overseer:", res2.stdout)
         # Uninstall restores the original command and refreshInterval.
         res = self.run_cli(["install-statusline", "--uninstall"])
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -582,7 +593,7 @@ class StatuslineAndInstaller(OverseerCase):
         data = json.loads(settings_path.read_text())
         self.assertIn("overseer.py", data["statusLine"]["command"])
         out = self.probe(pct=20)
-        self.assertIn("监军", out)
+        self.assertIn("overseer:", out)
         self.assertNotIn("Traceback", out)
         res = self.run_cli(["install-statusline", "--uninstall"])
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -604,16 +615,16 @@ class StatuslineAndInstaller(OverseerCase):
         data = json.loads((self.config / "settings.json").read_text())
         self.assertEqual(data["statusLine"]["refreshInterval"], 5)
         out = self.probe(pct=20, extra={"OVERSEER_STATUSLINE_LINE": "0"})
-        self.assertNotIn("监军", out)
+        self.assertNotIn("overseer:", out)
 
     def test_config_statusline_line_works_after_normal_install(self):
         self.write_settings({"statusLine": {"type": "command", "command": "echo hi"}})
         res = self.run_cli(["install-statusline"])
         self.assertEqual(res.returncode, 0, res.stderr)
         self.set_config(statusline_line="false")
-        self.assertNotIn("监军", self.probe(pct=20))
+        self.assertNotIn("overseer:", self.probe(pct=20))
         self.set_config(statusline_line="true")
-        self.assertIn("监军", self.probe(pct=20))
+        self.assertIn("overseer:", self.probe(pct=20))
 
     def test_high_context_probe_alerts_in_line(self):
         self.set_config(notify="true")
@@ -621,7 +632,7 @@ class StatuslineAndInstaller(OverseerCase):
         self.probe(pct=90)
         self.advance(301)
         out = self.probe(pct=95)
-        self.assertIn("上下文未压缩", out)
+        self.assertIn("context cliff", out)
 
     def test_delegate_metadata_ignores_state_dir_override(self):
         self.write_settings({"statusLine": {"type": "command", "command": "echo hi"}})
