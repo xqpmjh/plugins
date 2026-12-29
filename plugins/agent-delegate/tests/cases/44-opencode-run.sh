@@ -86,6 +86,21 @@ assert rec["models"] == ["opencode/top-model"], rec
 assert rec["stop_reason"] == "stop", rec
 PY
 
+out="$(FAKE_OPENCODE_NDJSON_FILE="$DATA/opencode-costs.ndjson" \
+  FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-costs" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-costs" \
+  OPENCODE_BIN="$OPENCODE_STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-oc-costs" \
+  "$RUN" -a opencode -w "$FIXTURES" -l oc-costs -- "costs")"
+rc=$?
+assert_eq "oc costs rc" "$rc" 0
+python3 -I - "$out" <<'PY' && ok || bad "oc non-finite cost skipped and part session fallback"
+import json, sys
+rec = json.loads(sys.argv[1])
+assert abs(rec["cost_usd"] - 0.002) < 1e-9, rec
+assert rec["session_id"] == "ses_opencode_cost", rec
+assert rec["num_turns"] == 2, rec
+assert rec["result"] == "ok", rec
+PY
+
 # --- 44b. session key reuse --------------------------------------------------
 out="$(FAKE_OPENCODE_NDJSON_FILE="$DATA/opencode-success.ndjson" \
   FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-s1" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-s1" \

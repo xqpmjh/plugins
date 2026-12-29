@@ -120,8 +120,9 @@ Do not delegate ordinary work this session can finish itself.
    `requested_agent` and `selection_reason`. `credits` is the adapter-reported amount
    (session-cumulative for Qoder; per-run for WorkBuddy); `credits_run` is this call's incremental
    cost. `dsh`, `doubao` and `opencode` currently report `usage_source: "unknown"` and `credits: null` (their
-   headless outputs do not include credits; `opencode` may record numeric `cost_usd` and does not
-   expose a `models` field, so `models` is `[]`); `workbuddy` reports `usage_source: "reported"` when
+   headless outputs do not include credits; `opencode` may record numeric `cost_usd`; `models`
+   is `[]` on the observed stream (any `modelID`/`model` field is collected)); `workbuddy`
+   reports `usage_source: "reported"` when
    the CLI result carries `providerData.rawUsage.credit` (including 0 for the free hy model), and
    the adapter excludes prior session history on resumed runs from `credits`/`models`. Do not
    invent a credit amount. `ok:false` exits 1; report the error as-is.

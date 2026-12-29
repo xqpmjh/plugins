@@ -52,5 +52,6 @@ The user's task is the argument to this skill. Follow the contract in the
   credits or `credits unreported`), kept in history/resume. No manual `--watch` needed; `--status`
   / `--watch` are optional CLI views. Background launching, result parsing and verification follow the
   `agent-delegate:delegate` contract.
-- The JSONL event stream is not formally documented; the adapter was runner-smoked against
-  opencode v2.6.7 (2026-12-29) and re-checks are needed after upgrades.
+- The JSONL event stream is not formally documented; success requires a final `step_finish` reason
+  `stop` and non-empty text, and the adapter was runner-smoked against opencode v2.6.7 (2026-12-29).
+  Re-check the event stream after upgrades.

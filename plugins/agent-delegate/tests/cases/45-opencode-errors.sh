@@ -60,6 +60,28 @@ assert_contains "oc incomplete tool step ok" "$out" '"ok": false'
 assert_contains "oc incomplete tool step error" "$out" 'opencode ended after tool calls without a final response'
 assert_contains "oc incomplete tool step reason" "$out" '"stop_reason": "tool-calls"'
 
+out="$(FAKE_OPENCODE_NDJSON_FILE="$DATA/opencode-no-finish.ndjson" \
+  FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-nofinish" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-nofinish" \
+  OPENCODE_BIN="$OPENCODE_STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-oc-nofinish" \
+  "$RUN" -a opencode -w "$FIXTURES" -l nofinish-test -- "truncated stream")"
+rc=$?
+assert_eq "oc no finish rc" "$rc" 1
+assert_contains "oc no finish ok" "$out" '"ok": false'
+assert_contains "oc no finish error" "$out" 'opencode ended without a final step_finish'
+assert_contains "oc no finish result" "$out" '"result": "partial"'
+assert_contains "oc no finish part session" "$out" '"session_id": "ses_opencode_partial"'
+
+out="$(FAKE_OPENCODE_NDJSON_FILE="$DATA/opencode-retry.ndjson" FAKE_OPENCODE_EXIT=1 \
+  FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-retry" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-retry" \
+  OPENCODE_BIN="$OPENCODE_STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-oc-retry" \
+  "$RUN" -a opencode -w "$FIXTURES" -l retry-test -- "retry only")"
+rc=$?
+assert_eq "oc retry-only rc" "$rc" 1
+assert_contains "oc retry-only ok" "$out" '"ok": false'
+assert_contains "oc retry-only error" "$out" 'ECONNRESET: retry doomed'
+assert_contains "oc retry-only code" "$out" '"error_code": "provider.transport"'
+assert_contains "oc retry-only exit_code" "$out" '"exit_code": 1'
+
 out="$(FAKE_OPENCODE_STDERR="provider fatal" FAKE_OPENCODE_EXIT=2 \
   FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-empty" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-empty" \
   OPENCODE_BIN="$OPENCODE_STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-oc-empty" \

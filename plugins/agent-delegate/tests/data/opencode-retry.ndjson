@@ -1,0 +1,1 @@
+{"type":"retry","timestamp":1798525030000,"sessionID":"ses_opencode_retry","messageID":"msg_retry","attempt":2,"error":{"type":"provider.transport","message":"ECONNRESET: retry doomed"}}

@@ -1,0 +1,2 @@
+{"type":"step_start","timestamp":1798525020000,"part":{"id":"prt_50","sessionID":"ses_opencode_partial","messageID":"msg_partial","type":"step-start"}}
+{"type":"text","timestamp":1798525020100,"part":{"id":"prt_51","sessionID":"ses_opencode_partial","type":"text","text":"partial"}}

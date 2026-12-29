@@ -178,6 +178,7 @@ stop_reasons = []
 total_cost = None
 step_count = 0
 models = set()
+current_mid = None
 for ev in events:
     sid = ev.get("sessionID")
     if session_id is None and isinstance(sid, str) and sid:
@@ -187,14 +188,16 @@ for ev in events:
     if session_id is None and isinstance(psid, str) and psid:
         session_id = psid
     etype = ev.get("type")
+    mid = part.get("messageID") if isinstance(part.get("messageID"), str) and part.get("messageID") else None
+    if mid is None:
+        top_mid = ev.get("messageID")
+        mid = top_mid if isinstance(top_mid, str) and top_mid else None
+    if etype == "step_start" and mid:
+        current_mid = mid
     if etype == "text":
         t = part.get("text")
         if isinstance(t, str) and t:
-            mid = part.get("messageID") if isinstance(part.get("messageID"), str) and part.get("messageID") else None
-            if mid is None:
-                top_mid = ev.get("messageID")
-                mid = top_mid if isinstance(top_mid, str) and top_mid else None
-            texts.append((mid, t))
+            texts.append((mid or current_mid, t))
     elif etype == "step_finish":
         step_count += 1
         r = part.get("reason")
@@ -218,10 +221,17 @@ if texts:
     result = "\n".join(parts)
 
 stop_reason = stop_reasons[-1] if stop_reasons else None
-is_error = bool(error_events) or rc != 0
-incomplete_tool_step = rc == 0 and not error_events and stop_reason == "tool-calls"
-if incomplete_tool_step:
-    is_error = True
+incomplete_reason = None
+if rc == 0 and not error_events and events:
+    if stop_reason is None:
+        incomplete_reason = "opencode ended without a final step_finish"
+    elif stop_reason == "tool-calls":
+        incomplete_reason = "opencode ended after tool calls without a final response"
+    elif stop_reason != "stop":
+        incomplete_reason = "opencode ended with stop reason '%s'" % stop_reason
+    elif not result:
+        incomplete_reason = "opencode completed without a text response"
+is_error = bool(error_events) or rc != 0 or incomplete_reason is not None
 if not events and not is_error:
     is_error = True
 if is_error and err_msg is None and retry_msg and rc != 0 and not stop_reasons:
@@ -240,8 +250,8 @@ if is_error:
                 err_msg = "%s: %s" % (err_msg, tail)
         elif error_events:
             err_msg = err_type or "opencode reported error"
-        elif incomplete_tool_step:
-            err_msg = "opencode ended after tool calls without a final response"
+        elif incomplete_reason:
+            err_msg = incomplete_reason
         else:
             tail = (err_text.strip().splitlines() or [""])[-1][:300]
             err_msg = "opencode produced no JSON events (exit 0)" + ((" (%d malformed JSON line(s))" % malformed) if malformed else "") + ((": " + tail) if tail else "")

@@ -1,0 +1,4 @@
+{"type":"step_start","timestamp":1798525040000,"part":{"id":"prt_60","sessionID":"ses_opencode_cost","messageID":"msg_cost","type":"step-start"}}
+{"type":"text","timestamp":1798525040100,"part":{"id":"prt_61","sessionID":"ses_opencode_cost","messageID":"msg_cost","type":"text","text":"ok"}}
+{"type":"step_finish","timestamp":1798525040200,"part":{"id":"prt_62","sessionID":"ses_opencode_cost","messageID":"msg_cost","type":"step-finish","reason":"tool-calls","cost":1e309,"tokens":{"input":10,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}}
+{"type":"step_finish","timestamp":1798525040300,"part":{"id":"prt_63","sessionID":"ses_opencode_cost","messageID":"msg_cost","type":"step-finish","reason":"stop","cost":0.002,"tokens":{"input":10,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}}
