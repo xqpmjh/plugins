@@ -7,7 +7,7 @@ One Claude Code plugin, **session-overseer** (监军), at `plugins/session-overs
 ## Commands
 
 ```
-bash tests/run.sh                      # py_compile + unittest suite
+bash tests/run.sh                      # syntax check + unittest suite
 python3 scripts/overseer.py --help
 claude plugin validate .               # non-strict; warns about this file
 python3 ../../scripts/check-marketplace-sync.py
