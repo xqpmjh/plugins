@@ -51,7 +51,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/overseer.py" install-statusline
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/overseer.py" install-statusline --uninstall
 ```
 
-Installing copies `overseer.py` and `overseer_lib/` to `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline/session-overseer/overseer.py` and the adjacent `overseer_lib/` directory, records the existing `statusLine.command` as the delegate in `${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer/statusline.json` (not in `OVERSEER_STATE_DIR`), backs up `settings.json`, and replaces `statusLine` with the wrapper plus the existing `refreshInterval` (falling back to the `statusline_refresh_seconds` config value). The wrapper runs the delegate with the same stdin, keeps its output, and appends one watchdog line. Removing restores the delegate command and its refresh interval.
+Installing copies `overseer.py` and `overseer_lib/` to `${CLAUDE_CONFIG_DIR:-~/.claude}/statusline/session-overseer/overseer.py` and the adjacent `overseer_lib/` directory, records the existing `statusLine.command` as the delegate in `${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer/statusline.json` (not in `OVERSEER_STATE_DIR`), backs up `settings.json`, and replaces `statusLine` with the wrapper plus the existing `refreshInterval` (falling back to the `statusline_refresh_seconds` config value). The wrapper runs the delegate with the same stdin, keeps its output, and adds one watchdog line (merged into the extra `CLAUDE_STATUSLINE_EXTRA_ROWS=1` row when the delegate provides one, otherwise appended). Removing restores the delegate command and its refresh interval.
 
 A sandbox may refuse the write under `~/.claude`; if so, report the failed command and let the user run it in their own terminal.
 

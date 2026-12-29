@@ -119,6 +119,13 @@ def build_left(payload):
     return rows
 
 
+def extra_rows():
+    try:
+        return max(0, int(os.environ.get("CLAUDE_STATUSLINE_EXTRA_ROWS", "0")))
+    except ValueError:
+        return 0
+
+
 def preview(project):
     return {
         "model": {"display_name": "Claude"},
@@ -144,7 +151,7 @@ def main():
     lefts = build_left(payload)
     try:
         session_id = clean_text(payload.get("session_id")) or None
-        history_bar.render_statusline(lefts, project, session_id)
+        history_bar.render_statusline(lefts, project, session_id, extra_rows())
     except Exception:
         # A status line must never fail visibly; show the left column instead.
         if os.environ.get("DEBUG"):

@@ -58,6 +58,13 @@ import sys
 rows = [l.rstrip() for l in sys.stdin.read().splitlines() if l.strip()]
 assert rows == [\"$GIT_DIR_TEST\", \"[main]\", \"Claude[high]\", \"compact: 42.0k/200k (21%)\"], rows
 "'
+EXTRA_OUT="$(printf '%s' "$SAMPLE" | CLAUDE_HISTORY_WIDTH=100 CLAUDE_STATUSLINE_EXTRA_ROWS=1 python3 "$SCRIPTS/statusline.py" | sed 's/\x1b\[[0-9;]*m//g')"
+check "extra rows extend the history column" 'printf "%s\n" "$EXTRA_OUT" | python3 -c "
+import sys
+rows = sys.stdin.read().splitlines()
+assert len(rows) == 4, rows
+assert rows[-1].startswith(\" \") and \"newest prompt\" in rows[-1], rows
+"'
 
 # A wide pane spreads history over up to five columns, capped by width and rows.
 MULTI="$WORK/multi"

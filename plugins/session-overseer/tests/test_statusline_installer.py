@@ -68,6 +68,35 @@ class StatuslineAndInstaller(OverseerCase):
                                                   "refreshInterval": 10})
         self.assertEqual(restored["model"], "x")
 
+    def test_wrapper_reserves_extra_row_for_delegate(self):
+        delegate = "python3 %s" % (self.tmp / "delegate.py")
+        (self.tmp / "delegate.py").write_text(
+            "import os, sys\n"
+            "sys.stdin.read()\n"
+            "extra = os.environ.get('CLAUDE_STATUSLINE_EXTRA_ROWS', 'unset')\n"
+            "print('ROW EXTRA=%s' % extra)\n"
+            "print('OTHER')\n"
+            "if extra == '1':\n"
+            "    print('    ' + ' ' * 36 + '\\x1b[3;38;5;111mhistory\\x1b[0m')\n"
+        )
+        self.write_settings({"statusLine": {"type": "command", "command": delegate}})
+        res = self.run_cli(["install-statusline"])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = self.probe(pct=20)
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 3, out)
+        self.assertIn("ROW EXTRA=1", lines[0])
+        self.assertEqual(lines[1].strip(), "OTHER")
+        self.assertIn("overseer:", lines[2])
+        self.assertIn("history", lines[2])
+        res = self.run_cli(["install-statusline", "--set", "show_line=false"])
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = self.probe(pct=20)
+        self.assertNotIn("overseer:", out)
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 2, out)
+        self.assertIn("ROW EXTRA=0", lines[0])
+
     def test_install_without_existing_statusline_and_remove(self):
         settings_path = self.write_settings({"model": "x"})
         res = self.run_cli(["install-statusline"])

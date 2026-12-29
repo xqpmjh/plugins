@@ -225,7 +225,9 @@ format can change. Tested against the installed Claude Code on 2026-10-27.
 
 `statusline.py` reads Claude Code's JSON from stdin, strips C0/C1 control
 characters from its fields, builds up to four left rows (path, branch,
-model[effort], context), and calls `history_bar.render_statusline`. The history reader scans
+model[effort], context), and calls `history_bar.render_statusline`.
+`CLAUDE_STATUSLINE_EXTRA_ROWS=N` adds N history rows with blank left cells so a
+wrapping status line command can place its own rows in them. The history reader scans
 `history.jsonl` backwards in 64 KiB blocks and stops early when the exact
 workspace directory has enough entries; otherwise (for example when entries
 come from a parent directory or the realpath leg) it may scan the whole file. The

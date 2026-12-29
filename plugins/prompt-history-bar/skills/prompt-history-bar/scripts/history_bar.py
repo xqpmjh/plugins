@@ -287,18 +287,23 @@ def middle_elide(text, maxw):
     return head + "…" + "".join(reversed(tail))
 
 
-def render_statusline(lefts, project, session=None):
+def render_statusline(lefts, project, session=None, extra_rows=0):
     """Print `lefts` (one list item per row) with the history column on the right.
 
     `session` is the Claude session id; it only filters when
-    CLAUDE_HISTORY_SCOPE=session.
+    CLAUDE_HISTORY_SCOPE=session. `extra_rows` adds blank-left rows so a
+    wrapping status line command can place its own rows in their left cells.
     """
+    try:
+        extra_rows = max(0, int(extra_rows))
+    except (TypeError, ValueError):
+        extra_rows = 0
     while lefts and not lefts[-1]:
         lefts.pop()
     if not lefts:
         return
 
-    rows = len(lefts)
+    rows = len(lefts) + extra_rows
     width = pane_width()
     # Column minimum scales with pane width (36..52): narrow panes get more columns, wide ones stay readable.
     min_col = max(MIN_TWO_COL, min(MIN_TWO_COL_CAP, width // 6))
@@ -317,7 +322,7 @@ def render_statusline(lefts, project, session=None):
     limit = max(floor, min(natural, width - LEFT_GAP - reserve))
     lefts = [middle_elide(left, limit) for left in lefts]
     if not cells:
-        print("\n".join(lefts))
+        print("\n".join(lefts + [""] * extra_rows))
         return
 
     max_left = max(text_width(left) for left in lefts)
@@ -332,7 +337,7 @@ def render_statusline(lefts, project, session=None):
     else:
         col_w = avail
     if col_w < 12:
-        print("\n".join(lefts))
+        print("\n".join(lefts + [""] * extra_rows))
         return
 
     if ncols == 1:
@@ -352,7 +357,8 @@ def render_statusline(lefts, project, session=None):
         return STYLE + cell + RESET if cell else ""
 
     out = []
-    for i, left in enumerate(lefts):
+    for i in range(rows):
+        left = lefts[i] if i < len(lefts) else ""
         gap = start - text_width(left)
         if gap < 1:
             out.append(left)

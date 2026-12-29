@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 from .constants import (DEFAULTS, KIND_LABEL, KIND_PROPOSAL, PHASE_LABEL,
@@ -80,6 +82,30 @@ def render_line(session: dict, cfg: dict) -> str:
     return "\x1b[32m%s\x1b[0m" % head
 
 
+def _display_width(text: str) -> int:
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in plain)
+
+
+def _merge_extra_row(delegate_out: bytes, line: str):
+    if not delegate_out:
+        return None
+    trailing = delegate_out.endswith(b"\n")
+    body = delegate_out[:-1] if trailing else delegate_out
+    parts = body.split(b"\n")
+    if len(parts) < 2:
+        return None
+    last = parts[-1]
+    if last and not last.startswith(b" "):
+        return None
+    lead = len(last) - len(last.lstrip(b" "))
+    rest = last[lead:]
+    padding = b" " * max(0, lead - _display_width(line))
+    parts[-1] = line.encode("utf-8") + padding + rest
+    merged = b"\n".join(parts)
+    return merged + b"\n" if trailing else merged
+
+
 def handle_statusline() -> int:
     raw = sys.stdin.buffer.read()
     cfg = load_config()
@@ -91,12 +117,18 @@ def handle_statusline() -> int:
     except (ValueError, UnicodeDecodeError):
         payload = {}
 
-    delegate_out = b""
     sl_cfg = read_json(delegate_path(), {})
+    show_line = cfg.get("statusline_line", True)
+    if isinstance(sl_cfg, dict) and "show_line" in sl_cfg:
+        show_line = bool(sl_cfg["show_line"])
+    delegate_out = b""
     if isinstance(sl_cfg, dict) and sl_cfg.get("delegate"):
+        delegate_env = os.environ.copy()
+        delegate_env["CLAUDE_STATUSLINE_EXTRA_ROWS"] = "1" if show_line else "0"
         try:
             res = subprocess.run(str(sl_cfg["delegate"]), shell=True, input=raw,
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8,
+                                 env=delegate_env)
             if res.stdout:
                 delegate_out = res.stdout
         except (OSError, subprocess.SubprocessError):
@@ -108,16 +140,17 @@ def handle_statusline() -> int:
     except Exception:
         session = {}
 
-    show_line = cfg.get("statusline_line", True)
-    if isinstance(sl_cfg, dict) and "show_line" in sl_cfg:
-        show_line = bool(sl_cfg["show_line"])
     out = delegate_out
     if show_line:
         line = render_line(session, cfg) if session else (
             "监军: 探针正常" if cfg["lang"] == "zh" else "overseer: probe ok")
-        if out and not out.endswith(b"\n"):
-            out += b"\n"
-        out += line.encode("utf-8")
+        merged = _merge_extra_row(out, line)
+        if merged is not None:
+            out = merged
+        else:
+            if out and not out.endswith(b"\n"):
+                out += b"\n"
+            out += line.encode("utf-8")
     if out:
         sys.stdout.buffer.write(out)
         if not out.endswith(b"\n"):
