@@ -26,6 +26,8 @@ export AGENT_DELEGATE_HEARTBEAT_SEC=0
 # Keep tests off the real QwenWork credential file (and its gateway).
 export QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json"
 export QWENWORK_INTL_CREDENTIAL_FILE="$TOP/no-qwenwork-cred-intl.json"
+# Do not inherit the host's Claude sandbox temp dir into prompt-file root checks.
+unset CLAUDE_CODE_TMPDIR CLAUDE_TMPDIR
 
 # Fake qoderclicn: records argv, prints warning on stderr + canned stdout.
 STUB="${TOP}/fake-qoderclicn"

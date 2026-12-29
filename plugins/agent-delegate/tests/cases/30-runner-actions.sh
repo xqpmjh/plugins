@@ -68,6 +68,30 @@ rc=$?
 assert_eq "prompt-file symlink escape rc" "$rc" 2
 assert_contains "prompt-file symlink escape msg" "$out" 'must be a readable regular file owned by you'
 
+mkdir -p "$TOP/claude-tmp"
+printf 'claude sandbox prompt\n' > "$TOP/claude-tmp/sandbox-prompt.txt"
+out="$(TMPDIR="$TOP/alt-tmp" CLAUDE_CODE_TMPDIR="$TOP/claude-tmp" FAKE_QODER_JSON="$SUCCESS_JSON" \
+  FAKE_QODER_ARGS_FILE="$TOP/args-claude-tmp" QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" -a qoder -w "$FIXTURES" --prompt-file "$TOP/claude-tmp/sandbox-prompt.txt")"
+rc=$?
+assert_eq "prompt-file CLAUDE_CODE_TMPDIR rc" "$rc" 0
+assert_contains "prompt-file CLAUDE_CODE_TMPDIR ok" "$out" '"ok": true'
+
+out="$(TMPDIR="$TOP/alt-tmp" CLAUDE_TMPDIR="$TOP/claude-tmp" FAKE_QODER_JSON="$SUCCESS_JSON" \
+  FAKE_QODER_ARGS_FILE="$TOP/args-claude-tmp2" QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" -a qoder -w "$FIXTURES" --prompt-file "$TOP/claude-tmp/sandbox-prompt.txt")"
+rc=$?
+assert_eq "prompt-file CLAUDE_TMPDIR rc" "$rc" 0
+assert_contains "prompt-file CLAUDE_TMPDIR ok" "$out" '"ok": true'
+
+ln -s "$TOP/outside-root.txt" "$TOP/claude-tmp/link-escape.txt"
+out="$(TMPDIR="$TOP/alt-tmp" CLAUDE_CODE_TMPDIR="$TOP/claude-tmp" QODERCLICN_BIN="$STUB" \
+  AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \
+  "$RUN" --prompt-file "$TOP/claude-tmp/link-escape.txt" -w "$FIXTURES" 2>&1)"
+rc=$?
+assert_eq "prompt-file CLAUDE_CODE_TMPDIR symlink escape rc" "$rc" 2
+assert_contains "prompt-file CLAUDE_CODE_TMPDIR symlink escape msg" "$out" 'must be a readable regular file owned by you'
+
 printf 'invocation cwd prompt\n' > "$TOP/cwd-root-prompt.txt"
 out="$(cd "$TOP" && TMPDIR="$TOP/alt-tmp" FAKE_QODER_JSON="$SUCCESS_JSON" \
   FAKE_QODER_ARGS_FILE="$TOP/args-cwd" QODERCLICN_BIN="$STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-pf" \

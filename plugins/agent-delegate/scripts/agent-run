@@ -302,7 +302,14 @@ def safe_root(root):
         return None
     return root
 
-roots = [r for r in (safe_root(invoke), safe_root(tmpdir)) if r]
+# Claude Code's Bash sandbox exports the caller's temp dir as CLAUDE_CODE_TMPDIR /
+# CLAUDE_TMPDIR; the exempt runner may see a different TMPDIR.
+roots = []
+for candidate in (invoke, tmpdir, os.environ.get("CLAUDE_CODE_TMPDIR"), os.environ.get("CLAUDE_TMPDIR")):
+    if candidate:
+        root = safe_root(candidate)
+        if root and root not in roots:
+            roots.append(root)
 if not roots:
     sys.exit(1)
 resolved = os.path.realpath(raw)
@@ -337,7 +344,7 @@ if len(data) > limit:
     sys.exit(1)
 sys.stdout.buffer.write(data)
 PY
-)" || die "cannot read prompt file: must be a readable regular file owned by you under the working directory or \$TMPDIR (max 4 MiB): $prompt_file"
+)" || die "cannot read prompt file: must be a readable regular file owned by you under the working directory, \$TMPDIR, or the Claude sandbox temp directory (max 4 MiB): $prompt_file"
 elif (( $# > 0 )); then
   prompt="$*"
 else
