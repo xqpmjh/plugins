@@ -33,7 +33,8 @@ Tests run the script as a subprocess with `OVERSEER_STATE_DIR`, `CLAUDE_CONFIG_D
 - **A pending tool call uses `tool_stall_seconds`**, thinking/waiting uses `stall_seconds` (defaults in `DEFAULTS`, printed by `overseer.py config`); `PostToolUse` clears `pending_tool` and resets `failure_streak` / `stop_failures`; `PostToolUseFailure` clears `pending_tool` and increments `failure_streak`.
 - **Quota errors are not anomalies.** `StopFailure` text matching `rate_limit`, `429`, `usage limit`, `resets at` etc. sets `waiting-quota` and emits no alert.
 - **Notify dedupe** uses `notify_memory` across alert resolution so flapping does not re-notify inside `notify_cooldown_seconds`.
-- **Settings edits are spliced, not re-dumped.** `_splice_statusline`/`_remove_statusline` replace only the top-level `statusLine` value, validate that no other key changed, and keep a `settings.json.bak.<stamp>` backup.
+- **Settings edits are spliced, not re-dumped.** `_splice_statusline`/`_remove_statusline` replace only the top-level `statusLine` value, validate that no other key changed, abort if `settings.json` changed while installing, and keep a `settings.json.bak.<stamp>` backup.
+- **Input and output hygiene.** Transcript paths are accepted only as `.jsonl` under `<config>/projects`; `agent_id` must match `AGENT_ID_RE`. Stored evidence and `status`/`check`/statusline output strip C0/C1 control characters. State directories are 0700; lock and notify-log files open 0600 with `O_NOFOLLOW`.
 - **Status line wrapper preserves the delegate command** in `delegate_path()` (`<config>/session-overseer/statusline.json`) and runs it with the original raw stdin; delegate failure never suppresses the watchdog row. `refreshInterval` is preserved; `--refresh` overrides it, else the config value `statusline_refresh_seconds`.
 - **Repo deploy coupling:** `scripts/plugin_deploy_lib.py::statusline_args` unwraps the overseer wrapper by reading `<config>/session-overseer/statusline.json` (`OVERSEER_DELEGATE_REL`) so prompt-history-bar's channel stays green; `plugin-deploy.py update` passes `--force` to prompt-history-bar's installer when wrapped and re-wraps afterwards. Keep `OVERSEER_RUNTIME_REL` in step with `RUNTIME_REL`; `test_plugin_deploy.py` asserts both via `ast`.
 - **Session state is versioned** (`STATE_VERSION`): `load_session`/`_normalize_session` fill missing fields for older files, discard unknown future versions, keep an empty `classification` while working, and reject unknown `phase`/`classification`; `save_session` is the only writer.
@@ -42,8 +43,8 @@ Tests run the script as a subprocess with `OVERSEER_STATE_DIR`, `CLAUDE_CONFIG_D
 ## Things that will trip you up
 
 - **Unverified live behavior:** whether `statusLine` keeps refreshing while an API request hangs could not be tested here (the sandbox refused pty allocation: `script: openpty: Operation not permitted`). Do not claim it is verified; `watchdog-stale` and `check` exist as fallback.
-- **`OVERSEER_NOW` is a test hook** used to drive time without sleeping; it is read by `now_ts()` only.
+- **`OVERSEER_NOW` is a test hook** used to drive time without sleeping; it is read by `now_ts()` only, and `OVERSEER_NOW` / `OVERSEER_NOTIFY_LOG` require `OVERSEER_TESTING=1`.
 - **Subagent hooks:** `SubagentStart` payload `transcript_path` may be the main transcript, so path detection checks for `/subagents/agent-`.
 - **`statusline` accepts `statusline.json` even without installer**; `watchdog-stale` is armed only when that file exists.
-- **Tests use `OVERSEER_NOTIFY_DISABLE=1`** for desktop suppression; `OVERSEER_NOTIFY_LOG` still records notifications for assertions.
+- **Tests use `OVERSEER_NOTIFY_DISABLE=1`** for desktop suppression; `OVERSEER_NOTIFY_LOG` records notifications for assertions only when `OVERSEER_TESTING=1` is set.
 - **Existing user statusLine is owned by prompt-history-bar on this machine**; installing the wrapper rewrites `settings.json`, so the sandbox-specific rule applies: the user or an exempted update command must run `install-statusline`.

@@ -29,6 +29,8 @@ import time
 from pathlib import Path
 
 PLUGIN_NAME = "session-overseer"
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+AGENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 RUNTIME_REL = ("statusline", "session-overseer")
 STATE_VERSION = 1
 PHASES = ("working", "idle", "waiting-user", "waiting-quota", "ended")
@@ -148,7 +150,7 @@ WAKE_KINDS = {"subagent-stall", "compact-hang", "api-error", "error-cascade"}
 # ---------------------------------------------------------------- paths/config
 
 def now_ts() -> float:
-    override = os.environ.get("OVERSEER_NOW")
+    override = os.environ.get("OVERSEER_NOW") if os.environ.get("OVERSEER_TESTING") == "1" else None
     if override:
         try:
             return float(override)
@@ -185,7 +187,7 @@ def read_json(path: Path, default=None):
 
 
 def write_json(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    _ensure_private_dir(path.parent)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".tmp-", suffix=".json")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -240,8 +242,9 @@ def load_config() -> dict:
 def state_lock():
     lock_path = state_dir() / ".lock"
     try:
-        lock_path.parent.mkdir(parents=True, exist_ok=True)
-        fh = open(lock_path, "a+")
+        _ensure_private_dir(lock_path.parent)
+        flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        fh = os.fdopen(os.open(str(lock_path), flags, 0o600), "a+")
     except OSError:
         yield
         return
@@ -287,6 +290,31 @@ def safe_id(raw: str) -> str:
     if not cleaned:
         cleaned = "unknown-" + hashlib.sha1(str(raw).encode("utf-8")).hexdigest()[:8]
     return cleaned
+
+
+def sanitize_text(value, limit=None) -> str:
+    text = CONTROL_CHARS.sub("", str(value))
+    return text[:limit] if limit is not None else text
+
+
+def _ensure_private_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+
+
+def valid_transcript_path(raw: str) -> bool:
+    if not isinstance(raw, str) or not raw or CONTROL_CHARS.search(raw):
+        return False
+    try:
+        root = (config_dir() / "projects").resolve()
+        path = Path(raw).expanduser().resolve()
+        path.relative_to(root)
+    except (OSError, ValueError):
+        return False
+    return path.suffix == ".jsonl"
 
 
 def session_path(session_id: str) -> Path:
@@ -393,14 +421,15 @@ def emit_notification(session: dict, kind: str, evidence: str, proposal: str,
                       cfg: dict, ts: float) -> None:
     lang = cfg["lang"]
     title = "监军: %s" % KIND_LABEL[lang][kind] if lang == "zh" else "overseer: %s" % KIND_LABEL[lang][kind]
-    body = "%s — %s" % (evidence, proposal)
-    log_path = os.environ.get("OVERSEER_NOTIFY_LOG")
+    body = "%s — %s" % (sanitize_text(evidence), proposal)
+    log_path = os.environ.get("OVERSEER_NOTIFY_LOG") if os.environ.get("OVERSEER_TESTING") == "1" else None
     if log_path:
         try:
-            with open(log_path, "a", encoding="utf-8") as fh:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+            with os.fdopen(os.open(log_path, flags, 0o600), "a", encoding="utf-8") as fh:
                 fh.write(json.dumps({
-                    "at": ts, "kind": kind, "session_id": session.get("session_id"),
-                    "title": title, "body": body, "evidence": evidence,
+                    "at": ts, "kind": kind, "session_id": sanitize_text(session.get("session_id") or ""),
+                    "title": title, "body": body, "evidence": sanitize_text(evidence),
                 }, ensure_ascii=False) + "\n")
         except OSError:
             pass
@@ -412,7 +441,7 @@ def emit_notification(session: dict, kind: str, evidence: str, proposal: str,
 def terminal_sequence(kind: str, evidence: str, cfg: dict) -> str:
     lang = cfg["lang"]
     title = KIND_LABEL[lang][kind]
-    body = evidence.replace(";", ",").replace("\x07", "").replace("\x1b", "")
+    body = sanitize_text(evidence).replace(";", ",")
     return "\x1b]777;notify;session-overseer: %s;%s\x07" % (title, body)
 
 
@@ -604,6 +633,7 @@ def evaluate(session: dict, ts: float, cfg: dict):
     lang = cfg["lang"]
     for kind, (active, evidence) in conditions.items():
         if active:
+            evidence = sanitize_text(evidence)
             entry = alerts.get(kind)
             if not entry:
                 entry = {"since": ts, "last_notified_at": None, "count": 0}
@@ -636,17 +666,19 @@ def evaluate(session: dict, ts: float, cfg: dict):
 
 def _wake_reason(session: dict, alert: dict, cfg: dict) -> str:
     lang = cfg["lang"]
-    prompt = (session.get("last_user_prompt") or "").strip().replace("\n", " ")
+    prompt = sanitize_text((session.get("last_user_prompt") or "").strip().replace("\n", " "))
     if len(prompt) > 120:
         prompt = prompt[:120] + "…"
     label = KIND_LABEL[lang][alert["kind"]]
     proposal = KIND_PROPOSAL[lang][alert["kind"]]
     if lang == "zh":
-        text = "[%s] 检测到%s：%s。%s。" % (PLUGIN_NAME, label, alert["evidence"], proposal)
+        text = "[%s] 检测到%s：%s。%s。" % (
+            PLUGIN_NAME, label, sanitize_text(alert["evidence"]), proposal)
         if prompt:
             text += " 原任务：%s" % prompt
     else:
-        text = "[%s] %s: %s. %s." % (PLUGIN_NAME, label, alert["evidence"], proposal)
+        text = "[%s] %s: %s. %s." % (
+            PLUGIN_NAME, label, sanitize_text(alert["evidence"]), proposal)
         if prompt:
             text += " Original task: %s" % prompt
     return text
@@ -735,13 +767,13 @@ def _is_quota_error(text: str) -> bool:
 def _derive_subagent_transcript(session: dict, payload: dict, agent_id: str) -> str:
     given = payload.get("transcript_path") or ""
     norm = given.replace("\\", "/")
-    if "/subagents/agent-" in norm:
+    if "/subagents/agent-" in norm and valid_transcript_path(given):
         return given
     main = session.get("transcript_path") or given
-    if not main or not agent_id:
+    if not agent_id or not valid_transcript_path(main):
         return ""
     parent = Path(main).parent
-    sid = session.get("session_id") or ""
+    sid = safe_id(session.get("session_id") or "")
     stem = agent_id if agent_id.startswith("agent-") else "agent-" + agent_id
     return str(parent / sid / "subagents" / (stem + ".jsonl"))
 
@@ -750,11 +782,12 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
     session["updated_at"] = ts
     session["last_event"] = event
     session["last_event_at"] = ts
-    for key in ("cwd", "transcript_path"):
+    transcript_value = payload.get("transcript_path")
+    if transcript_value and valid_transcript_path(transcript_value):
+        session["transcript_path"] = transcript_value
+    for key in ("cwd",):
         if payload.get(key) and not session.get(key):
             session[key] = payload[key]
-    if payload.get("transcript_path"):
-        session["transcript_path"] = payload["transcript_path"]
 
     if event == "SessionStart":
         if payload.get("source") == "clear":
@@ -852,6 +885,8 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
             session["classification"] = "DONE"
     elif event == "SubagentStart":
         agent_id = str(payload.get("agent_id") or payload.get("agentId") or "")
+        if not AGENT_ID_RE.match(agent_id):
+            agent_id = ""
         if agent_id:
             transcript = _derive_subagent_transcript(session, payload, agent_id)
             meta = transcript[:-6] + ".meta.json" if transcript.endswith(".jsonl") else ""
@@ -869,7 +904,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
     elif event == "SubagentStop":
         agent_id = str(payload.get("agent_id") or payload.get("agentId") or "")
         agents = session.setdefault("subagents", {})
-        if agent_id and agent_id in agents:
+        if AGENT_ID_RE.match(agent_id) and agent_id in agents:
             agents[agent_id]["stopped_at"] = ts
             agents[agent_id]["last_event_at"] = ts
         session["phase"] = "working"
@@ -969,7 +1004,7 @@ def _probe(payload: dict, cfg: dict, ts: float) -> dict:
         session["last_probe_at"] = ts
         if cwd and not session.get("cwd"):
             session["cwd"] = cwd
-        if payload.get("transcript_path"):
+        if payload.get("transcript_path") and valid_transcript_path(payload["transcript_path"]):
             session["transcript_path"] = payload["transcript_path"]
         if pct is not None:
             session["context_used_pct"] = pct
@@ -995,7 +1030,7 @@ def render_line(session: dict, cfg: dict) -> str:
         hint = KIND_PROPOSAL[lang][kind].split("：")[-1].split(": ")[-1]
         text = "%s ⚠ %s · %s → %s" % (
             "监军" if lang == "zh" else "overseer", labels[kind],
-            entry.get("evidence", ""), hint[:36])
+            sanitize_text(entry.get("evidence", "")), hint[:36])
         if len(text) > 140:
             text = text[:139] + "…"
         return "\x1b[31m%s\x1b[0m" % text
@@ -1073,8 +1108,9 @@ def cmd_check(_args) -> int:
                 evaluate(session, ts, cfg)
                 save_session(session)
             line = render_line(session, cfg)
-            plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
-            print("%s  %s" % (session.get("session_id", path.stem)[:8], plain))
+            plain = sanitize_text(re.sub(r"\x1b\[[0-9;]*m", "", line))
+            sid = sanitize_text(session.get("session_id", path.stem))[:8]
+            print("%s  %s" % (sid, plain))
             printed += 1
     if not printed:
         print("no sessions tracked")
@@ -1098,15 +1134,15 @@ def cmd_status(args) -> int:
                 continue
             alerts = session.get("alerts") or {}
             rows.append({
-                "session_id": session.get("session_id"),
-                "cwd": session.get("cwd"),
+                "session_id": sanitize_text(session.get("session_id") or ""),
+                "cwd": sanitize_text(session.get("cwd") or ""),
                 "phase": session.get("phase"),
                 "classification": session.get("classification"),
-                "last_event": session.get("last_event"),
+                "last_event": sanitize_text(session.get("last_event") or ""),
                 "last_event_age": round(ts - float(session.get("last_event_at") or ts), 1),
                 "context_used_pct": session.get("context_used_pct"),
                 "unattended": bool(session.get("unattended")),
-                "alerts": [{"kind": k, "evidence": v.get("evidence"),
+                "alerts": [{"kind": k, "evidence": sanitize_text(v.get("evidence") or ""),
                             "since": v.get("since"), "count": v.get("count")}
                            for k, v in alerts.items()],
                 "proposal": session.get("proposal"),
@@ -1319,6 +1355,9 @@ def _write_settings(raw_before: str, raw_after: str, settings_path: Path) -> Non
     new_check["statusLine"] = None
     if check != new_check:
         raise ValueError("refusing to write settings.json: another key changed")
+    current = settings_path.read_text(encoding="utf-8") if settings_path.exists() else ""
+    if current != raw_before:
+        raise ValueError("refusing to write settings.json: file changed while installing")
     backup = None
     if settings_path.exists():
         stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -1333,6 +1372,9 @@ def _write_settings(raw_before: str, raw_after: str, settings_path: Path) -> Non
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(raw_after)
+        current = settings_path.read_text(encoding="utf-8") if settings_path.exists() else ""
+        if current != raw_before:
+            raise ValueError("refusing to write settings.json: file changed while installing")
         os.replace(tmp, settings_path)
     except Exception:
         try:

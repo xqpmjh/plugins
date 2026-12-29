@@ -36,12 +36,13 @@ class OverseerCase(unittest.TestCase):
             "CLAUDE_CONFIG_DIR": str(self.config),
             "OVERSEER_NOTIFY_LOG": str(self.notify_log),
             "OVERSEER_NOW": str(self.now),
+            "OVERSEER_TESTING": "1",
             "OVERSEER_NOTIFY_DISABLE": "1",
         })
         for key in list(self.env):
             if key.startswith("OVERSEER_") and key not in (
                     "OVERSEER_STATE_DIR", "OVERSEER_NOTIFY_LOG", "OVERSEER_NOW",
-                    "OVERSEER_NOTIFY_DISABLE"):
+                    "OVERSEER_TESTING", "OVERSEER_NOTIFY_DISABLE"):
                 del self.env[key]
 
     def tearDown(self):
@@ -157,7 +158,8 @@ class StallDetection(OverseerCase):
 
     def test_transcript_mtime_postpones_stall(self):
         self.start()
-        transcript = self.tmp / "main.jsonl"
+        transcript = self.config / "projects" / "p" / "main.jsonl"
+        transcript.parent.mkdir(parents=True)
         transcript.write_text("{}\n")
         self.hook("UserPromptSubmit", prompt="work", transcript_path=str(transcript))
         os.utime(transcript, (self.now + 800, self.now + 800))
@@ -330,7 +332,7 @@ class ContextAndCompact(OverseerCase):
 
 class SubagentDetection(OverseerCase):
     def test_subagent_transcript_file_layout_and_stall(self):
-        main = self.tmp / "projects" / "p" / "s1.jsonl"
+        main = self.config / "projects" / "p" / "s1.jsonl"
         main.parent.mkdir(parents=True)
         main.write_text("{}\n")
         self.start(transcript_path=str(main))
@@ -351,7 +353,7 @@ class SubagentDetection(OverseerCase):
         self.assertEqual(self.alert_kinds(), [])
 
     def test_main_waits_on_active_subagent_without_stalling(self):
-        main = self.tmp / "projects" / "p" / "s1.jsonl"
+        main = self.config / "projects" / "p" / "s1.jsonl"
         main.parent.mkdir(parents=True)
         main.write_text("{}\n")
         self.start(transcript_path=str(main))
@@ -366,7 +368,7 @@ class SubagentDetection(OverseerCase):
         self.assertEqual(self.alert_kinds(), [])
 
     def test_new_prompt_stops_active_subagents_without_subagent_stop(self):
-        main = self.tmp / "projects" / "p" / "s1.jsonl"
+        main = self.config / "projects" / "p" / "s1.jsonl"
         main.parent.mkdir(parents=True)
         main.write_text("{}\n")
         self.start(transcript_path=str(main))
@@ -641,6 +643,80 @@ class StatuslineAndInstaller(OverseerCase):
         self.assertEqual(data["statusLine"]["refreshInterval"], 7)
 
 
+class SecurityHardening(OverseerCase):
+    def test_control_characters_are_stripped_from_outputs(self):
+        mod = load_ov()
+        evidence = "bad\x1b]52;c;x\x07\x9b31m"
+        session = {"phase": "idle", "classification": "DONE",
+                   "alerts": {"edit-undo": {"since": 1, "evidence": evidence}}}
+        line = mod.render_line(session, mod.DEFAULTS)
+        self.assertNotIn("\x1b]52", line)
+        self.assertNotIn("\x07", line)
+        seq = mod.terminal_sequence("api-error", evidence, mod.DEFAULTS)
+        self.assertTrue(seq.startswith("\x1b]777;notify;"))
+        self.assertEqual(seq.count("\x07"), 1)
+        self.assertNotIn("\x1b]52", seq)
+        self.assertEqual(mod.sanitize_text(evidence), "bad]52;c;x31m")
+
+    def test_untrusted_agent_and_transcript_paths_are_ignored(self):
+        self.start()
+        self.hook("SubagentStart", agent_id="../evil", agent_type="Explore")
+        state = json.loads((self.state / "sessions" / "s1.json").read_text())
+        self.assertEqual(state["subagents"], {})
+        outside = self.tmp / "outside" / "main.jsonl"
+        outside.parent.mkdir(parents=True)
+        outside.write_text("{}\n")
+        self.hook("SubagentStart", agent_id="ok1", agent_type="Explore",
+                  transcript_path=str(outside))
+        state = json.loads((self.state / "sessions" / "s1.json").read_text())
+        self.assertEqual(state["subagents"]["ok1"]["transcript_path"], "")
+        self.assertEqual(state["subagents"]["ok1"]["meta_path"], "")
+        self.assertNotIn("transcript_path", state)
+
+    def test_settings_write_aborts_when_file_changes(self):
+        mod = load_ov()
+        path = self.config / "settings.json"
+        path.write_text(json.dumps({"model": "x"}, indent=2) + "\n")
+        raw_before = path.read_text()
+        path.write_text(json.dumps({"model": "y"}))
+        with self.assertRaises(ValueError):
+            mod._write_settings(raw_before, raw_before, path)
+        self.assertEqual(json.loads(path.read_text()), {"model": "y"})
+
+    def test_state_dir_and_lock_are_private(self):
+        self.start()
+        self.assertEqual(self.state.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.state / "sessions").stat().st_mode & 0o777, 0o700)
+        self.assertEqual((self.state / ".lock").stat().st_mode & 0o777, 0o600)
+
+    def test_test_only_env_hooks_require_testing_flag(self):
+        mod = load_ov()
+        saved = dict(os.environ)
+        try:
+            os.environ["OVERSEER_NOW"] = "123"
+            os.environ.pop("OVERSEER_TESTING", None)
+            self.assertGreater(mod.now_ts(), 1_000_000_000)
+            os.environ["OVERSEER_TESTING"] = "1"
+            self.assertEqual(mod.now_ts(), 123.0)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+
+    def test_notify_log_ignored_without_testing_flag(self):
+        other = self.tmp / "other.log"
+        self.start()
+        self.hook("UserPromptSubmit", prompt="err")
+        env = {"OVERSEER_TESTING": "", "OVERSEER_NOTIFY_LOG": str(other),
+               "OVERSEER_NOTIFY": "0"}
+        for _ in range(4):
+            res = self.run_cli(["hook"], {
+                "hook_event_name": "PostToolUseFailure", "session_id": "s1",
+                "tool_name": "Bash", "tool_input": {"command": "x"}, "error": "boom",
+            }, extra=env)
+            self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(other.exists())
+
+
 class HostPayloadFixtures(OverseerCase):
     """Payload shapes follow the official hooks/statusline docs (checked 2026-12-29)."""
 
@@ -691,7 +767,7 @@ class HostPayloadFixtures(OverseerCase):
         self.assertIn("api-error", [a["kind"] for a in row["alerts"]])
 
     def test_subagent_start_fixture_handles_prefixed_and_bare_agent_id(self):
-        main = self.tmp / "projects" / "p" / "abc123.jsonl"
+        main = self.config / "projects" / "p" / "abc123.jsonl"
         main.parent.mkdir(parents=True)
         main.write_text("{}\n")
         self.start("abc123", transcript_path=str(main))
