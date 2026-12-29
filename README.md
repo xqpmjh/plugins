@@ -7,7 +7,7 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 | [`prompt-history-bar`](plugins/prompt-history-bar/) | Right-side column of recent prompts in the Claude Code status line | Has its own installer and skill-hub package |
 | [`agent-output-formatter`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
 | [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | Local channel is the skills-dir symlink (see [DEPLOYMENT.md](./DEPLOYMENT.md)); verification status in its README |
-| [`agent-delegate`](plugins/agent-delegate/) | Delegates self-contained tasks to local external agent CLIs through one runner and quota ledger (adapters: Qoder CN CLI, DSH headless with vendored QwenWork Connect, official Doubao CLI, WorkBuddy via CodeBuddy CLI) | Qoder, DSH/QwenWork, Doubao and WorkBuddy each verified with headless smoke runs (2026-12-22 to 2026-12-28); see its README for dated status and measurements |
+| [`agent-delegate`](plugins/agent-delegate/) | Delegates self-contained tasks to local external agent CLIs through one runner and quota ledger (adapters: Qoder CN CLI, DSH headless with vendored QwenWork Connect, official Doubao CLI, WorkBuddy via CodeBuddy CLI, OpenCode CLI) | Qoder, DSH/QwenWork, Doubao, WorkBuddy and OpenCode each verified with headless smoke/probe runs (2026-12-22 to 2026-12-29); see its README for dated status and measurements |
 
 ## Layout
 

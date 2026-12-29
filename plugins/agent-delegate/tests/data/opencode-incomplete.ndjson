@@ -1,0 +1,3 @@
+{"type":"step_start","timestamp":1798525000000,"sessionID":"ses_opencode_incomplete","part":{"id":"prt_30","sessionID":"ses_opencode_incomplete","messageID":"msg_30","type":"step-start"}}
+{"type":"text","timestamp":1798525000100,"sessionID":"ses_opencode_incomplete","part":{"id":"prt_31","sessionID":"ses_opencode_incomplete","messageID":"msg_30","type":"text","text":"working"}}
+{"type":"step_finish","timestamp":1798525000200,"sessionID":"ses_opencode_incomplete","part":{"id":"prt_32","sessionID":"ses_opencode_incomplete","messageID":"msg_30","type":"step-finish","reason":"tool-calls","cost":0.001,"tokens":{"input":100,"output":5,"reasoning":0,"cache":{"read":0,"write":0}}}}

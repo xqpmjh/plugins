@@ -1,0 +1,4 @@
+{"type":"step_start","timestamp":1798524844139,"sessionID":"ses_opencode_ok","part":{"id":"prt_1","sessionID":"ses_opencode_ok","messageID":"msg_1","type":"step-start"}}
+{"type":"retry","timestamp":1798524844142,"sessionID":"ses_opencode_ok","messageID":"msg_1","attempt":2,"nextRetryAt":1798524845952,"error":{"type":"provider.transport","message":"ECONNRESET: The socket connection was closed unexpectedly."}}
+{"type":"text","timestamp":1798524848132,"sessionID":"ses_opencode_ok","part":{"id":"prt_2","sessionID":"ses_opencode_ok","messageID":"msg_1","type":"text","text":"pong"}}
+{"type":"step_finish","timestamp":1798524848135,"sessionID":"ses_opencode_ok","part":{"id":"prt_3","sessionID":"ses_opencode_ok","messageID":"msg_1","type":"step-finish","reason":"stop","cost":0,"tokens":{"input":27135,"output":3,"reasoning":23,"cache":{"read":2304,"write":0}}}}

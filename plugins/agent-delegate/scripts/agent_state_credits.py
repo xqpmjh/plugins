@@ -6,12 +6,13 @@ import sys
 
 from agent_state_running import numeric
 
-NO_CREDIT_AGENTS = {"dsh", "doubao"}
+NO_CREDIT_AGENTS = {"dsh", "doubao", "opencode"}
 
 BALANCE_HINTS = {
     "qoder": "qoderclicn has no balance command; remaining Qoder Credits are shown in the Qoder CN app / qoder.cn usage page",
     "doubao": "doubao CLI has no quota command; the DoubaoWork desktop app (same account) shows remaining quota only in its UI",
     "workbuddy": "codebuddy CLI has no balance command; remaining credits are shown in the CodeBuddy/WorkBuddy app or account page (the result JSON reports per-run credits and per-model quota percent only)",
+    "opencode": "opencode CLI has no balance command; remaining quota or credits are shown by the configured provider (OpenCode Zen console or the provider account page)",
 }
 
 

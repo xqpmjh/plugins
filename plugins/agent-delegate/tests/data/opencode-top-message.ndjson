@@ -1,0 +1,4 @@
+{"type":"step_start","timestamp":1798525010000,"sessionID":"ses_opencode_top","messageID":"msg_top","modelID":"opencode/top-model","part":{"id":"prt_40","sessionID":"ses_opencode_top","type":"step-start"}}
+{"type":"text","timestamp":1798525010100,"sessionID":"ses_opencode_top","messageID":"msg_top","part":{"id":"prt_41","sessionID":"ses_opencode_top","type":"text","text":"part-one"}}
+{"type":"text","timestamp":1798525010200,"sessionID":"ses_opencode_top","messageID":"msg_top","part":{"id":"prt_42","sessionID":"ses_opencode_top","type":"text","text":"part-two"}}
+{"type":"step_finish","timestamp":1798525010300,"sessionID":"ses_opencode_top","messageID":"msg_top","part":{"id":"prt_43","sessionID":"ses_opencode_top","type":"step-finish","reason":"stop","cost":0,"tokens":{"input":100,"output":5,"reasoning":0,"cache":{"read":0,"write":0}}}}

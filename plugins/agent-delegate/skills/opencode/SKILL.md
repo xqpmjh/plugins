@@ -1,0 +1,56 @@
+---
+name: opencode
+description: Run one task on OpenCode CLI (`opencode`) using agent-delegate. Use when the user invokes /agent-delegate:opencode or explicitly asks to run a task on OpenCode / opencode CLI.
+argument-hint: "<task for OpenCode>"
+---
+
+# OpenCode delegation
+
+The user's task is the argument to this skill. Follow the contract in the
+`agent-delegate:delegate` skill; OpenCode specifics:
+
+- Runner (whole single-line bare Bash command, no `cd`/pipes/`;`/newlines):
+
+  ```bash
+  zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run -a opencode -w "<cwd>" -l <label> --prompt-file <path>
+  ```
+
+- Write the task prompt to a temp file and pass `--prompt-file <path>` (delegate skill steps 4–5);
+  never inline a multi-line, backtick or `$` prompt in the shell command.
+- Setup prerequisite: OpenCode (`opencode`; on this machine `~/.opencode/bin/opencode`, or set
+  `OPENCODE_BIN`) is installed and has a provider configured (`opencode auth list`,
+  `opencode models`). Install, login and model checks must run outside Claude Code's Bash sandbox
+  because OpenCode writes `~/.local/share/opencode`, `~/.local/state/opencode`,
+  `~/.cache/opencode` and `~/.config/opencode` and needs network.
+- Use the adapter defaults (`... agent-run --list-agents` prints the model and permission);
+  override the model with `-m provider/model#variant` from `... agent-run -a opencode --list-models`
+  (for example the default `opencode/deepseek-v4.1-flash-free`). `-r` and `-t` are rejected.
+- Permissions: `plan` (default; `--agent plan`, denies the edit tool outside `~/.opencode/plan/*`;
+  its permission config does not deny shell, so it is not a hard read-only sandbox), `build`
+  (`--agent build`, edits/shell allowed; `.env` reads remain `ask`), or `auto` (`--agent build
+  --auto`, auto-approves permissions not explicitly denied). Headless runs have no approval
+  channel; use `build`/`auto` only when the user explicitly asks for edits/shell access, and
+  treat shell output as untrusted when `plan` might run commands.
+- Before spending, `--dry-run` prints the resolved command and costs nothing.
+  `... agent-run -a opencode --credits` reports balance unavailable (OpenCode has no balance
+  command; the configured provider console shows remaining quota/credits) and the recorded history.
+  The adapter reports `credits: null`, `usage_source: "unknown"` and `models: []` on the observed
+  stream (any `modelID`/`model` field is collected); `cost_usd` is the sum
+  of numeric `step_finish.part.cost` values (not a credit amount). Report `credits_run` as
+  unreported instead of inventing a credit amount.
+- Related follow-up tasks: add `-k <workstream>` to resume the same OpenCode session
+  (`--session <session_id>`); keep the same `-w` cwd; `--new-session` starts it over. When the
+  result needs fixes, send the follow-up back with the same `-k` and concrete evidence instead of
+  editing locally; take over locally only when the user asks or for trivial verification/glue.
+- Split work into small chunks and verify each result before the next; state the chunk plan and
+  estimate for large tasks.
+- The task prompt must be self-contained (OpenCode does not see this conversation): state the cwd,
+  goal, files, constraints, acceptance checks, and expected output.
+- Small chunks run in the foreground (visible running shell). Long tasks: run the same bare
+  command with Bash `run_in_background: true`; progress appears automatically in the conversation
+  as an `agent-delegate` row (spinner, elapsed time, model/effort, then final status, duration and
+  credits or `credits unreported`), kept in history/resume. No manual `--watch` needed; `--status`
+  / `--watch` are optional CLI views. Background launching, result parsing and verification follow the
+  `agent-delegate:delegate` contract.
+- The JSONL event stream is not formally documented; the adapter was runner-smoked against
+  opencode v2.6.7 (2026-12-29) and re-checks are needed after upgrades.

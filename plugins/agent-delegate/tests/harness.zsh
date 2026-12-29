@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Shared harness for tests/cases/*.sh: paths, assertions, temp dir and CLI stubs (qoderclicn, dsh, doubao, codebuddy).
+# Shared harness for tests/cases/*.sh: paths, assertions, temp dir and CLI stubs (qoderclicn, dsh, doubao, codebuddy, opencode).
 set -u
 
 HERE="${${(%):-%x}:A:h}"
@@ -93,6 +93,27 @@ cat > "$FAKE_CODEBUDDY_STDIN_FILE"
 exit "${FAKE_CODEBUDDY_EXIT:-0}"
 STUB_EOF
 chmod +x "$CODEBUDDY_STUB"
+
+# Fake opencode: records argv and stdin, replays a model list or NDJSON events.
+OPENCODE_STUB="${TOP}/fake-opencode"
+cat >"$OPENCODE_STUB" <<'STUB_EOF'
+#!/bin/zsh
+printf '%s\n' "$@" > "$FAKE_OPENCODE_ARGS_FILE"
+if [[ "${1:-}" == "models" ]]; then
+  [[ -n "${FAKE_OPENCODE_MODELS:-}" ]] && print -r -- "$FAKE_OPENCODE_MODELS"
+  exit "${FAKE_OPENCODE_MODELS_EXIT:-0}"
+fi
+[[ -n "${FAKE_OPENCODE_SLEEP:-}" ]] && python3 -I -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$FAKE_OPENCODE_SLEEP"
+cat > "$FAKE_OPENCODE_STDIN_FILE"
+[[ -n "${FAKE_OPENCODE_STDERR:-}" ]] && print -u2 -r -- "$FAKE_OPENCODE_STDERR"
+if [[ -n "${FAKE_OPENCODE_NDJSON_FILE:-}" ]]; then
+  cat "$FAKE_OPENCODE_NDJSON_FILE"
+elif [[ -n "${FAKE_OPENCODE_JSON:-}" ]]; then
+  print -r -- "$FAKE_OPENCODE_JSON"
+fi
+exit "${FAKE_OPENCODE_EXIT:-0}"
+STUB_EOF
+chmod +x "$OPENCODE_STUB"
 
 # Print counts (or append them for tests/run.sh) and exit nonzero on failure.
 finish() {

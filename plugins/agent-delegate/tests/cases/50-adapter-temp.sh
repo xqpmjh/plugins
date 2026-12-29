@@ -31,6 +31,14 @@ rc=$?
 assert_eq "workbuddy relative TMPDIR rc" "$rc" 0
 assert_eq "workbuddy relative TMPDIR stdin" "$(cat "$TOP/stdin-rel-wb")" "relative tmp workbuddy"
 
+out="$(cd "$TOP" && TMPDIR=reltmp FAKE_OPENCODE_NDJSON_FILE="$DATA/opencode-success.ndjson" \
+  FAKE_OPENCODE_ARGS_FILE="$TOP/args-rel-oc" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-rel-oc" \
+  OPENCODE_BIN="$OPENCODE_STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-rel-oc" \
+  "$RUN" -a opencode -w "$FIXTURES" -- "relative tmp opencode")"
+rc=$?
+assert_eq "opencode relative TMPDIR rc" "$rc" 0
+assert_eq "opencode relative TMPDIR stdin" "$(cat "$TOP/stdin-rel-oc")" "relative tmp opencode"
+
 # --- 51. interrupted runs remove adapter temp files --------------------------
 run_interrupted() {
   local agent=$1 iso="$TOP/tmp-$1"
@@ -59,6 +67,12 @@ run_interrupted() {
         TMPDIR="$iso" AGENT_DELEGATE_STATE_DIR="$TOP/state-term-$agent" \
         "$RUN" -a workbuddy -w "$FIXTURES" -- "slow" >/dev/null 2>&1 &
       ;;
+    opencode)
+      FAKE_OPENCODE_SLEEP=3 OPENCODE_BIN="$OPENCODE_STUB" FAKE_OPENCODE_NDJSON_FILE="$DATA/opencode-success.ndjson" \
+        FAKE_OPENCODE_ARGS_FILE="$TOP/args-term-opencode" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-term-opencode" \
+        TMPDIR="$iso" AGENT_DELEGATE_STATE_DIR="$TOP/state-term-$agent" \
+        "$RUN" -a opencode -w "$FIXTURES" -- "slow" >/dev/null 2>&1 &
+      ;;
   esac
   local pid=$!
   local i f
@@ -76,7 +90,7 @@ run_interrupted() {
   assert_eq "$agent interrupted temp files cleaned" "${#f}" 0
 }
 
-for agent in qoder dsh doubao workbuddy; do
+for agent in qoder dsh doubao workbuddy opencode; do
   run_interrupted "$agent" 2>/dev/null
 done
 
