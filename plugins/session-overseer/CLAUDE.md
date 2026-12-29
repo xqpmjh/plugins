@@ -1,0 +1,49 @@
+# CLAUDE.md
+
+## What this is
+
+One Claude Code plugin, **session-overseer** (监军), at `plugins/session-overseer/` in the `xqpmjh/plugins` monorepo. It watches Claude Code sessions including subagents for stalls, loops, context cliffs, hung compaction and repeated API errors. Repository-level rules live in the root `CLAUDE.md`.
+
+## Commands
+
+```
+bash tests/run.sh                      # py_compile + unittest suite
+python3 scripts/overseer.py --help
+claude plugin validate .               # non-strict; warns about this file
+python3 ../../scripts/check-marketplace-sync.py
+python3 -I ../../scripts/test_plugin_deploy.py
+```
+
+Tests run the script as a subprocess with `OVERSEER_STATE_DIR`, `CLAUDE_CONFIG_DIR`, `OVERSEER_NOW` and `OVERSEER_NOTIFY_LOG` pointed at a temporary directory, so they never touch the real `~/.claude`.
+
+## Architecture
+
+- `scripts/overseer.py` — single stdlib-only file, copied verbatim to `<config>/statusline/session-overseer/overseer.py` by `install-statusline`. Subcommands: `hook`, `statusline`, `check`, `install-statusline`, `status`, `unattended`, `config`.
+- `hooks/hooks.json` — 14 command hooks, all `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/overseer.py" hook`, timeout 10.
+- `skills/session-overseer/SKILL.md` — operator commands for `/session-overseer:session-overseer`.
+- State: `<state>/sessions/<id>.json` (`schema_version` = `STATE_VERSION`), `<state>/heartbeat.json`, `<state>/config.json`; default state dir `${OVERSEER_STATE_DIR:-${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer}`. Install metadata (`statusline.json`) lives at `${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer/statusline.json` via `delegate_path()` and ignores `OVERSEER_STATE_DIR`.
+
+## Invariants
+
+- **Hooks never break the session.** `hook` catches every exception and exits 0 without stdout; malformed stdin exits 0 silent. Only `Stop` can return `{"decision":"block"}`.
+- **Notification and wake are separate switches.** `notify` (default true) controls alerts; `wake` (default false) plus per-session `unattended` plus `Stop` event are all required before any block decision, and only `WAKE_KINDS` (high-confidence kinds) are eligible. Limits and backoff come from the `wake_*` keys in `DEFAULTS`; change them only with tests in `WakePolicy`.
+- **Silent stall has no hook event.** `stall`/`subagent-stall`/`context-cliff`/`compact-hang` are evaluated from `statusline` probes or `check`; hooks update `last_event_at` and therefore postpone stall by definition.
+- **Subagent transcript layout:** `<main_transcript_dir>/<session_id>/subagents/agent-<agentId>.jsonl` plus `.meta.json`. `_derive_subagent_transcript` prefers a given path containing `/subagents/agent-`, otherwise derives this layout.
+- **Main stall is suppressed while a subagent is active**; the active subagent's transcript mtime feeds both the subagent check and main activity.
+- **A pending tool call uses `tool_stall_seconds`**, thinking/waiting uses `stall_seconds` (defaults in `DEFAULTS`, printed by `overseer.py config`); `PostToolUse` clears `pending_tool` and resets `failure_streak` / `stop_failures`; `PostToolUseFailure` clears `pending_tool` and increments `failure_streak`.
+- **Quota errors are not anomalies.** `StopFailure` text matching `rate_limit`, `429`, `usage limit`, `resets at` etc. sets `waiting-quota` and emits no alert.
+- **Notify dedupe** uses `notify_memory` across alert resolution so flapping does not re-notify inside `notify_cooldown_seconds`.
+- **Settings edits are spliced, not re-dumped.** `_splice_statusline`/`_remove_statusline` replace only the top-level `statusLine` value, validate that no other key changed, and keep a `settings.json.bak.<stamp>` backup.
+- **Status line wrapper preserves the delegate command** in `delegate_path()` (`<config>/session-overseer/statusline.json`) and runs it with the original raw stdin; delegate failure never suppresses the watchdog row. `refreshInterval` is preserved; `--refresh` overrides it, else the config value `statusline_refresh_seconds`.
+- **Repo deploy coupling:** `scripts/plugin_deploy_lib.py::statusline_args` unwraps the overseer wrapper by reading `<config>/session-overseer/statusline.json` (`OVERSEER_DELEGATE_REL`) so prompt-history-bar's channel stays green; `plugin-deploy.py update` passes `--force` to prompt-history-bar's installer when wrapped and re-wraps afterwards. Keep `OVERSEER_RUNTIME_REL` in step with `RUNTIME_REL`; `test_plugin_deploy.py` asserts both via `ast`.
+- **Session state is versioned** (`STATE_VERSION`): `load_session`/`_normalize_session` fill missing fields for older files, discard unknown future versions, keep an empty `classification` while working, and reject unknown `phase`/`classification`; `save_session` is the only writer.
+- **Contract tests** in `tests/test_overseer.py` (`ContractAlignment`, `HostPayloadFixtures`): `hooks.json` events == `_apply_event` branches, README names every `DEFAULTS` key, `_is_our_command` follows `RUNTIME_REL`, and `tests/data/` holds documented host payload shapes (docs checked 2026-12-29, not live captures).
+
+## Things that will trip you up
+
+- **Unverified live behavior:** whether `statusLine` keeps refreshing while an API request hangs could not be tested here (the sandbox refused pty allocation: `script: openpty: Operation not permitted`). Do not claim it is verified; `watchdog-stale` and `check` exist as fallback.
+- **`OVERSEER_NOW` is a test hook** used to drive time without sleeping; it is read by `now_ts()` only.
+- **Subagent hooks:** `SubagentStart` payload `transcript_path` may be the main transcript, so path detection checks for `/subagents/agent-`.
+- **`statusline` accepts `statusline.json` even without installer**; `watchdog-stale` is armed only when that file exists.
+- **Tests use `OVERSEER_NOTIFY_DISABLE=1`** for desktop suppression; `OVERSEER_NOTIFY_LOG` still records notifications for assertions.
+- **Existing user statusLine is owned by prompt-history-bar on this machine**; installing the wrapper rewrites `settings.json`, so the sandbox-specific rule applies: the user or an exempted update command must run `install-statusline`.

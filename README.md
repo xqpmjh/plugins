@@ -8,6 +8,7 @@ Claude Code plugins by [xqpmjh](https://github.com/xqpmjh), one directory per pl
 | [`agent-output-formatter`](plugins/agent-output-formatter/) | Per-session toggle for an evidence-bound output contract, with an HTML sub-mode | Kept, not installed (see its `CLAUDE.md`) |
 | [`sensitive-info-guard`](plugins/sensitive-info-guard/) | Scans what a commit or push sends out; findings wake the session for triage | Local channel is the skills-dir symlink (see [DEPLOYMENT.md](./DEPLOYMENT.md)); verification status in its README |
 | [`agent-delegate`](plugins/agent-delegate/) | Delegates self-contained tasks to local external agent CLIs through one runner and quota ledger (adapters: Qoder CN CLI, DSH headless with vendored QwenWork Connect, official Doubao CLI, WorkBuddy via CodeBuddy CLI, OpenCode CLI) | Qoder, DSH/QwenWork, Doubao, WorkBuddy and OpenCode each verified with headless smoke/probe runs (2026-12-22 to 2026-12-29); see its README for dated status and measurements |
+| [`session-overseer`](plugins/session-overseer/) | Watches sessions and subagents for stalls, loops, context cliffs, hung compaction and API errors; one status line row and notifications, proposal-only by default | Local checks pass (`tests/run.sh`); wrapper install is opt-in (`install-statusline`); run `plugin-deploy.py status` for this machine |
 
 ## Layout
 
@@ -31,7 +32,7 @@ The repository root is the marketplace (`.claude-plugin/marketplace.json`). Vali
 
 ## Deployment
 
-Local deployment channels differ per plugin: marketplace plugin, `prompt-history-bar` statusline runtime, `sensitive-info-guard` skills-dir symlink, and `agent-delegate` stable runner plus settings exemptions. See [DEPLOYMENT.md](./DEPLOYMENT.md) for the target agents, audience, channels and update constraints of each plugin, and check or sync existing local deployments from the repository root:
+Local deployment channels differ per plugin: marketplace plugin, `prompt-history-bar` statusline runtime, `session-overseer` optional statusline wrapper, `sensitive-info-guard` skills-dir symlink, and `agent-delegate` stable runner plus settings exemptions. See [DEPLOYMENT.md](./DEPLOYMENT.md) for the target agents, audience, channels and update constraints of each plugin, and check or sync existing local deployments from the repository root:
 
 ```text
 python3 scripts/plugin-deploy.py status

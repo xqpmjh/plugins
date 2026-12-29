@@ -19,7 +19,11 @@ PLUGIN_CHANNELS = {
     "agent-output-formatter": ("marketplace-or-skills-dir",),
     "sensitive-info-guard": ("skills-dir-symlink",),
     "agent-delegate": ("marketplace", "stable-runner"),
+    "session-overseer": ("marketplace", "statusline-wrapper"),
 }
+
+OVERSEER_RUNTIME_REL = "statusline/session-overseer/overseer.py"
+OVERSEER_DELEGATE_REL = "session-overseer/statusline.json"
 
 
 def claude_dir() -> Path:
@@ -102,18 +106,26 @@ def install_runtime_names(contract=None):
     return list(names) if isinstance(names, (list, tuple)) else []
 
 
-def statusline_args(settings: dict):
+def statusline_args(settings: dict, cdir=None):
     sl = settings.get("statusLine")
     if not isinstance(sl, dict) or sl.get("type") != "command":
         return None
     command = sl.get("command")
     if not isinstance(command, str):
         return None
+    wrapped = OVERSEER_RUNTIME_REL in command.replace("\\", "/")
+    if wrapped:
+        stored = read_json((cdir or claude_dir()) / OVERSEER_DELEGATE_REL) or {}
+        delegate = stored.get("delegate") if isinstance(stored, dict) else None
+        if not isinstance(delegate, str) or not delegate:
+            return {"active": False, "wrapped": True,
+                    "detail": "statusLine is wrapped by session-overseer with no delegate"}
+        command = delegate
     contract = prompt_installer_contract()
     runtime_rel = prompt_runtime(contract)
     if runtime_rel is None:
         return {"active": False, "error": "Prompt History Bar installer contract is unreadable"}
-    runtime = claude_dir() / runtime_rel
+    runtime = (cdir or claude_dir()) / runtime_rel
     if str(runtime) not in command:
         return {"active": False, "detail": "statusLine command does not point at %s" % tilde(runtime)}
     try:
@@ -139,7 +151,7 @@ def statusline_args(settings: dict):
     refresh = sl.get("refreshInterval")
     if isinstance(refresh, int) and refresh >= 1:
         args += ["--refresh", str(refresh)]
-    return {"active": True, "args": args, "env": env, "command": command}
+    return {"active": True, "args": args, "env": env, "command": command, "wrapped": wrapped}
 
 
 def runtime_diff():
@@ -244,7 +256,7 @@ def inspect_plugin(name: str, cdir: Path, settings: dict, installed: dict):
         if not active_entries:
             if not any(c["state"] == "info" for c in channels):
                 channels.insert(0, channel("not-installed", "marketplace plugin not installed"))
-        sl = statusline_args(settings)
+        sl = statusline_args(settings, cdir)
         if sl is None:
             channels.append(channel("not-installed", "statusLine not installed"))
         elif sl.get("error"):
@@ -323,6 +335,30 @@ def inspect_plugin(name: str, cdir: Path, settings: dict, installed: dict):
         if active_entries and link["exists"]:
             channels.append(channel(
                 "error", "name collision: marketplace plugin and skills-dir path both exist", "manual"))
+    elif name == "session-overseer":
+        if not active_entries:
+            channels.append(channel("not-installed", "marketplace plugin not installed"))
+        sl = settings.get("statusLine")
+        cmd = sl.get("command") if isinstance(sl, dict) and isinstance(sl.get("command"), str) else ""
+        wrapped = OVERSEER_RUNTIME_REL in cmd.replace("\\", "/")
+        runtime = cdir / OVERSEER_RUNTIME_REL
+        source = ROOT / "plugins" / name / "scripts" / "overseer.py"
+        if not wrapped:
+            channels.append(channel("not-installed", "statusline wrapper not installed"))
+        elif not runtime.is_file():
+            channels.append(channel(
+                "drift", "statusline wrapper runtime missing: %s" % tilde(runtime),
+                "overseer-statusline-reinstall"))
+        elif not source.is_file() or source.read_bytes() != runtime.read_bytes():
+            channels.append(channel(
+                "drift", "statusline wrapper runtime differs from repo: %s" % tilde(runtime),
+                "overseer-statusline-reinstall"))
+        else:
+            channels.append(channel("ok", "statusline wrapper runtime matches repo (%s)" % tilde(runtime)))
+            stored = read_json(cdir / OVERSEER_DELEGATE_REL) or {}
+            delegate = stored.get("delegate") if isinstance(stored, dict) else None
+            channels.append(channel(
+                "info", "statusline wrapper delegate: %s" % ("present" if delegate else "none")))
 
     drift = any(c["state"] in ("drift", "error") for c in channels)
     if any(c["state"] == "drift" for c in channels):

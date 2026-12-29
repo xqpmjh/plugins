@@ -9,7 +9,9 @@ Status is read-only and exits 1 when a deployed channel drifts from the repo.
 Update only touches channels that are already installed; it never installs a
 plugin, changes deployment channels, or edits settings on its own. The
 prompt-history-bar statusline refresh uses that plugin's installer, which owns
-its settings.json write and backup.
+its settings.json write and backup; session-overseer's wrapper install and
+reinstall use its install-statusline command, which writes settings.json with
+a backup.
 Update inherits the caller's proxy environment (for example under the shell's
 myproxy wrapper); it carries no proxy URL or scheme of its own.
 """
@@ -157,7 +159,7 @@ def update_plugin(report: dict, names, dry_run: bool):
                     if not run_command(cmd, dry_run):
                         ok = False
             elif c["action"] == "statusline-reinstall":
-                sl = statusline_args(settings)
+                sl = statusline_args(settings, cdir)
                 if not sl or not sl.get("active"):
                     detail = (sl or {}).get("error") or (sl or {}).get("detail") or "statusLine is not active"
                     print("cannot refresh statusline runtime: %s" % detail, file=sys.stderr)
@@ -165,10 +167,27 @@ def update_plugin(report: dict, names, dry_run: bool):
                     continue
                 installer = ROOT / "plugins" / "prompt-history-bar" / "skills" / "prompt-history-bar" / "scripts" / "install.py"
                 cmd = [sys.executable, str(installer)] + sl.get("args", [])
+                wrapped = bool(sl.get("wrapped"))
+                if wrapped:
+                    cmd.append("--force")
                 runner_env = os.environ.copy()
                 runner_env["CLAUDE_CONFIG_DIR"] = str(cdir)
                 changed = True
                 if not run_command(cmd, dry_run, runner_env):
+                    ok = False
+                    continue
+                if wrapped:
+                    overseer = ROOT / "plugins" / "session-overseer" / "scripts" / "overseer.py"
+                    if not run_command([sys.executable, str(overseer), "install-statusline"],
+                                       dry_run, runner_env):
+                        ok = False
+            elif c["action"] == "overseer-statusline-reinstall":
+                overseer = ROOT / "plugins" / "session-overseer" / "scripts" / "overseer.py"
+                runner_env = os.environ.copy()
+                runner_env["CLAUDE_CONFIG_DIR"] = str(cdir)
+                changed = True
+                if not run_command([sys.executable, str(overseer), "install-statusline"],
+                                   dry_run, runner_env):
                     ok = False
     if changed and not dry_run:
         report = inspect(cdir)
