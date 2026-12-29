@@ -907,7 +907,6 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
         if AGENT_ID_RE.match(agent_id) and agent_id in agents:
             agents[agent_id]["stopped_at"] = ts
             agents[agent_id]["last_event_at"] = ts
-        session["phase"] = "working"
     elif event == "PreCompact":
         session["last_precompact_at"] = ts
         session["phase"] = "working"

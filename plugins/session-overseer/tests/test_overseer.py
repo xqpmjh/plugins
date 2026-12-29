@@ -367,6 +367,17 @@ class SubagentDetection(OverseerCase):
         self.run_cli(["check"])
         self.assertEqual(self.alert_kinds(), [])
 
+    def test_late_subagent_stop_does_not_reopen_completed_turn(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.hook("Stop")
+        self.assertEqual(self.status()["phase"], "idle")
+        self.hook("SubagentStop", agent_id="late")
+        self.assertEqual(self.status()["phase"], "idle")
+        self.advance(1000)
+        self.run_cli(["check"])
+        self.assertEqual(self.alert_kinds(), [])
+
     def test_new_prompt_stops_active_subagents_without_subagent_stop(self):
         main = self.config / "projects" / "p" / "s1.jsonl"
         main.parent.mkdir(parents=True)
