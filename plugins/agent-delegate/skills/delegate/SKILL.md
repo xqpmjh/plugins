@@ -1,6 +1,7 @@
 ---
 name: delegate
-description: Delegate a self-contained task to a local external agent CLI through agent-delegate, using that agent's own quota. Adapters: Qoder CN CLI (Qoder Credits), DSH headless with the vendored QwenWork Connect plugin (千问办公 credits), the official Doubao CLI (豆包工作), WorkBuddy through the CodeBuddy CLI (codebuddy), and OpenCode CLI (opencode). Use when the user asks to hand a task to Qoder, DSH, QwenWork/千问办公, 豆包工作/Doubao, WorkBuddy/CodeBuddy, OpenCode, or another local agent, use another agent's credits/quota, run work in parallel with another agent, or get an independent implementation or second opinion from a different agent. Not for ordinary tasks this session should do itself.
+description: Delegate a self-contained task to a local external agent CLI through agent-delegate, using that agent's own quota, or run delegation-first mode for a whole prompt. Adapters: Qoder CN CLI (Qoder Credits), DSH headless with the vendored QwenWork Connect plugin (千问办公 credits), the official Doubao CLI (豆包工作), WorkBuddy through the CodeBuddy CLI (codebuddy), and OpenCode CLI (opencode). Use when the user asks to hand a task to Qoder, DSH, QwenWork/千问办公, 豆包工作/Doubao, WorkBuddy/CodeBuddy, OpenCode, or another local agent, use another agent's credits/quota, run work in parallel with another agent, or get an independent implementation or second opinion from a different agent. When invoked explicitly as /agent-delegate:delegate <prompt> (or asked to use it as much as possible throughout a task), decompose the prompt and delegate self-contained chunks to external agents, keeping orchestration and verification in this session. Not for ordinary one-shot tasks this session should do itself.
+argument-hint: "<prompt to run in delegation-first mode>"
 ---
 
 # Delegate
@@ -9,15 +10,61 @@ One runner handles every external agent at the stable checkout path shown in the
 Each run is synchronous, returns one JSON object, and appends the same record to
 the plugin's git-ignored `state/runs.jsonl` in that checkout.
 
+## Modes
+
+- **Delegation-first** — triggered when this skill is invoked explicitly with a prompt
+  (`/agent-delegate:delegate <prompt>`), or when the user asks to use
+  `/agent-delegate:delegate` as much as possible throughout a task (for example
+  "开发 xxxx，期间尽量使用 /agent-delegate:delegate"). You are the orchestrator for the
+  whole prompt: decompose it, delegate every self-contained chunk that is worth spending
+  another agent's quota, then integrate and verify. Read the original prompt from the
+  argument slot when the host expands it; otherwise read it from the user's actual message.
+- **One-shot** — the default when the skill is auto-triggered or the user asks to hand one
+  task to a specific external agent. Follow `When to use` and `Flow` for that one task.
+  The adapter wrapper skills (`/agent-delegate:qoder`, ...) stay in one-shot mode.
+
+Delegation-first rules:
+
+- Keep in this session: understanding the task, decomposition and ordering, context
+  packaging, cross-chunk consistency, user questions/confirmation, permission and budget
+  decisions, final verification and integration, and Git operations. Do not delegate these
+  unless the user explicitly asks.
+- Delegate chunks that are self-contained, independently verifiable and worth the quota
+  (implementation, refactors, research, review, tests, docs). Do not delegate tiny glue,
+  work that needs this conversation's full context, or steps waiting on user confirmation.
+- For each chunk, write a self-contained prompt (cwd, goal, files, constraints, acceptance
+  criteria, output format) — the external agent cannot see this conversation — and run the
+  chunks one at a time through the Flow below. State the chunk plan and per-chunk estimate
+  before the first call. Do not pre-solve a chunk before delegating it.
+- Permissions: when the original prompt explicitly asks for development, edits or file
+  changes, use the adapter's edit-capable mode for chunks that need to edit (`qoder`
+  `accept_edits`, `dsh` `workspace-write`, `workbuddy` `accept_edits`, `opencode`
+  `build`/`auto`, `doubao` `always_allow`). Otherwise pass an explicit read-only/plan mode
+  (`qoder` `dont_ask`, `dsh` `read-only`, `opencode` `plan`, `workbuddy` `dont_ask`); if
+  the adapter has no read-only mode, use its safe default and do not delegate edit chunks.
+  Never use `always_allow` or another unrestricted mode unless the original prompt
+  explicitly asks for edits or development. Report the permission mode used for each run.
+- Budget and rate limits: check `--credits` before a batch, run calls serially with 1–2 s
+  between starts, report `credits_run` (or that credits are unreported) per chunk, and
+  stop to report if credits run out or calls keep failing.
+- On a failed or rejected chunk, resume the same workstream with the same `-k` and concrete
+  evidence (step 6), or take that chunk back locally when the delegate is unavailable; do
+  not retry in a loop.
+- Final report: the delegated chunks (agent, model, cost), what this session did itself,
+  and any failed, skipped or unverified part.
+
 ## When to use
 
 - The user names Qoder / Qoder CN, DSH, QwenWork / 千问办公额度, 豆包工作 / Doubao, WorkBuddy / CodeBuddy CLI, OpenCode, or another local agent, or asks to
   outsource, parallelize, or get a second agent's implementation or review.
 - The task is self-contained and worth spending the other agent's quota.
 
-Do not delegate ordinary work this session can finish itself.
+In one-shot mode, do not delegate ordinary work this session can finish itself. In
+delegation-first mode, the Modes rules above govern what is delegated.
 
 ## Flow
+
+Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them per chunk.
 
 1. Pick the adapter: `zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --list-agents`.
    - When the user did not name an agent, pass `-a auto`. The runner considers installed adapters, picks
@@ -44,7 +91,8 @@ Do not delegate ordinary work this session can finish itself.
      lists the configured provider's models; `-m provider/model#variant` selects one.
      `plan` is the default permission and denies the edit tool outside `~/.opencode/plan/*`
      (its permission config does not deny shell); pass `-P build` or `-P auto` only when
-     the task needs edits/shell (or the user asks). `opencode` was runner-smoked on
+     the task needs edits/shell and, in delegation-first mode, the original prompt explicitly
+     asks for edits or development (or the user asks). `opencode` was runner-smoked on
      2026-12-29; see the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
 2. Check credits before spending: `... agent-run -a <agent> --credits` (or `-a auto --credits` for every
@@ -94,7 +142,8 @@ Do not delegate ordinary work this session can finish itself.
    permission mode for `doubao` and `opencode` (`plan` denies the edit tool outside
    `~/.opencode/plan/*`, but does not deny shell), and non-`always_allow`
    modes for `workbuddy`, unless the user explicitly requests broader access (`always_allow`
-   for `workbuddy`; `build`/`auto` for `opencode`).
+   for `workbuddy`; `build`/`auto` for `opencode`). In delegation-first mode, follow the
+   Modes permissions rule above instead.
 
    Progress: small chunks expected to finish within a couple of minutes run in the foreground (the
    Bash call shows a running shell; raise the Bash timeout up to 600000 ms when needed). For a long
@@ -169,3 +218,4 @@ Do not delegate ordinary work this session can finish itself.
   (`--agent build --auto`, auto-approves non-denied permissions). The runner enforces each adapter's
   permission allowlist; this skill uses only `ask_risky` for `doubao`, `plan` for `opencode`, and
   `dont_ask`/`accept_edits` for `workbuddy` unless the user explicitly requests broader access.
+  In delegation-first mode, follow the Modes permissions rule above instead.

@@ -12,7 +12,7 @@ Status: Qoder was verified 2026-12-22 inside Claude Code's Bash sandbox through 
 
 ## Skills
 
-- `agent-delegate:delegate` — auto-triggered when a task should be handed to Qoder, DSH/QwenWork, Doubao, WorkBuddy/CodeBuddy or another local agent; also callable as `/agent-delegate:delegate`.
+- `agent-delegate:delegate` — auto-triggered when a task should be handed to Qoder, DSH/QwenWork, Doubao, WorkBuddy/CodeBuddy or another local agent; callable as `/agent-delegate:delegate <prompt>` in delegation-first mode (decompose the prompt, delegate self-contained chunks as much as possible, and keep orchestration, permissions, integration and verification in this session). Invoking it without a prompt, auto-triggering it, or using an adapter wrapper (`/agent-delegate:qoder`, ...) stays one-shot.
 - `agent-delegate:qoder` — explicit Qoder delegation: `/agent-delegate:qoder <task>` (adapter defaults; `agent-run --list-agents` prints them).
 - `agent-delegate:qwenwork` — explicit 千问办公 delegation through DSH headless: `/agent-delegate:qwenwork <task>`.
 - `agent-delegate:doubao` — explicit 豆包工作 delegation through the official Doubao CLI: `/agent-delegate:doubao <task>`.
