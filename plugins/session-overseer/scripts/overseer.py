@@ -25,8 +25,8 @@ if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
 from overseer_lib.commands import (  # noqa: E402
-    cmd_check, cmd_config, cmd_status, cmd_unattended, handle_statusline,
-    render_line,
+    _display_width, _merge_extra_row, cmd_check, cmd_config, cmd_status,
+    cmd_unattended, handle_statusline, render_line,
 )
 from overseer_lib.constants import DEFAULTS, PLUGIN_NAME, RUNTIME_REL  # noqa: E402
 from overseer_lib.hooks import handle_hook  # noqa: E402
@@ -36,10 +36,11 @@ from overseer_lib.installer import (  # noqa: E402
 from overseer_lib.store import now_ts, sanitize_text, terminal_sequence  # noqa: E402
 
 __all__ = [
-    "DEFAULTS", "PLUGIN_NAME", "RUNTIME_REL", "_is_our_command", "_write_settings",
-    "cmd_check", "cmd_config", "cmd_install_statusline", "cmd_status", "cmd_unattended",
-    "handle_hook", "handle_statusline", "main", "now_ts", "render_line",
-    "sanitize_text", "terminal_sequence",
+    "DEFAULTS", "PLUGIN_NAME", "RUNTIME_REL", "_display_width", "_is_our_command",
+    "_merge_extra_row", "_write_settings", "cmd_check", "cmd_config",
+    "cmd_install_statusline", "cmd_status", "cmd_unattended", "handle_hook",
+    "handle_statusline", "main", "now_ts", "render_line", "sanitize_text",
+    "terminal_sequence",
 ]
 
 

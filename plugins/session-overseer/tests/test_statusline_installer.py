@@ -97,6 +97,32 @@ class StatuslineAndInstaller(OverseerCase):
         self.assertEqual(len(lines), 2, out)
         self.assertIn("ROW EXTRA=0", lines[0])
 
+    def test_alert_row_is_short_and_extra_row_is_width_clamped(self):
+        mod = load_ov()
+        session = {"phase": "working", "alerts": {
+            "stall": {"since": 2, "evidence": "no activity for 18m (last event PostCompact)"},
+            "context-cliff": {"since": 1, "evidence": "context 95% for 5m without compaction"}}}
+        line = mod.render_line(session, mod.DEFAULTS)
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", line)
+        self.assertEqual(plain, "overseer: stalled +1")
+        unknown = mod.render_line({"phase": "working", "alerts": {"new-kind": {"since": 1}}},
+                                  mod.DEFAULTS)
+        self.assertEqual(re.sub(r"\x1b\[[0-9;]*m", "", unknown), "overseer: new-kind")
+        merged = mod._merge_extra_row(b"ROW\n" + b" " * 20 + b"HISTORY",
+                                      "\x1b[31m" + "X" * 60 + "\x1b[0m")
+        self.assertIsNotNone(merged)
+        last = merged.decode("utf-8").splitlines()[-1]
+        self.assertTrue(last.endswith(" HISTORY"))
+        self.assertIn("…", last)
+        self.assertEqual(mod._display_width(last.split("HISTORY")[0]), 20)
+        merged = mod._merge_extra_row(b"ROW\n" + b" " * 10 + b"HISTORY",
+                                      "\x1b[31m" + "中" * 20 + "\x1b[0m")
+        last = merged.decode("utf-8").splitlines()[-1]
+        self.assertTrue(last.endswith(" HISTORY"))
+        prefix = last.split("HISTORY")[0]
+        self.assertEqual(mod._display_width(prefix), 10)
+        self.assertTrue(prefix.endswith("\x1b[0m "))
+
     def test_install_without_existing_statusline_and_remove(self):
         settings_path = self.write_settings({"model": "x"})
         res = self.run_cli(["install-statusline"])

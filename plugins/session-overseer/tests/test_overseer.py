@@ -48,6 +48,8 @@ class StallDetection(OverseerCase):
         self.advance(901)
         res = self.run_cli(["check"])
         self.assertIn("stalled", res.stdout)
+        self.assertIn("no activity for", res.stdout)
+        self.assertIn("continue and report progress and blockers", res.stdout)
         self.assertEqual(self.alert_kinds(), ["stall"])
         self.assertEqual(len(self.notifications()), 1)
         self.advance(10)
@@ -212,6 +214,37 @@ class ContextAndCompact(OverseerCase):
         self.advance(700)
         self.run_cli(["check"])
         self.assertEqual(self.alert_kinds(), [])
+
+    def test_idle_compaction_keeps_phase_and_does_not_stall(self):
+        self.start()
+        self.hook("Stop")
+        self.assertEqual(self.status()["phase"], "idle")
+        self.hook("PreCompact", trigger="auto")
+        self.assertEqual(self.status()["phase"], "idle")
+        self.hook("PostCompact", trigger="auto")
+        self.assertEqual(self.status()["phase"], "idle")
+        self.advance(901)
+        self.run_cli(["check"])
+        self.assertEqual(self.alert_kinds(), [])
+
+    def test_working_compaction_keeps_working(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.hook("PreCompact", trigger="auto")
+        self.assertEqual(self.status()["phase"], "working")
+        self.hook("PostCompact", trigger="auto")
+        self.assertEqual(self.status()["phase"], "working")
+
+    def test_resumed_activity_clears_classification_before_compact(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.hook("Stop")
+        self.hook("PreToolUse", tool_name="Bash", tool_input={"command": "x"})
+        row = self.status()
+        self.assertEqual(row["phase"], "working")
+        self.assertEqual(row["classification"], "")
+        self.hook("PreCompact", trigger="auto")
+        self.assertEqual(self.status()["phase"], "working")
 
     def test_quota_error_is_not_an_anomaly(self):
         self.start()

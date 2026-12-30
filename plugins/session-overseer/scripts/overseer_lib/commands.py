@@ -60,19 +60,24 @@ def _probe(payload: dict, cfg: dict, ts: float) -> dict:
         return session
 
 
+def _top_alert(session: dict):
+    alerts = session.get("alerts") or {}
+    if not alerts:
+        return None
+    return sorted(alerts.items(),
+                  key=lambda kv: (-SEVERITY.get(kv[0], 1), -float(kv[1].get("since") or 0)))[0]
+
+
 def render_line(session: dict, cfg: dict) -> str:
     lang = cfg["lang"]
     labels = KIND_LABEL[lang]
     alerts = session.get("alerts") or {}
     if alerts:
-        top = sorted(alerts.items(), key=lambda kv: (-SEVERITY.get(kv[0], 1), -float(kv[1].get("since") or 0)))[0]
-        kind, entry = top
-        hint = KIND_PROPOSAL[lang][kind].split("：")[-1].split(": ")[-1]
-        text = "%s%s ⚠ %s → %s" % (
-            "监军: " if lang == "zh" else "overseer: ", labels[kind],
-            sanitize_text(entry.get("evidence", "")), hint[:36])
-        if len(text) > 140:
-            text = text[:139] + "…"
+        top = _top_alert(session)
+        kind = top[0]
+        text = "%s%s" % ("监军: " if lang == "zh" else "overseer: ", labels.get(kind, kind))
+        if len(alerts) > 1:
+            text += " +%d" % (len(alerts) - 1)
         return "\x1b[31m%s\x1b[0m" % text
     phase = session.get("phase") or "idle"
     status = PHASE_LABEL[lang].get(phase, phase)
@@ -82,9 +87,46 @@ def render_line(session: dict, cfg: dict) -> str:
     return "\x1b[32m%s\x1b[0m" % head
 
 
+_SGR_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def _cell_width(ch: str) -> int:
+    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+
+
 def _display_width(text: str) -> int:
-    plain = re.sub(r"\x1b\[[0-9;]*m", "", text)
-    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in plain)
+    plain = _SGR_RE.sub("", text)
+    return sum(_cell_width(ch) for ch in plain)
+
+
+def _truncate_display(text: str, max_width: int) -> str:
+    if max_width <= 0:
+        return ""
+    if _display_width(text) <= max_width:
+        return text
+    limit = max_width - 1
+    out = []
+    width = 0
+    pos = 0
+    colored = False
+    while pos < len(text):
+        match = _SGR_RE.match(text, pos)
+        if match:
+            out.append(match.group(0))
+            colored = True
+            pos = match.end()
+            continue
+        ch = text[pos]
+        w = _cell_width(ch)
+        if width + w > limit:
+            break
+        out.append(ch)
+        width += w
+        pos += 1
+    result = "".join(out) + "…"
+    if colored:
+        result += "\x1b[0m"
+    return result
 
 
 def _merge_extra_row(delegate_out: bytes, line: str):
@@ -100,6 +142,8 @@ def _merge_extra_row(delegate_out: bytes, line: str):
         return None
     lead = len(last) - len(last.lstrip(b" "))
     rest = last[lead:]
+    if rest:
+        line = _truncate_display(line, lead - 1)
     padding = b" " * max(0, lead - _display_width(line))
     parts[-1] = line.encode("utf-8") + padding + rest
     merged = b"\n".join(parts)
@@ -177,9 +221,17 @@ def cmd_check(_args) -> int:
                 evaluate(session, ts, cfg)
                 save_session(session)
             line = render_line(session, cfg)
-            plain = sanitize_text(re.sub(r"\x1b\[[0-9;]*m", "", line))
+            plain = sanitize_text(_SGR_RE.sub("", line))
             sid = sanitize_text(session.get("session_id", path.stem))[:8]
-            print("%s  %s" % (sid, plain))
+            detail = ""
+            top = _top_alert(session)
+            if top:
+                kind, entry = top
+                parts = [p for p in (sanitize_text(entry.get("evidence") or ""),
+                                     KIND_PROPOSAL[cfg["lang"]].get(kind, "")) if p]
+                if parts:
+                    detail = " — " + " — ".join(parts)
+            print("%s  %s%s" % (sid, plain, detail))
             printed += 1
     if not printed:
         print("no sessions tracked")

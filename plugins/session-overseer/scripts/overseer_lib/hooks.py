@@ -112,10 +112,12 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
     elif event == "PreToolUse":
         name = payload.get("tool_name") or "?"
         session["phase"] = "working"
+        session["classification"] = ""
         session["pending_tool"] = {"name": name, "ts": ts,
                                    "sig": name + ":" + digest(payload.get("tool_input") or {})}
     elif event == "PostToolUse":
         session["phase"] = "working"
+        session["classification"] = ""
         session["pending_tool"] = None
         session["failure_streak"] = 0
         session["stop_failures"] = []
@@ -126,6 +128,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
     elif event == "PostToolUseFailure":
         name = payload.get("tool_name") or "?"
         session["phase"] = "working"
+        session["classification"] = ""
         session["pending_tool"] = None
         session["failure_streak"] = int(session.get("failure_streak") or 0) + 1
         session["last_failure_at"] = ts
@@ -190,6 +193,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
                 "stopped_at": None,
             }
             session["phase"] = "working"
+            session["classification"] = ""
     elif event == "SubagentStop":
         agent_id = str(payload.get("agent_id") or payload.get("agentId") or "")
         agents = session.setdefault("subagents", {})
@@ -203,11 +207,9 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
             session["classification"] = "DONE"
     elif event == "PreCompact":
         session["last_precompact_at"] = ts
-        session["phase"] = "working"
     elif event == "PostCompact":
         session["last_postcompact_at"] = ts
         session["high_context_since"] = None
-        session["phase"] = "working"
     elif event == "StopFailure":
         text = _error_text(payload)
         if _is_quota_error(text):

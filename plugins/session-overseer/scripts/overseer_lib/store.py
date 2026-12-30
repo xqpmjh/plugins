@@ -222,7 +222,7 @@ def _normalize_session(data: dict, session_id: str, ts: float) -> dict:
         merged["phase"] = "idle"
     if merged.get("classification") != "" and merged.get("classification") not in CLASSIFICATIONS:
         merged["classification"] = "DONE"
-    if merged.get("last_event") == "SubagentStop" and merged.get("classification"):
+    if merged.get("last_event") in ("SubagentStop", "PreCompact", "PostCompact") and merged.get("classification"):
         cls = merged["classification"]
         if merged.get("phase") == "working":
             if cls == "WAITING-ON-USER":
