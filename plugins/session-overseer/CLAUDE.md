@@ -14,7 +14,7 @@ python3 ../../scripts/check-marketplace-sync.py
 python3 -I ../../scripts/test_plugin_deploy.py
 ```
 
-Tests run the script as a subprocess with `OVERSEER_STATE_DIR`, `CLAUDE_CONFIG_DIR`, `OVERSEER_NOW` and `OVERSEER_NOTIFY_LOG` pointed at a temporary directory, so they never touch the real `~/.claude`.
+Tests run the script as a subprocess in a temporary directory with `OVERSEER_STATE_DIR`, `CLAUDE_CONFIG_DIR`, `OVERSEER_NOW`, `OVERSEER_NOTIFY_LOG`, `OVERSEER_TESTING=1` and `OVERSEER_NOTIFY_DISABLE=1` set (`OVERSEER_STATE_DIR`/`CLAUDE_CONFIG_DIR` are directory paths; `OVERSEER_NOW` is a timestamp), so they never touch the real `~/.claude`.
 
 ## Architecture
 

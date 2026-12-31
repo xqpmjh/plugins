@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Prompt History Bar adds a right-side column of recent prompts to the Claude Code status line. This directory (`plugins/prompt-history-bar/` in the `xqpmjh/plugins` repository) is the only place the feature is developed; run plugin-local commands below from here; commands that name a `scripts/` path run from the repository root. The copy under `~/.claude/statusline/prompt-history-bar/` is a runtime install that `install.py` copies verbatim; never edit it by hand. User-facing options, privacy details and rendering behavior are in `README.md` and `skills/prompt-history-bar/SKILL.md`.
+Prompt History Bar adds a right-side column of recent prompts to the Claude Code status line. This directory (`plugins/prompt-history-bar/` in the `xqpmjh/plugins` repository) is the only place the feature is developed; run plugin-local commands below from here; commands whose path starts with `scripts/` run from the repository root, while paths under `skills/prompt-history-bar/scripts/` run from this plugin directory. The copy under `~/.claude/statusline/prompt-history-bar/` is a runtime install that `install.py` copies verbatim; never edit it by hand. User-facing options, privacy details and rendering behavior are in `README.md` and `skills/prompt-history-bar/SKILL.md`.
 
 ## Commands
 
@@ -44,7 +44,7 @@ Invariants worth preserving:
 
 ## Docs that restate behavior
 
-`README.md` and `skills/prompt-history-bar/SKILL.md` describe options, privacy, and "How it works"; `SUBMISSION.md` holds listing text and privacy answers. A behavior change needs matching edits in `README.md` and `SKILL.md`, plus `SUBMISSION.md` when the description or privacy answers become stale. Bump the plugin version in `.claude-plugin/plugin.json` and the repository-root `.claude-plugin/marketplace.json`.
+`README.md` and `skills/prompt-history-bar/SKILL.md` describe options, privacy, and "How it works"; `SUBMISSION.md` holds listing text and privacy answers. A behavior change needs matching edits in `README.md` and `SKILL.md`, plus `SUBMISSION.md` when the description or privacy answers become stale. Follow root `CLAUDE.md` "Layout and conventions" for version bumps and the root `README.md` index table.
 
 ## After every change to the runtime scripts: refresh the installed copy
 

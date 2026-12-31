@@ -19,7 +19,7 @@ There is no single-test runner; `tests/run.sh` is linear, each numbered section 
 
 ## Architecture
 
-- `scripts/scan.sh` — the deterministic layer's driver. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings on stderr to wake the session; exits 0 on every other path. Push refspec parsing delegates to `scripts/push_targets.py` via `python3 -I`.
+- `scripts/scan.sh` — the deterministic layer's driver. Reads PostToolUse JSON on stdin (`tool_input.command`, `cwd`), picks commit or push mode from the command text, and scans added lines only. Exits 2 with findings or an incomplete-enumeration notice on stderr to wake the session; exits 0 on every other path. Push refspec parsing delegates to `scripts/push_targets.py` via `python3 -I`.
 - `scripts/push_targets.py` — Python push-target resolver invoked by `scan.sh` (`SIG_CMD` in the environment); prints `range` (with repository path and resolved hex range), `show`, `tip`, `skip` and `fallback` lines for the pushed refs.
 - `scripts/shapes.awk` — third deterministic layer: mobile, resident ID (date + check character), bank card (Luhn), email, IPv4, MAC, run over the added-line files. Prints `<file index><TAB><label>`; `scan.sh` maps the index back to a path. Labels are skipped via `SIG_SHAPES_OFF` (session-wide) or a `.sensitive-info-guard-ignore` file at the repository root, labels separated by whitespace (one or more per line), `#` starts a comment.
 - `scripts/init-denylist.sh` — writes a starter denylist from local identity with mode 600. Prints the path and the entry count, never a value. Refuses to overwrite without `--force`.
