@@ -45,6 +45,8 @@ die() { print -u2 -- "agent-run: $*"; exit 2 }
 
 tmp_out=""
 tmp_err=""
+tmp_attempts=""
+tmp_meta=""
 bal_dir=""
 run_file=""
 hb_pid=""
@@ -55,7 +57,9 @@ cleanup() {
   fi
   [[ -n "$tmp_out" ]] && rm -f "$tmp_out"
   [[ -n "$tmp_err" ]] && rm -f "$tmp_err"
-  [[ -n "$run_file" ]] && rm -f "$run_file"
+  [[ -n "$tmp_attempts" ]] && rm -f "$tmp_attempts"
+  [[ -n "$tmp_meta" ]] && rm -f "$tmp_meta"
+  [[ -n "$run_file" ]] && rm -f "$run_file" "${run_file}.lock"
   if [[ -n "$bal_dir" && -d "$bal_dir" ]]; then
     local f
     for f in "$bal_dir"/*.json(N); do rm -f "$f"; done
@@ -111,6 +115,7 @@ zmodload zsh/datetime 2>/dev/null || true
 
 agent="qoder"
 model=""
+model_set=0
 effort=""
 cwd=""
 perm=""
@@ -143,7 +148,7 @@ while (( $# > 0 )); do
     --prompt-file) (( $# >= 2 )) || die "--prompt-file needs a value"; prompt_file="$2"; prompt_file_set=1; shift 2 ;;
     --interval) (( $# >= 2 )) || die "--interval needs a value"; watch_interval="$2"; shift 2 ;;
     -a) (( $# >= 2 )) || die "-a needs a value"; agent="$2"; shift 2 ;;
-    -m) (( $# >= 2 )) || die "-m needs a value"; model="$2"; shift 2 ;;
+    -m) (( $# >= 2 )) || die "-m needs a value"; model="$2"; model_set=1; shift 2 ;;
     -r) (( $# >= 2 )) || die "-r needs a value"; effort="$2"; shift 2 ;;
     -w) (( $# >= 2 )) || die "-w needs a value"; cwd="$2"; shift 2 ;;
     -P) (( $# >= 2 )) || die "-P needs a value"; perm="$2"; shift 2 ;;
@@ -244,6 +249,16 @@ if (( list_models )); then
 fi
 
 model="${model:-$adapter_default_model}"
+typeset -a attempt_models
+attempt_models=("$model")
+if (( ! model_set )) && (( ${+adapter_fallback_models} )); then
+  _fb_model=""
+  for _fb_model in "${adapter_fallback_models[@]}"; do
+    [[ -n "$_fb_model" ]] || continue
+    (( ${attempt_models[(Ie)$_fb_model]} )) && continue
+    attempt_models+=("$_fb_model")
+  done
+fi
 effort="${effort:-$adapter_default_effort}"
 perm="${perm:-$adapter_default_permission}"
 typeset -a allowed_perms
@@ -361,9 +376,15 @@ AD_PERM="$perm"
 AD_MAX_TURNS="$max_turns"
 AD_DRY_RUN=$dry_run
 AD_RESUME_SESSION="$resume_session"
+AD_FALLBACK_MODELS=""
+if (( ! model_set )) && (( ${#attempt_models} > 1 )); then
+  AD_FALLBACK_MODELS="${(F)attempt_models[2,-1]}"
+fi
 
 tmp_out="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.out.XXXXXX")" || die "mktemp failed"
 tmp_err="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.err.XXXXXX")" || die "mktemp failed"
+tmp_attempts="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.attempts.XXXXXX")" || die "mktemp failed"
+tmp_meta="$(mktemp "${TMPDIR:-/tmp}/agent-delegate.meta.XXXXXX")" || die "mktemp failed"
 
 hb_interval="${AGENT_DELEGATE_HEARTBEAT_SEC:-5}"
 progress=1
@@ -373,6 +394,7 @@ elif [[ "$hb_interval" != <-> ]] || (( hb_interval < 1 )); then
   hb_interval=5
 fi
 run_id="${agent}-$$"
+run_file=""
 if (( ! dry_run && progress )); then
   started_epoch="${EPOCHSECONDS:-$(date +%s)}"
   run_file="${RUNNING_DIR}/${run_id}.json"
@@ -389,16 +411,103 @@ if (( ! dry_run && progress )); then
   fi
 fi
 
-adapter_run >"$tmp_out" 2>"$tmp_err"
-adapter_rc=$?
+attempt_count=${#attempt_models}
+final_model="$model"
+adapter_rc=0
+resume_for_adapter="$resume_session"
+for (( attempt_i = 1; attempt_i <= attempt_count; attempt_i++ )); do
+  cur_model="${attempt_models[$attempt_i]}"
+  AD_MODEL="$cur_model"
+  AD_RESUME_SESSION="$resume_for_adapter"
+  : > "$tmp_out"
+  : > "$tmp_err"
+  adapter_run >"$tmp_out" 2>"$tmp_err"
+  adapter_rc=$?
+  final_model="$cur_model"
+  if (( dry_run || attempt_count == 1 )); then
+    break
+  fi
+
+  attempt_py_rc=0
+  : > "$tmp_meta"
+  AG_ATTEMPT_RC="$adapter_rc" AG_ATTEMPT_MODEL="$cur_model" python3 -I - "$tmp_out" "$tmp_attempts" "$tmp_meta" <<'PY'
+import json, os, sys
+out_path, attempts_path, meta_path = sys.argv[1:4]
+text = open(out_path, encoding="utf-8", errors="replace").read().strip()
+parsed = None
+for line in reversed(text.splitlines()):
+    line = line.strip()
+    if line.startswith("{"):
+        try:
+            cand = json.loads(line)
+        except Exception:
+            continue
+        if isinstance(cand, dict):
+            parsed = cand
+            break
+rc = int(os.environ.get("AG_ATTEMPT_RC", "0") or 0)
+worked = False
+if parsed is None:
+    ok = False
+    err = "adapter produced no JSON object"
+    sid = None
+else:
+    is_err = bool(parsed.get("is_error"))
+    if rc != 0 and not is_err:
+        is_err = True
+    ok = (not is_err) and rc == 0
+    err = parsed.get("error") if isinstance(parsed.get("error"), str) and parsed.get("error") else None
+    if not ok and err is None:
+        err = ("adapter exited with %d" % rc) if rc else "adapter reported an error"
+    sid = parsed.get("session_id") if isinstance(parsed.get("session_id"), str) and parsed.get("session_id") else None
+    turns = parsed.get("num_turns")
+    stop = parsed.get("stop_reason")
+    worked = (
+        (isinstance(parsed.get("result"), str) and bool(parsed.get("result")))
+        or (isinstance(turns, (int, float)) and not isinstance(turns, bool) and turns > 0)
+        or (isinstance(stop, str) and bool(stop))
+    )
+with open(attempts_path, "a", encoding="utf-8") as f:
+    f.write(json.dumps({"model": os.environ.get("AG_ATTEMPT_MODEL", ""), "ok": ok, "error": err}, ensure_ascii=False) + "\n")
+with open(meta_path, "w", encoding="utf-8") as f:
+    f.write((sid or "") + "\n" + (err or "").replace("\n", " "))
+sys.exit(0 if ok else (1 if worked else 3))
+PY
+  attempt_py_rc=$?
+
+  meta_body="$(<"$tmp_meta")"
+  attempt_sid="${meta_body%%$'\n'*}"
+  attempt_err="${meta_body#*$'\n'}"
+  [[ -n "$attempt_err" ]] || attempt_err="failed"
+  if (( attempt_py_rc == 3 )) && (( attempt_i < attempt_count )); then
+    case "$adapter_rc" in
+      2|126|127|130|143) ;;
+      *)
+        [[ -n "$attempt_sid" ]] && resume_for_adapter="$attempt_sid"
+        next_model="${attempt_models[$(( attempt_i + 1 ))]}"
+        if [[ -n "$run_file" ]]; then
+          python3 -I "$STATE_HELPER" running-model --file "$run_file" --model "$next_model" >/dev/null 2>&1 || true
+        fi
+        print -u2 -- "agent-run: ${agent} model ${cur_model} failed (${attempt_err}); retrying with ${next_model}"
+        continue
+        ;;
+    esac
+  fi
+  if (( attempt_py_rc == 1 )); then
+    print -u2 -- "agent-run: ${agent} model ${cur_model} failed after partial work (${attempt_err}); not retrying"
+  fi
+  break
+done
 
 if (( dry_run )); then
-  AG_RC="$adapter_rc" python3 -I -c 'import json, os, sys
+  AG_RC="$adapter_rc" AG_FALLBACK_MODELS="$AD_FALLBACK_MODELS" python3 -I -c 'import json, os, sys
 try:
     doc = json.load(open(sys.argv[1], encoding="utf-8"))
 except Exception:
     print(open(sys.argv[1], encoding="utf-8", errors="replace").read(), end="")
     sys.exit(1)
+if isinstance(doc, dict) and doc.get("dry_run"):
+    doc["fallback_models"] = [m for m in os.environ.get("AG_FALLBACK_MODELS", "").splitlines() if m]
 print(json.dumps(doc, ensure_ascii=False, indent=2))
 rc = int(os.environ.get("AG_RC", "0") or 0)
 sys.exit(0 if rc == 0 and not doc.get("is_error") else 1)' "$tmp_out"
@@ -418,10 +527,11 @@ if (( progress )); then
   print -u2 -- "agent-run: finished ${agent}${label:+ (${label})} after ${elapsed_s}s"
 fi
 
-AG_AGENT="$agent" AG_LABEL="$label" AG_MODEL="$model" AG_EFFORT="$effort" \
+AG_AGENT="$agent" AG_LABEL="$label" AG_MODEL="$final_model" AG_EFFORT="$effort" \
 AG_CWD="$cwd" AG_PERM="$perm" AG_PREVIEW="$preview" AG_RC="$adapter_rc" AG_RUN_ID="$run_id" \
 AG_SESSION_KEY="$session_key" AG_RESUME_SESSION="$resume_session" AG_SESSION_FILE="$session_file" \
 AG_REQUESTED_AGENT="$requested_agent" AG_SELECTION_REASON="$selection_reason" \
+AG_ATTEMPTS_FILE="$tmp_attempts" \
 python3 -I - "$tmp_out" "$LOG" <<'PY'
 import datetime, json, os, sys
 
@@ -506,11 +616,35 @@ if os.environ.get("AG_REQUESTED_AGENT") == "auto":
     rec["requested_agent"] = "auto"
     rec["selection_reason"] = os.environ.get("AG_SELECTION_REASON") or None
 
+raw_attempts = ""
+try:
+    raw_attempts = open(os.environ.get("AG_ATTEMPTS_FILE", ""), encoding="utf-8").read()
+except Exception:
+    pass
+attempts = []
+for line in raw_attempts.splitlines():
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        item = json.loads(line)
+    except Exception:
+        continue
+    if isinstance(item, dict):
+        attempts.append(item)
+if len(attempts) > 1:
+    rec["attempted_models"] = attempts
+
 print(json.dumps(rec, ensure_ascii=False, indent=2))
 
 log_rec = rec
 if os.environ.get("AGENT_DELEGATE_LOG_CONTENT") != "1":
     log_rec = {k: v for k, v in rec.items() if k not in ("prompt_preview", "result", "error")}
+    if isinstance(log_rec.get("attempted_models"), list):
+        log_rec["attempted_models"] = [
+            {k: v for k, v in item.items() if k != "error"} if isinstance(item, dict) else item
+            for item in log_rec["attempted_models"]
+        ]
 try:
     state_dir = os.path.dirname(log_path) or "."
     os.makedirs(state_dir, mode=0o700, exist_ok=True)

@@ -86,9 +86,14 @@ test('a session delegation row is appended once, ticks, and finishes from the le
   expect(session.appended().length).toBe(1)
   expect(state.tick).toBe(now / 1000 + 7)
 
+  run.model = 'openrouter/z-ai/glm-5.3:free'
+  files['/home/test/.claude/agent-delegate/running/qoder-101.json'] = JSON.stringify(run)
+  await clock.advance(1000)
+  expect(state.runs['qoder-101'].model).toBe('openrouter/z-ai/glm-5.3:free')
+
   running = []
   const big = 'x'.repeat(300 * 1024)
-  ledger = '{"run_id":"qoder-101","duration_ms":62000,"ok":true,"credits_run":2.5,"usage_source":"reported"}\n' +
+  ledger = '{"run_id":"qoder-101","model":"openrouter/z-ai/glm-5.3:free","duration_ms":62000,"ok":true,"credits_run":2.5,"usage_source":"reported"}\n' +
     '{"run_id":"other-1","ok":true,"result":' + JSON.stringify(big) + '}\n'
   await clock.advance(1000)
   const done = state.runs['qoder-101']
@@ -96,6 +101,7 @@ test('a session delegation row is appended once, ticks, and finishes from the le
   expect(done.ok).toBe(true)
   expect(done.duration_ms).toBe(62000)
   expect(done.credits_run).toBe(2.5)
+  expect(done.model).toBe('openrouter/z-ai/glm-5.3:free')
 })
 
 test('a stale run without a ledger record ends instead of spinning forever', async ($, on) => {

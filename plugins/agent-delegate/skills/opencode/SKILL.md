@@ -22,9 +22,20 @@ The user's task is the argument to this skill. Follow the contract in the
   `opencode models`). Install, login and model checks must run outside Claude Code's Bash sandbox
   because OpenCode writes `~/.local/share/opencode`, `~/.local/state/opencode`,
   `~/.cache/opencode` and `~/.config/opencode` and needs network.
-- Use the adapter defaults (`... agent-run --list-agents` prints the model and permission);
-  override the model with `-m provider/model#variant` from `... agent-run -a opencode --list-models`
-  (for example the default `opencode/deepseek-v4.1-flash-free`). `-r` and `-t` are rejected.
+- Model selection: with no `-m`, the runner tries the default `opencode/deepseek-v4.1-flash-free`
+  first and, if that attempt fails without producing output (`is_error` or nonzero exit other than
+  2/126/127/130/143, and no `result`, `num_turns` or `stop_reason`), retries
+  `openrouter/z-ai/glm-5.3:free` once; attempts that already produced output or steps are not
+  retried. The final record's `model` is the model that succeeded, or the last attempted model
+  when all attempts fail; `attempted_models` lists the attempts. The fallback needs OpenRouter
+  connected in OpenCode (`opencode auth login` → OpenRouter) and its free tier is rate-limited.
+  `-m provider/model#variant` pins one model with no fallback (IDs from
+  `... agent-run -a opencode --list-models`). `-r` and `-t` are rejected.
+- Model prefix in the task argument: if the task starts with `@glm-5.3`, strip that token from the
+  task prompt and pass `-m openrouter/z-ai/glm-5.3:free` (pinned, no fallback). `@ds` strips the
+  token and passes `-m opencode/deepseek-v4.1-flash-free` (pinned default). Without a prefix,
+  leave the model choice to the runner default and fallback above.
+- `... agent-run --list-agents` prints the current model and permission defaults.
 - Permissions: `plan` (default; `--agent plan`, denies the edit tool outside `~/.opencode/plan/*`;
   its permission config does not deny shell, so it is not a hard read-only sandbox), `build`
   (`--agent build`, edits/shell allowed; `.env` reads remain `ask`), or `auto` (`--agent build

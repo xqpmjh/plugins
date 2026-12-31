@@ -88,12 +88,15 @@ Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them 
      CN-stability note are in the plugin README.
    - `opencode`: OpenCode CLI (`opencode`) headless `run --format json` mode; run
      `... agent-run --list-agents` for the model and permission defaults. `--list-models`
-     lists the configured provider's models; `-m provider/model#variant` selects one.
-     `plan` is the default permission and denies the edit tool outside `~/.opencode/plan/*`
-     (its permission config does not deny shell); pass `-P build` or `-P auto` only when
-     the task needs edits/shell and, in delegation-first mode, the original prompt explicitly
-     asks for edits or development (or the user asks). `opencode` was runner-smoked on
-     2026-12-29; see the plugin README.
+     lists the configured provider's models; `-m provider/model#variant` selects one and
+     pins it. Without `-m`, the runner tries the default model first and falls back to
+     `adapter_fallback_models` (`opencode`: `openrouter/z-ai/glm-5.3:free`) when an attempt
+     fails without producing output; the final record's `model` is the model that succeeded, or
+     the last attempted model when all attempts fail, and `attempted_models` lists the attempts. `plan` is the default permission and denies the
+     edit tool outside `~/.opencode/plan/*` (its permission config does not deny shell); pass
+     `-P build` or `-P auto` only when the task needs edits/shell and, in delegation-first
+     mode, the original prompt explicitly asks for edits or development (or the user asks).
+     `opencode` was runner-smoked on 2026-12-29; see the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
 2. Check credits before spending: `... agent-run -a <agent> --credits` (or `-a auto --credits` for every
    adapter; add `--json` for parsed output). It reports the adapter's balance when one is readable, the

@@ -187,7 +187,14 @@ async function tick($: any): Promise<void> {
 
     for (const rec of active.values()) {
       const known = runs[rec.run_id]
-      if (known) continue
+      if (known) {
+        const nextModel = rec.model ? cleanText(rec.model) : null
+        if (known.status === 'running' && nextModel !== known.model) {
+          runs[rec.run_id] = { ...known, model: nextModel }
+          changed = true
+        }
+        continue
+      }
       runs[rec.run_id] = {
         run_id: rec.run_id,
         agent: cleanText(rec.agent),
@@ -222,6 +229,7 @@ async function tick($: any): Promise<void> {
           ok: rec.ok === true,
           credits_run: typeof rec.credits_run === 'number' ? rec.credits_run : null,
           usage_source: typeof rec.usage_source === 'string' ? rec.usage_source : null,
+          model: typeof rec.model === 'string' && rec.model ? cleanText(rec.model) : view.model,
         }
         changed = true
         continue
@@ -236,6 +244,7 @@ async function tick($: any): Promise<void> {
           ok: rec.ok === true,
           credits_run: typeof rec.credits_run === 'number' ? rec.credits_run : null,
           usage_source: typeof rec.usage_source === 'string' ? rec.usage_source : null,
+          model: typeof rec.model === 'string' && rec.model ? cleanText(rec.model) : view.model,
         }
         changed = true
       } else {

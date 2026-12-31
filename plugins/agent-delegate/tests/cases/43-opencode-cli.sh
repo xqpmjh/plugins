@@ -20,6 +20,8 @@ assert_contains "oc dry agent arg" "$out" '"--agent"'
 assert_contains "oc dry agent value" "$out" '"plan"'
 assert_contains "oc dry model arg" "$out" '"--model"'
 assert_contains "oc dry model value" "$out" '"opencode/deepseek-v4.1-flash-free"'
+assert_contains "oc dry fallback list" "$out" '"fallback_models": ['
+assert_contains "oc dry fallback value" "$out" '"openrouter/z-ai/glm-5.3:free"'
 [[ ! -e "$TOP/args-oc-dry" && ! -e "$TOP/state-oc-dry/runs.jsonl" ]] && ok || bad "oc dry-run invoked CLI or wrote state"
 
 out="$(FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-models" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-models" \
@@ -42,6 +44,7 @@ assert_contains "oc overrides model arg" "$out" '"--model"'
 assert_contains "oc overrides model value" "$out" '"openai/gpt-5.4"'
 assert_contains "oc overrides permission" "$out" '"permission_mode": "build"'
 assert_contains "oc overrides agent value" "$out" '"build"'
+assert_contains "oc overrides no fallback" "$out" '"fallback_models": []'
 
 out="$(FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-auto" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-auto" \
   OPENCODE_BIN="$OPENCODE_STUB" \

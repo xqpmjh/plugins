@@ -1,5 +1,6 @@
 # Running-state helpers for agent-state.py: status, watch, running-start/beat, and live records.
 import datetime
+import fcntl
 import json
 import os
 import re
@@ -72,12 +73,8 @@ def _load_running(running_dir):
         if not name.endswith(".json"):
             continue
         path = os.path.join(rdir, name)
-        try:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                doc = json.load(f)
-        except Exception:
-            continue
-        if not isinstance(doc, dict):
+        doc = _load_doc(path)
+        if doc is None:
             continue
         started = numeric(doc.get("started_epoch"))
         beat = numeric(doc.get("heartbeat_epoch"))
@@ -215,33 +212,71 @@ def _pid_alive(pid):
         return False
 
 
-def cmd_running_beat(args):
+def _load_doc(path):
     try:
-        with open(args.file, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             doc = json.load(f)
     except Exception:
-        return 0
-    if not isinstance(doc, dict):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def _update_running(path, updater):
+    lock_path = path + ".lock"
+    with open(lock_path, "a", encoding="utf-8") as lf:
+        try:
+            os.chmod(lock_path, 0o600)
+        except OSError:
+            pass
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        doc = _load_doc(path)
+        if doc is None:
+            return None
+        updater(doc)
+        write_json_0600(path, doc)
+        return doc
+
+
+def cmd_running_model(args):
+    def _set(doc):
+        doc["model"] = args.model or None
+
+    try:
+        _update_running(args.file, _set)
+    except OSError:
+        return 1
+    return 0
+
+
+def cmd_running_beat(args):
+    doc = _load_doc(args.file)
+    if doc is None:
         return 0
     interval = args.interval if args.interval and args.interval > 0 else 5.0
     while True:
         time.sleep(interval)
         if args.parent_pid and not _pid_alive(args.parent_pid):
-            try:
-                os.unlink(args.file)
-            except OSError:
-                pass
+            for p in (args.file, args.file + ".lock"):
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
             return 0
         now = time.time()
-        doc["heartbeat_epoch"] = now
-        doc["heartbeat_ts"] = _now_iso()
+
+        def _beat(doc):
+            doc["heartbeat_epoch"] = now
+            doc["heartbeat_ts"] = _now_iso()
+
+        try:
+            doc = _update_running(args.file, _beat)
+        except OSError:
+            return 1
+        if doc is None:
+            return 0
         agent = doc.get("agent") or ""
         label = doc.get("label")
         elapsed = max(0, int(now - float(doc.get("started_epoch") or now)))
-        try:
-            write_json_0600(args.file, doc)
-        except OSError:
-            return 1
         suffix = " (%s)" % label if label else ""
         print("agent-run: running %s%s %ds" % (agent, suffix, elapsed), file=sys.stderr, flush=True)
 

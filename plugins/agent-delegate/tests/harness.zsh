@@ -101,9 +101,29 @@ OPENCODE_STUB="${TOP}/fake-opencode"
 cat >"$OPENCODE_STUB" <<'STUB_EOF'
 #!/bin/zsh
 printf '%s\n' "$@" > "$FAKE_OPENCODE_ARGS_FILE"
+[[ -n "${FAKE_OPENCODE_ARGS_LOG:-}" ]] && print -r -- "ARGS $*" >> "$FAKE_OPENCODE_ARGS_LOG"
 if [[ "${1:-}" == "models" ]]; then
   [[ -n "${FAKE_OPENCODE_MODELS:-}" ]] && print -r -- "$FAKE_OPENCODE_MODELS"
   exit "${FAKE_OPENCODE_MODELS_EXIT:-0}"
+fi
+model=""
+prev=""
+for arg in "$@"; do
+  [[ "$prev" == "--model" ]] && model="$arg"
+  prev="$arg"
+done
+if [[ -n "${FAKE_OPENCODE_FAIL_MODEL:-}" ]]; then
+  case ",${FAKE_OPENCODE_FAIL_MODEL}," in
+    *",${model},"*)
+      [[ -n "${FAKE_OPENCODE_FAIL_STDERR:-}" ]] && print -u2 -r -- "$FAKE_OPENCODE_FAIL_STDERR"
+      if [[ -n "${FAKE_OPENCODE_FAIL_NDJSON_FILE:-}" ]]; then
+        cat "$FAKE_OPENCODE_FAIL_NDJSON_FILE"
+      elif [[ -n "${FAKE_OPENCODE_FAIL_JSON:-}" ]]; then
+        print -r -- "$FAKE_OPENCODE_FAIL_JSON"
+      fi
+      exit "${FAKE_OPENCODE_FAIL_EXIT:-1}"
+      ;;
+  esac
 fi
 [[ -n "${FAKE_OPENCODE_SLEEP:-}" ]] && python3 -I -c 'import sys, time; time.sleep(float(sys.argv[1]))' "$FAKE_OPENCODE_SLEEP"
 cat > "$FAKE_OPENCODE_STDIN_FILE"

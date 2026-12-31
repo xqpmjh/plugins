@@ -62,6 +62,11 @@ def main(argv):
     p_rbeat.add_argument("--parent-pid", type=int, default=0)
     p_rbeat.set_defaults(func=running.cmd_running_beat)
 
+    p_rmodel = sub.add_parser("running-model")
+    p_rmodel.add_argument("--file", required=True)
+    p_rmodel.add_argument("--model", default="")
+    p_rmodel.set_defaults(func=running.cmd_running_model)
+
     args = parser.parse_args(argv)
     return args.func(args)
 
