@@ -14,7 +14,7 @@ The plugin's entry point is `${CLAUDE_PLUGIN_ROOT}/scripts/overseer.py`; its imp
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/overseer.py" status --json
 ```
 
-Report each tracked session: id prefix, cwd, phase/classification, context percentage from the last statusline probe, active alerts with their evidence, and any stored proposal. An empty list means no session has emitted a hook event or statusline probe since the state directory was created.
+Report each tracked session: id prefix, cwd, phase/classification, context percentage and model/context window from the last statusline probe, active alerts with their evidence, and any stored proposal. An empty list means no session has emitted a hook event or statusline probe since the state directory was created.
 
 ## Wake (proposal only)
 

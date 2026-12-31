@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .constants import (BOOL_KEYS, CLASSIFICATIONS, CONTROL_CHARS, DEFAULTS,
                         PHASES, PLUGIN_NAME, STATE_VERSION)
-from .notify import desktop_backend, desktop_message
+from .notify import channel_uses_desktop, desktop_backend, desktop_message
 
 def now_ts() -> float:
     override = os.environ.get("OVERSEER_NOW") if os.environ.get("OVERSEER_TESTING") == "1" else None
@@ -204,6 +204,14 @@ def _new_session(session_id: str, ts: float) -> dict:
         "subagents": {},
         "unattended": False,
         "failure_streak": 0,
+        "model_id": "",
+        "model_display_name": "",
+        "context_window_size": None,
+        "context_pct_at": 0,
+        "context_high_streak": 0,
+        "model_events": [],
+        "last_precompact_trigger": "",
+        "precompact_context_pct": None,
     }
 
 
@@ -296,7 +304,7 @@ def _desktop_notify(title: str, body: str) -> None:
 
 
 def emit_notification(session: dict, kind: str, evidence: str, proposal: str,
-                      cfg: dict, ts: float) -> None:
+                      cfg: dict, ts: float, channel: str = "probe") -> None:
     title, body = desktop_message(kind, evidence, proposal, cfg["lang"])
     log_path = os.environ.get("OVERSEER_NOTIFY_LOG") if os.environ.get("OVERSEER_TESTING") == "1" else None
     if log_path:
@@ -311,7 +319,8 @@ def emit_notification(session: dict, kind: str, evidence: str, proposal: str,
             pass
     if not cfg.get("notify") or os.environ.get("OVERSEER_NOTIFY_DISABLE"):
         return
-    _desktop_notify(title, body)
+    if channel_uses_desktop(channel):
+        _desktop_notify(title, body)
 
 
 def _active_subagents(session: dict) -> dict:

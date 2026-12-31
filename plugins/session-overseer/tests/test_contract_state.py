@@ -95,6 +95,8 @@ class HostPayloadFixtures(OverseerCase):
         self.assertEqual(res.returncode, 0, res.stderr)
         row = self.status(payload["session_id"])
         self.assertEqual(row["context_used_pct"], 92)
+        self.assertEqual(row["model_id"], "claude-sonnet-5-5")
+        self.assertEqual(row["context_window_size"], 200000)
         self.assertEqual(row["cwd"], "/Users/haohao/project")
 
 

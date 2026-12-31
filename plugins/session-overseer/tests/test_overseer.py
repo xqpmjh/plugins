@@ -167,11 +167,20 @@ class LoopDetectors(OverseerCase):
 
 
 class ContextAndCompact(OverseerCase):
+    def probe_model(self, model, window, pct):
+        payload = {"session_id": "s1",
+                   "model": {"id": model, "display_name": model},
+                   "context_window": {"used_percentage": pct,
+                                      "context_window_size": window}}
+        res = self.run_cli(["statusline"], payload)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return res.stdout
+
     def test_context_cliff_and_postcompact_clears(self):
         self.start()
-        self.probe(pct=90)
+        self.probe(pct=86)
         self.advance(200)
-        out = self.probe(pct=91)
+        out = self.probe(pct=87)
         self.assertEqual(self.alert_kinds(), [])
         self.advance(101)
         out = self.probe(pct=92)
@@ -181,6 +190,98 @@ class ContextAndCompact(OverseerCase):
         self.probe(pct=40)
         self.assertEqual(self.alert_kinds(), [])
         self.assertNotIn("context cliff", self.probe(pct=40))
+
+    def test_context_critical_fires_at_critical_threshold(self):
+        self.set_config(notify="true")
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        out = self.probe(pct=96)
+        self.assertIn("context critical", out)
+        self.assertEqual(self.alert_kinds(), ["context-critical"])
+        self.assertEqual(self.status()["proposal"]["kind"], "context-critical")
+        self.assertIn("context-critical", [n["kind"] for n in self.notifications()])
+
+    def test_context_critical_fires_after_two_pressure_probes(self):
+        self.set_config(notify="true")
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.assertNotIn("context critical", self.probe(pct=91))
+        self.assertEqual(self.alert_kinds(), [])
+        self.assertIn("context critical", self.probe(pct=91))
+        self.assertEqual(self.alert_kinds(), ["context-critical"])
+        self.probe(pct=40)
+        self.assertEqual(self.alert_kinds(), [])
+
+    def test_model_switch_is_recorded_and_fast_detection_recovers(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.probe_model("model-a", 200000, 91)
+        row = self.status()
+        self.assertEqual(row["model_id"], "model-a")
+        self.assertEqual(row["context_window_size"], 200000)
+        self.assertEqual(self.alert_kinds(), [])
+        self.advance(10)
+        self.probe_model("model-b", 1000000, 40)
+        self.assertEqual(self.alert_kinds(), [])
+        state = json.loads((self.state / "sessions" / "s1.json").read_text())
+        self.assertEqual(len(state["model_events"]), 1)
+        event = state["model_events"][0]
+        self.assertEqual((event["from"], event["to"]), ("model-a", "model-b"))
+        self.assertEqual((event["from_window"], event["to_window"]), (200000, 1000000))
+        self.assertEqual(state["context_high_streak"], 0)
+        self.assertIsNone(state.get("high_context_since"))
+        self.advance(10)
+        self.probe_model("model-a", 200000, 91)
+        self.assertEqual(self.alert_kinds(), [])
+        state = json.loads((self.state / "sessions" / "s1.json").read_text())
+        self.assertEqual(len(state["model_events"]), 2)
+        self.assertEqual(state["context_high_streak"], 1)
+        self.assertIsNotNone(state["high_context_since"])
+        self.advance(10)
+        self.assertIn("context critical", self.probe_model("model-a", 200000, 92))
+        self.assertEqual(self.alert_kinds(), ["context-critical"])
+
+    def test_precompact_compacting_alert_and_postcompact_clear(self):
+        self.set_config(notify="true")
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.assertIn("context critical", self.probe(pct=97))
+        out = self.hook("PreCompact", trigger="auto")
+        self.assertEqual(self.alert_kinds(), ["compacting"])
+        self.assertIn("compacting", out["systemMessage"])
+        self.assertEqual(self.status()["proposal"]["kind"], "compacting")
+        self.assertIn("compacting", self.probe(pct=97))
+        self.advance(601)
+        self.run_cli(["check"])
+        self.assertIn("compact-hang", self.alert_kinds())
+        self.assertNotIn("context-critical", self.alert_kinds())
+        self.hook("PostCompact", trigger="auto")
+        self.assertEqual(self.alert_kinds(), [])
+        self.assertIsNone(self.status().get("proposal"))
+        state = json.loads((self.state / "sessions" / "s1.json").read_text())
+        self.assertEqual(state["context_high_streak"], 0)
+        self.assertEqual(state["context_pct_at"], 0)
+        self.assertNotIn("compacting", self.probe(pct=40))
+
+    def test_model_change_without_context_sample_does_not_reuse_stale_pct(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.assertIn("context critical", self.probe_model("model-a", 200000, 97))
+        res = self.run_cli(["statusline"], {"session_id": "s1",
+                                           "model": {"id": "model-b"}})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        state = json.loads((self.state / "sessions" / "s1.json").read_text())
+        self.assertEqual(state["model_id"], "model-b")
+        self.assertEqual(state["context_pct_at"], 0)
+        self.assertEqual(self.alert_kinds(), [])
+
+    def test_manual_compact_at_low_context_has_no_compacting_alert(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.probe(pct=40)
+        out = self.hook("PreCompact", trigger="manual")
+        self.assertEqual(self.alert_kinds(), [])
+        self.assertNotIn("compacting", out.get("systemMessage", ""))
 
     def test_compact_hang_and_resolution(self):
         self.start()

@@ -44,6 +44,8 @@ class OverseerCase(unittest.TestCase):
                     "OVERSEER_STATE_DIR", "OVERSEER_NOTIFY_LOG", "OVERSEER_NOW",
                     "OVERSEER_TESTING", "OVERSEER_NOTIFY_DISABLE"):
                 del self.env[key]
+        for key in ("LC_TERMINAL", "TERM_PROGRAM"):
+            self.env.pop(key, None)
 
     def tearDown(self):
         import shutil

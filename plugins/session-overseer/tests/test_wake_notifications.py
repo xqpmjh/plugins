@@ -8,6 +8,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from overseer_test_base import BASE, DATA, OverseerCase, ROOT, SCRIPT, load_ov
 
@@ -142,6 +143,7 @@ class Notifications(OverseerCase):
         out = self.hook("PostToolUseFailure", tool_name="Bash",
                         tool_input={"command": "x"}, error="boom")
         self.assertIn("terminalSequence", out)
+        self.assertTrue(out["terminalSequence"].startswith("\x1b]777;notify;"))
         self.assertIn("error cascade", out["systemMessage"])
         entries = self.notifications()
         self.assertEqual(len(entries), 1)
@@ -149,6 +151,19 @@ class Notifications(OverseerCase):
         self.assertEqual(entries[0]["session_id"], "s1")
         self.assertEqual(entries[0]["title"], "overseer: error cascade")
         self.assertIn(" — ", entries[0]["body"])
+
+    def test_iterm2_hook_uses_osc9_notification(self):
+        self.set_config(notify="true")
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        payload = {"hook_event_name": "PostToolUseFailure", "session_id": "s1",
+                   "tool_name": "Bash", "tool_input": {"command": "x"}, "error": "boom"}
+        for _ in range(4):
+            res = self.run_cli(["hook"], payload, extra={"LC_TERMINAL": "iTerm2"})
+        out = json.loads(res.stdout)
+        self.assertTrue(out["terminalSequence"].startswith(
+            "\x1b]9;session-overseer: error cascade: "))
+        self.assertIn("error cascade", out["systemMessage"])
 
     def test_watchdog_stale_alert(self):
         self.start()
@@ -173,7 +188,34 @@ class NotificationPolicy(unittest.TestCase):
         self.assertEqual(self.notify.desktop_backend("linux", "/bin/notify-send"),
                          "notify-send")
         self.assertEqual(self.notify.desktop_backend("linux", ""), "none")
-        self.assertEqual(self.notify.terminal_backend(), "osc777")
+        self.assertEqual(self.notify.terminal_backend({}), "osc777")
+        self.assertEqual(self.notify.terminal_backend({"TERM_PROGRAM": "tmux"}), "osc777")
+        self.assertEqual(self.notify.terminal_backend({"LC_TERMINAL": "iTerm2"}), "osc9")
+        self.assertEqual(self.notify.terminal_backend({"TERM_PROGRAM": "iTerm.app"}), "osc9")
+        iterm = {"LC_TERMINAL": "iTerm2"}
+        self.assertFalse(self.notify.channel_uses_desktop("hook", iterm))
+        self.assertTrue(self.notify.channel_uses_desktop("probe", iterm))
+        self.assertTrue(self.notify.channel_uses_desktop("hook", {}))
+
+    def test_hook_iterm2_skips_desktop_but_probe_keeps_it(self):
+        from overseer_lib import store
+        cfg = dict(store.DEFAULTS)
+        cfg["notify"] = True
+        env = {"LC_TERMINAL": "iTerm2", "TERM_PROGRAM": "tmux",
+               "OVERSEER_NOTIFY_DISABLE": "", "OVERSEER_NOTIFY_LOG": ""}
+        with mock.patch.dict(os.environ, env, clear=False), \
+             mock.patch.object(store, "_desktop_notify") as desktop:
+            store.emit_notification({"session_id": "s1"}, "stall", "ev", "fix",
+                                    cfg, 1.0, channel="hook")
+            desktop.assert_not_called()
+            store.emit_notification({"session_id": "s1"}, "stall", "ev", "fix",
+                                    cfg, 1.0, channel="probe")
+            desktop.assert_called_once()
+            desktop.reset_mock()
+            with mock.patch.dict(os.environ, {"LC_TERMINAL": "", "TERM_PROGRAM": ""}):
+                store.emit_notification({"session_id": "s1"}, "stall", "ev", "fix",
+                                        cfg, 1.0, channel="hook")
+            desktop.assert_called_once()
 
     def test_message_text_matches_desktop_and_terminal_formats(self):
         title, body = self.notify.desktop_message(
@@ -187,11 +229,18 @@ class NotificationPolicy(unittest.TestCase):
         self.assertEqual(self.notify.desktop_message("new-kind", "ev", "fix", "en"),
                          ("overseer: new-kind", "ev — fix"))
         self.assertEqual(
-            self.notify.terminal_sequence("api-error", "bad;thing\x07", {"lang": "en"}),
+            self.notify.terminal_sequence("api-error", "bad;thing\x07", {"lang": "en"}, {}),
             "\x1b]777;notify;session-overseer: api errors;bad,thing\x07")
         self.assertEqual(
-            self.notify.terminal_sequence("api-error", "bad", {"lang": "zh"}),
+            self.notify.terminal_sequence("api-error", "bad", {"lang": "zh"}, {}),
             "\x1b]777;notify;session-overseer: API 连续错误;bad\x07")
+        iterm = {"LC_TERMINAL": "iTerm2"}
+        self.assertEqual(
+            self.notify.terminal_sequence("api-error", "bad;thing\x07", {"lang": "en"}, iterm),
+            "\x1b]9;session-overseer: api errors: bad,thing\x07")
+        self.assertEqual(
+            self.notify.terminal_sequence("api-error", "bad", {"lang": "zh"}, iterm),
+            "\x1b]9;session-overseer: API 连续错误: bad\x07")
 
 
 if __name__ == "__main__":

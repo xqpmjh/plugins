@@ -25,18 +25,26 @@ def _line_payload(payload: dict) -> tuple:
             sid = Path(transcript).stem
     workspace = payload.get("workspace") if isinstance(payload.get("workspace"), dict) else {}
     cwd = workspace.get("current_dir") or workspace.get("project_dir") or payload.get("cwd")
+    model = payload.get("model") if isinstance(payload.get("model"), dict) else {}
+    model_id = model.get("id") if isinstance(model.get("id"), str) else ""
+    display_name = model.get("display_name") if isinstance(model.get("display_name"), str) else ""
     ctx = payload.get("context_window") if isinstance(payload.get("context_window"), dict) else {}
     pct = ctx.get("used_percentage")
-    if not isinstance(pct, (int, float)):
+    window = ctx.get("context_window_size")
+    if isinstance(window, bool) or not isinstance(window, (int, float)) or window <= 0:
+        window = None
+    else:
+        window = int(window) if float(window).is_integer() else float(window)
+    if not isinstance(pct, (int, float)) and window:
         used = ctx.get("total_input_tokens")
-        window = ctx.get("context_window_size")
-        if isinstance(used, (int, float)) and isinstance(window, (int, float)) and window > 0:
+        if isinstance(used, (int, float)):
             pct = used * 100.0 / window
-    return str(sid), cwd, (float(pct) if isinstance(pct, (int, float)) else None)
+    return (str(sid), cwd, (float(pct) if isinstance(pct, (int, float)) else None),
+            model_id, display_name, window)
 
 
 def _probe(payload: dict, cfg: dict, ts: float) -> dict:
-    sid, cwd, pct = _line_payload(payload)
+    sid, cwd, pct, model_id, display_name, window = _line_payload(payload)
     with state_lock():
         hb = {"last_probe_at": ts, "session_id": sid}
         write_json(state_dir() / "heartbeat.json", hb)
@@ -48,10 +56,50 @@ def _probe(payload: dict, cfg: dict, ts: float) -> dict:
             session["cwd"] = cwd
         if payload.get("transcript_path") and valid_transcript_path(payload["transcript_path"]):
             session["transcript_path"] = payload["transcript_path"]
+        old_model = str(session.get("model_id") or "")
+        old_window = session.get("context_window_size")
+        if isinstance(old_window, bool) or not isinstance(old_window, (int, float)):
+            old_window = None
+        new_model = sanitize_text(model_id)[:100] if model_id else old_model
+        new_window = window if window is not None else old_window
+        model_changed = bool(
+            (old_model and new_model != old_model)
+            or (old_window is not None and new_window is not None and old_window != new_window))
+        if model_changed:
+            events = session.get("model_events")
+            if not isinstance(events, list):
+                events = []
+            events.append({
+                "at": ts,
+                "from": old_model,
+                "to": new_model,
+                "from_window": old_window,
+                "to_window": new_window,
+                "context_used_pct": pct,
+            })
+            session["model_events"] = events[-20:]
+            session["context_high_streak"] = 0
+            session["context_pct_at"] = 0
+            session["high_context_since"] = None
+        session["model_id"] = new_model
+        if display_name:
+            session["model_display_name"] = sanitize_text(display_name)[:100]
+        elif model_changed:
+            session["model_display_name"] = ""
+        if new_window is not None:
+            session["context_window_size"] = new_window
         if pct is not None:
             session["context_used_pct"] = pct
+            session["context_pct_at"] = ts
+            if pct >= cfg["context_pressure_pct"]:
+                if model_changed:
+                    session["context_high_streak"] = 1
+                else:
+                    session["context_high_streak"] = int(session.get("context_high_streak") or 0) + 1
+            else:
+                session["context_high_streak"] = 0
             if pct >= cfg["context_threshold_pct"]:
-                if session.get("high_context_since") is None:
+                if session.get("high_context_since") is None or model_changed:
                     session["high_context_since"] = ts
             else:
                 session["high_context_since"] = None
@@ -267,6 +315,8 @@ def cmd_status(args) -> int:
                 "last_event": sanitize_text(session.get("last_event") or ""),
                 "last_event_age": round(ts - float(session.get("last_event_at") or ts), 1),
                 "context_used_pct": session.get("context_used_pct"),
+                "model_id": sanitize_text(session.get("model_id") or ""),
+                "context_window_size": session.get("context_window_size"),
                 "unattended": bool(session.get("unattended")),
                 "alerts": [{"kind": k, "evidence": sanitize_text(v.get("evidence") or ""),
                             "since": v.get("since"), "count": v.get("count")}

@@ -140,17 +140,45 @@ def _conditions(session: dict, ts: float, cfg: dict):
 
     pct = session.get("context_used_pct")
     high_since = session.get("high_context_since")
+    pre = float(session.get("last_precompact_at") or 0)
+    post = float(session.get("last_postcompact_at") or 0)
+    compaction_open = bool(pre and post < pre)
+    compacting_window = compaction_open and ts - pre < cfg["compact_stall_seconds"]
     if (isinstance(pct, (int, float)) and pct >= cfg["context_threshold_pct"]
             and high_since is not None
             and ts - float(high_since) >= cfg["context_hold_seconds"]
-            and float(session.get("last_postcompact_at") or 0) < float(high_since)):
+            and post < float(high_since)):
         out["context-cliff"] = (True, "上下文 %.0f%% 持续 %s 未压缩" % (
             pct, fmt_age(ts - float(high_since))) if cfg["lang"] == "zh" else
             "context %.0f%% for %s without compaction" % (pct, fmt_age(ts - float(high_since))))
-
-    pre = float(session.get("last_precompact_at") or 0)
-    post = float(session.get("last_postcompact_at") or 0)
-    if pre and post < pre and ts - pre >= cfg["compact_stall_seconds"]:
+    pct_at = float(session.get("context_pct_at") or 0)
+    critical = (isinstance(pct, (int, float)) and not isinstance(pct, bool)
+                and not compaction_open and pct_at > 0 and post <= pct_at)
+    if critical:
+        streak = int(session.get("context_high_streak") or 0)
+        critical = (pct >= cfg["context_critical_pct"]
+                    or (pct >= cfg["context_pressure_pct"]
+                        and streak >= cfg["context_pressure_probes"]))
+    if critical:
+        out["context-critical"] = (True, "上下文 %.0f%% 接近上限" % pct if cfg["lang"] == "zh"
+                                   else "context %.0f%% near limit" % pct)
+    if compacting_window:
+        trigger = session.get("last_precompact_trigger") or ""
+        pre_pct = session.get("precompact_context_pct")
+        high_before = (isinstance(pre_pct, (int, float)) and not isinstance(pre_pct, bool)
+                       and pre_pct >= cfg["context_threshold_pct"])
+        if trigger == "auto" or high_before:
+            elapsed = fmt_age(ts - pre)
+            if cfg["lang"] == "zh":
+                evidence = "压缩进行中（已 %s）" % elapsed
+                if isinstance(pre_pct, (int, float)) and not isinstance(pre_pct, bool):
+                    evidence += "，压缩前上下文 %.0f%%" % pre_pct
+            else:
+                evidence = "compaction in progress (%s)" % elapsed
+                if isinstance(pre_pct, (int, float)) and not isinstance(pre_pct, bool):
+                    evidence += ", context %.0f%% before" % pre_pct
+            out["compacting"] = (True, evidence)
+    if compaction_open and ts - pre >= cfg["compact_stall_seconds"]:
         out["compact-hang"] = (True, "PreCompact 后 %s 无 PostCompact" % fmt_age(ts - pre)
                                if cfg["lang"] == "zh" else
                                "no PostCompact %s after PreCompact" % fmt_age(ts - pre))
@@ -175,7 +203,7 @@ def _conditions(session: dict, ts: float, cfg: dict):
     return out
 
 
-def evaluate(session: dict, ts: float, cfg: dict):
+def evaluate(session: dict, ts: float, cfg: dict, channel: str = "probe"):
     """Update active alerts, emit due notifications. Returns (new, active)."""
     conditions = _conditions(session, ts, cfg)
     alerts = session.setdefault("alerts", {})
@@ -195,7 +223,7 @@ def evaluate(session: dict, ts: float, cfg: dict):
             due = last_note == 0 or ts - last_note >= cfg["notify_cooldown_seconds"]
             if cfg["notify"] and due:
                 proposal = KIND_PROPOSAL[lang][kind]
-                emit_notification(session, kind, evidence, proposal, cfg, ts)
+                emit_notification(session, kind, evidence, proposal, cfg, ts, channel)
                 entry["last_notified_at"] = ts
                 entry["count"] = int(entry.get("count") or 0) + 1
                 memory[kind] = ts

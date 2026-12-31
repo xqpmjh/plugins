@@ -185,9 +185,9 @@ class StatuslineAndInstaller(OverseerCase):
     def test_high_context_probe_alerts_in_line(self):
         self.set_config(notify="true")
         self.start()
-        self.probe(pct=90)
+        self.probe(pct=86)
         self.advance(301)
-        out = self.probe(pct=95)
+        out = self.probe(pct=92)
         self.assertIn("context cliff", out)
 
     def test_delegate_metadata_ignores_state_dir_override(self):
@@ -219,8 +219,13 @@ class SecurityHardening(OverseerCase):
         line = mod.render_line(session, mod.DEFAULTS)
         self.assertNotIn("\x1b]52", line)
         self.assertNotIn("\x07", line)
-        seq = mod.terminal_sequence("api-error", evidence, mod.DEFAULTS)
+        seq = mod.terminal_sequence("api-error", evidence, mod.DEFAULTS, {})
         self.assertTrue(seq.startswith("\x1b]777;notify;"))
+        self.assertEqual(seq.count("\x07"), 1)
+        self.assertNotIn("\x1b]52", seq)
+        seq = mod.terminal_sequence("api-error", evidence, mod.DEFAULTS,
+                                    {"LC_TERMINAL": "iTerm2"})
+        self.assertTrue(seq.startswith("\x1b]9;"))
         self.assertEqual(seq.count("\x07"), 1)
         self.assertNotIn("\x1b]52", seq)
         self.assertEqual(mod.sanitize_text(evidence), "bad]52;c;x31m")

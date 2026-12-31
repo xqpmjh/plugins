@@ -1,11 +1,13 @@
 """Notification message text and backend selection.
 
-Both hook and probe alerts call the desktop notifier; only the hook path can
-additionally return a terminalSequence. Transport choices live here so a new
-terminal backend does not change evaluate or hook wiring.
+Probe alerts call the desktop notifier; hook alerts also return a terminalSequence
+(OSC 9 in iTerm2, replacing the desktop notification, or OSC 777 elsewhere).
+Transport choices live here so a new terminal backend does not change evaluate
+or hook wiring.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 
@@ -37,14 +39,28 @@ def desktop_backend(platform: str = None, notify_send: str = None) -> str:
     return "notify-send" if notify_send else "none"
 
 
-def terminal_backend() -> str:
-    """Claude Code forwards OSC 777 through the hook reply's terminalSequence."""
+def terminal_backend(env: dict = None) -> str:
+    """Pick the hook terminalSequence transport for the session's terminal."""
+    env = os.environ if env is None else env
+    lc_terminal = (env.get("LC_TERMINAL") or "").lower()
+    term_program = (env.get("TERM_PROGRAM") or "").lower()
+    if lc_terminal == "iterm2" or term_program in ("iterm.app", "iterm2"):
+        return "osc9"
     return "osc777"
 
 
-def terminal_sequence(kind: str, evidence: str, cfg: dict) -> str:
-    if terminal_backend() != "osc777":
-        return ""
+def terminal_sequence(kind: str, evidence: str, cfg: dict, env: dict = None) -> str:
+    backend = terminal_backend(env)
     title = kind_label(kind, cfg.get("lang", "en"))
     body = _clean(evidence).replace(";", ",")
-    return "\x1b]777;notify;%s: %s;%s\x07" % (PLUGIN_NAME, title, body)
+    if backend == "osc9":
+        message = _clean("%s: %s: %s" % (PLUGIN_NAME, title, body))
+        return "\x1b]9;%s\x07" % message
+    if backend == "osc777":
+        return "\x1b]777;notify;%s: %s;%s\x07" % (PLUGIN_NAME, title, body)
+    return ""
+
+
+def channel_uses_desktop(channel: str, env: dict = None) -> bool:
+    """iTerm2 hook alerts use OSC 9 only; probe alerts keep the desktop backend."""
+    return not (channel == "hook" and terminal_backend(env) == "osc9")

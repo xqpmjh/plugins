@@ -10,7 +10,7 @@ from .detect import evaluate, maybe_wake
 from .notify import kind_label, terminal_sequence
 from .store import (_active_subagents, _new_session, _stop_active_subagents,
                     digest, load_config, load_session, now_ts, prune_by_age,
-                    read_json, safe_id, save_session, state_lock,
+                    read_json, safe_id, sanitize_text, save_session, state_lock,
                     valid_transcript_path)
 
 def _tool_entry(payload: dict, ts: float, ok: bool) -> dict:
@@ -93,8 +93,12 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
             session["stop_failures"] = []
             session["subagents"] = {}
             session["high_context_since"] = None
+            session["context_high_streak"] = 0
+            session["context_pct_at"] = 0
             session["last_precompact_at"] = 0
             session["last_postcompact_at"] = 0
+            session["last_precompact_trigger"] = ""
+            session["precompact_context_pct"] = None
         _stop_active_subagents(session, ts)
         _set_state(session, "idle", "DONE")
         env_flag = os.environ.get("OVERSEER_UNATTENDED")
@@ -105,6 +109,8 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
         _stop_active_subagents(session, ts)
         if float(session.get("last_precompact_at") or 0) > float(session.get("last_postcompact_at") or 0):
             session["last_precompact_at"] = 0
+            session["last_precompact_trigger"] = ""
+            session["precompact_context_pct"] = None
         _set_state(session, "working")
         prompt = payload.get("prompt")
         if not isinstance(prompt, str):
@@ -204,9 +210,18 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
             _set_state(session, "idle", "DONE")
     elif event == "PreCompact":
         session["last_precompact_at"] = ts
+        trigger = payload.get("trigger")
+        session["last_precompact_trigger"] = (
+            sanitize_text(trigger)[:20] if isinstance(trigger, str) else "")
+        pct = session.get("context_used_pct")
+        pct_at = float(session.get("context_pct_at") or 0)
+        session["precompact_context_pct"] = (
+            pct if pct_at and isinstance(pct, (int, float)) and not isinstance(pct, bool) else None)
     elif event == "PostCompact":
         session["last_postcompact_at"] = ts
         session["high_context_since"] = None
+        session["context_high_streak"] = 0
+        session["context_pct_at"] = 0
     elif event == "StopFailure":
         text = _error_text(payload)
         if _is_quota_error(text):
@@ -228,6 +243,8 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
         session["ended_at"] = ts
         if float(session.get("last_precompact_at") or 0) > float(session.get("last_postcompact_at") or 0):
             session["last_precompact_at"] = 0
+            session["last_precompact_trigger"] = ""
+            session["precompact_context_pct"] = None
         _stop_active_subagents(session, ts)
 
 
@@ -244,7 +261,7 @@ def handle_hook(payload: dict) -> dict:
         for agent_id, agent in list((session.get("subagents") or {}).items()):
             if agent.get("stopped_at") and ts - float(agent["stopped_at"]) > 86400:
                 del session["subagents"][agent_id]
-        new_alerts, active = evaluate(session, ts, cfg)
+        new_alerts, active = evaluate(session, ts, cfg, channel="hook")
         wake_reason = maybe_wake(session, ts, cfg, payload) if event == "Stop" else None
         save_session(session)
 
