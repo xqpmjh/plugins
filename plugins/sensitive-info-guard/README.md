@@ -13,10 +13,10 @@ Choose one channel; do not install both at once because the installed plugin sha
 
 ### Local live checkout (skills-dir symlink)
 
-For the local setup used by this repository, link the checkout instead of installing the marketplace copy:
+For the local setup used by this repository, run this from the repository root to link the checkout instead of installing the marketplace copy (macOS/POSIX shell; on Windows create a junction with `mklink /J %USERPROFILE%\.claude\skills\sensitive-info-guard <repo>\plugins\sensitive-info-guard`):
 
 ```bash
-ln -s ~/Codes/xqpmjh/plugins/plugins/sensitive-info-guard ~/.claude/skills/sensitive-info-guard
+ln -s "$PWD/plugins/sensitive-info-guard" ~/.claude/skills/sensitive-info-guard
 ```
 
 ### Marketplace install (other machines)
@@ -29,8 +29,8 @@ ln -s ~/Codes/xqpmjh/plugins/plugins/sensitive-info-guard ~/.claude/skills/sensi
 Then write a starter denylist. It collects this machine's login name, real name, home path, host name and global git identity, and prints only the path and the entry count. Run the script from the installation you chose:
 
 ```bash
-# Local live checkout
-bash ~/Codes/xqpmjh/plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh
+# Local live checkout (through the skills-dir symlink)
+bash ~/.claude/skills/sensitive-info-guard/scripts/init-denylist.sh
 
 # Marketplace install
 bash ~/.claude/plugins/marketplaces/xqpmjh-plugins/plugins/sensitive-info-guard/scripts/init-denylist.sh
