@@ -270,11 +270,16 @@ def handle_hook(payload: dict) -> dict:
                 "systemMessage": "[%s] auto-wake: %s" % (PLUGIN_NAME, wake_reason[:300])}
     if new_alerts:
         lang = cfg["lang"]
-        first = new_alerts[0]
-        title = kind_label(first["kind"], lang)
-        summary = "[%s] %s: %s — %s" % (PLUGIN_NAME, title, first["evidence"], first["proposal"])
-        return {
-            "systemMessage": summary,
-            "terminalSequence": terminal_sequence(first["kind"], first["evidence"], cfg),
-        }
+        summaries = []
+        sequences = []
+        for alert in new_alerts:
+            title = kind_label(alert["kind"], lang)
+            summaries.append("[%s] %s: %s — %s" % (
+                PLUGIN_NAME, title, alert["evidence"], alert["proposal"]))
+            sequences.append(terminal_sequence(alert["kind"], alert["evidence"], cfg))
+        result = {"systemMessage": " | ".join(summaries)}
+        sequence = "".join(sequences)
+        if sequence:
+            result["terminalSequence"] = sequence
+        return result
     return {}

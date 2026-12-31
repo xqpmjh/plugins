@@ -52,10 +52,10 @@ class StallDetection(OverseerCase):
         self.assertIn("continue and report progress and blockers", res.stdout)
         self.assertEqual(self.alert_kinds(), ["stall"])
         self.assertEqual(len(self.notifications()), 1)
-        self.advance(10)
+        self.advance(299)
         self.run_cli(["check"])
         self.assertEqual(len(self.notifications()), 1)
-        self.advance(1800)
+        self.advance(1)
         self.run_cli(["check"])
         self.assertEqual(len(self.notifications()), 2)
 

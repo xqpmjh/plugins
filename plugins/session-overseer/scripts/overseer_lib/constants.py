@@ -28,6 +28,8 @@ DEFAULTS = {
     "context_pressure_probes": 2,
     "compact_stall_seconds": 600,
     "notify_cooldown_seconds": 1800,
+    "notify_critical_cooldown_seconds": 300,
+    "notify_rearm_seconds": 60,
     "notify": True,
     "wake": False,
     "wake_window_seconds": 10800,

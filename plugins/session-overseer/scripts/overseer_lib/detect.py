@@ -203,6 +203,12 @@ def _conditions(session: dict, ts: float, cfg: dict):
     return out
 
 
+def _notify_cooldown(kind: str, cfg: dict) -> float:
+    if SEVERITY.get(kind, 1) >= 3:
+        return float(cfg["notify_critical_cooldown_seconds"])
+    return float(cfg["notify_cooldown_seconds"])
+
+
 def evaluate(session: dict, ts: float, cfg: dict, channel: str = "probe"):
     """Update active alerts, emit due notifications. Returns (new, active)."""
     conditions = _conditions(session, ts, cfg)
@@ -218,22 +224,29 @@ def evaluate(session: dict, ts: float, cfg: dict, channel: str = "probe"):
                 entry = {"since": ts, "last_notified_at": None, "count": 0}
                 alerts[kind] = entry
             entry["evidence"] = evidence
-            last_note = max(float(entry.get("last_notified_at") or 0),
-                            float(memory.get(kind) or 0))
-            due = last_note == 0 or ts - last_note >= cfg["notify_cooldown_seconds"]
+            cooldown = _notify_cooldown(kind, cfg)
+            if entry.get("last_notified_at") is None:
+                last_note = float(memory.get(kind) or 0)
+                rearm = min(float(cfg["notify_rearm_seconds"]), cooldown)
+                due = last_note == 0 or ts - last_note >= rearm
+            else:
+                due = ts - float(entry["last_notified_at"]) >= cooldown
             if cfg["notify"] and due:
                 proposal = KIND_PROPOSAL[lang][kind]
                 emit_notification(session, kind, evidence, proposal, cfg, ts, channel)
                 entry["last_notified_at"] = ts
                 entry["count"] = int(entry.get("count") or 0) + 1
                 memory[kind] = ts
-                session["proposal"] = {"kind": kind, "at": ts, "message": proposal}
                 new_alerts.append({"kind": kind, "evidence": evidence, "proposal": proposal})
     for kind in list(alerts):
         if kind not in conditions or not conditions[kind][0]:
             del alerts[kind]
     if not alerts:
         session.pop("proposal", None)
+    if new_alerts:
+        new_alerts.sort(key=lambda a: (-SEVERITY.get(a["kind"], 1), a["kind"]))
+        top = new_alerts[0]
+        session["proposal"] = {"kind": top["kind"], "at": ts, "message": top["proposal"]}
     active = [{"kind": k, "evidence": v.get("evidence", ""),
                "since": v.get("since"), "count": v.get("count", 0)}
               for k, v in alerts.items()]

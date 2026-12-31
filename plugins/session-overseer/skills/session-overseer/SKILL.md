@@ -41,7 +41,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/scripts/overseer.py" config
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/overseer.py" config --set stall_seconds=1200 notify_cooldown_seconds=3600
 ```
 
-Show the current values before changing them; `config` writes `${OVERSEER_STATE_DIR:-${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer}/config.json`. Environment variables `OVERSEER_<KEY>` override defaults and file values.
+Show the current values before changing them; `config` writes `${OVERSEER_STATE_DIR:-${CLAUDE_CONFIG_DIR:-~/.claude}/session-overseer}/config.json`. Environment variables `OVERSEER_<KEY>` override defaults and file values. Notification cooldowns are `notify_critical_cooldown_seconds` for `SEVERITY >= 3` and `notify_cooldown_seconds` for lower-severity kinds; `notify_rearm_seconds` is the minimum gap before a resolved alert that returns is treated as a new episode and notifies again.
 
 ## Status line
 

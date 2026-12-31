@@ -177,6 +177,97 @@ class Notifications(OverseerCase):
         self.assertIn("watchdog-stale", [a["kind"] for a in row["alerts"]])
 
 
+class NotificationCooldown(OverseerCase):
+    def fail_four(self):
+        out = {}
+        for _ in range(4):
+            payload = {"hook_event_name": "PostToolUseFailure", "session_id": "s1",
+                       "cwd": str(self.tmp), "tool_name": "Bash",
+                       "tool_input": {"command": "false"}, "error": "boom"}
+            res = self.run_cli(["hook"], payload)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            out = json.loads(res.stdout) if res.stdout.strip() else {}
+        return out
+
+    def test_critical_alert_uses_300_second_cooldown(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.advance(901)
+        self.run_cli(["check"])
+        self.assertEqual(len(self.notifications()), 1)
+        self.advance(299)
+        self.run_cli(["check"])
+        self.assertEqual(len(self.notifications()), 1)
+        self.advance(1)
+        self.run_cli(["check"])
+        self.assertEqual(len(self.notifications()), 2)
+
+    def test_normal_alert_uses_1800_second_cooldown(self):
+        self.start()
+        self.probe(pct=86)
+        self.advance(301)
+        self.probe(pct=86)
+        self.assertEqual(self.alert_kinds(), ["context-cliff"])
+        self.assertEqual(len(self.notifications()), 1)
+        self.advance(299)
+        self.probe(pct=86)
+        self.assertEqual(len(self.notifications()), 1)
+        self.advance(1501)
+        self.probe(pct=86)
+        self.assertEqual(len(self.notifications()), 2)
+
+    def test_new_episode_after_rearm_notifies_again(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.fail_four()
+        self.assertEqual(len(self.notifications()), 1)
+        self.hook("PostToolUse", tool_name="Bash",
+                  tool_input={"command": "true"}, tool_response={})
+        self.assertEqual(self.alert_kinds(), [])
+        self.advance(60)
+        out = self.fail_four()
+        self.assertEqual(len(self.notifications()), 2)
+        self.assertIn("terminalSequence", out)
+
+    def test_new_episode_inside_rearm_is_suppressed_then_retried(self):
+        self.start()
+        self.hook("UserPromptSubmit", prompt="work")
+        self.fail_four()
+        self.hook("PostToolUse", tool_name="Bash",
+                  tool_input={"command": "true"}, tool_response={})
+        self.advance(30)
+        out = self.fail_four()
+        self.assertEqual(len(self.notifications()), 1)
+        self.assertNotIn("terminalSequence", out)
+        self.advance(30)
+        self.run_cli(["check"])
+        self.assertEqual(len(self.notifications()), 2)
+
+    def test_hook_returns_all_new_alerts_in_severity_order(self):
+        self.set_config(notify="false")
+        self.start()
+        self.hook("UserPromptSubmit", prompt="edit")
+        path = str(self.tmp / "a.py")
+        for old, new in [("A", "B"), ("B", "A"), ("A", "B"), ("B", "A")]:
+            self.hook("PostToolUse", tool_name="Edit", tool_input={
+                "file_path": path, "old_string": old, "new_string": new})
+        self.probe(pct=99)
+        self.set_config(notify="true")
+        res = self.run_cli(["hook"], {
+            "hook_event_name": "PostToolUse", "session_id": "s1", "cwd": str(self.tmp),
+            "tool_name": "Bash", "tool_input": {"command": "true"},
+        }, extra={"LC_TERMINAL": "iTerm2"})
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        seq = out["terminalSequence"]
+        self.assertTrue(seq.startswith("\x1b]9;session-overseer: context critical: "))
+        self.assertIn("\x1b]9;session-overseer: edit-undo loop: ", seq)
+        self.assertLess(seq.index("context critical"), seq.index("edit-undo loop"))
+        self.assertIn("context critical", out["systemMessage"])
+        self.assertIn("edit-undo loop", out["systemMessage"])
+        self.assertEqual(len(self.notifications()), 2)
+
+
 class NotificationPolicy(unittest.TestCase):
     def setUp(self):
         load_ov()
