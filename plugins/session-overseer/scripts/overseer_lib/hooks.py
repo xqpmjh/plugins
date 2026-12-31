@@ -5,12 +5,13 @@ import os
 import re
 from pathlib import Path
 
-from .constants import AGENT_ID_RE, EDIT_TOOLS, KIND_LABEL, PLUGIN_NAME, SEARCH_TOOLS
+from .constants import AGENT_ID_RE, EDIT_TOOLS, PLUGIN_NAME, SEARCH_TOOLS
 from .detect import evaluate, maybe_wake
+from .notify import kind_label, terminal_sequence
 from .store import (_active_subagents, _new_session, _stop_active_subagents,
                     digest, load_config, load_session, now_ts, prune_by_age,
                     read_json, safe_id, save_session, state_lock,
-                    terminal_sequence, valid_transcript_path)
+                    valid_transcript_path)
 
 def _tool_entry(payload: dict, ts: float, ok: bool) -> dict:
     name = payload.get("tool_name") or "?"
@@ -67,6 +68,12 @@ def _derive_subagent_transcript(session: dict, payload: dict, agent_id: str) -> 
     return str(parent / sid / "subagents" / (stem + ".jsonl"))
 
 
+def _set_state(session: dict, phase: str, classification: str = "") -> None:
+    # Every phase/classification write goes through here; working always clears classification.
+    session["phase"] = phase
+    session["classification"] = classification
+
+
 def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict) -> None:
     session["updated_at"] = ts
     session["last_event"] = event
@@ -89,8 +96,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
             session["last_precompact_at"] = 0
             session["last_postcompact_at"] = 0
         _stop_active_subagents(session, ts)
-        session["phase"] = "idle"
-        session["classification"] = "DONE"
+        _set_state(session, "idle", "DONE")
         env_flag = os.environ.get("OVERSEER_UNATTENDED")
         if env_flag is not None:
             session["unattended"] = env_flag.strip().lower() not in ("0", "false", "no", "off", "")
@@ -99,8 +105,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
         _stop_active_subagents(session, ts)
         if float(session.get("last_precompact_at") or 0) > float(session.get("last_postcompact_at") or 0):
             session["last_precompact_at"] = 0
-        session["phase"] = "working"
-        session["classification"] = ""
+        _set_state(session, "working")
         prompt = payload.get("prompt")
         if not isinstance(prompt, str):
             prompt = payload.get("user_prompt") if isinstance(payload.get("user_prompt"), str) else ""
@@ -111,13 +116,11 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
         session.pop("quota", None)
     elif event == "PreToolUse":
         name = payload.get("tool_name") or "?"
-        session["phase"] = "working"
-        session["classification"] = ""
+        _set_state(session, "working")
         session["pending_tool"] = {"name": name, "ts": ts,
                                    "sig": name + ":" + digest(payload.get("tool_input") or {})}
     elif event == "PostToolUse":
-        session["phase"] = "working"
-        session["classification"] = ""
+        _set_state(session, "working")
         session["pending_tool"] = None
         session["failure_streak"] = 0
         session["stop_failures"] = []
@@ -127,8 +130,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
             session.get("tools", []) + [_tool_entry(payload, ts, True)], "ts", ts - 3600, 80)
     elif event == "PostToolUseFailure":
         name = payload.get("tool_name") or "?"
-        session["phase"] = "working"
-        session["classification"] = ""
+        _set_state(session, "working")
         session["pending_tool"] = None
         session["failure_streak"] = int(session.get("failure_streak") or 0) + 1
         session["last_failure_at"] = ts
@@ -156,25 +158,21 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
                 kind = value
                 break
         if kind in ("idle_prompt", "agent_needs_input", "permission_prompt"):
-            session["phase"] = "waiting-user"
-            session["classification"] = "WAITING-ON-USER"
+            _set_state(session, "waiting-user", "WAITING-ON-USER")
         elif kind == "agent_completed":
-            session["phase"] = "idle"
-            session["classification"] = "DONE"
+            _set_state(session, "idle", "DONE")
         elif kind == "quota_auto_resume_stale":
-            session["phase"] = "waiting-quota"
-            session["classification"] = "WAITING-ON-QUOTA"
+            _set_state(session, "waiting-quota", "WAITING-ON-QUOTA")
     elif event == "Stop":
-        session["phase"] = "idle"
         session["pending_tool"] = None
         recent_err = any(ts - float(e.get("at") or 0) <= 300
                          for e in session.get("stop_failures", []))
         if recent_err:
-            session["classification"] = "ERROR"
+            _set_state(session, "idle", "ERROR")
         elif session.get("failure_streak", 0) > 0 or _active_subagents(session):
-            session["classification"] = "STOPPED-MID-TASK"
+            _set_state(session, "idle", "STOPPED-MID-TASK")
         else:
-            session["classification"] = "DONE"
+            _set_state(session, "idle", "DONE")
     elif event == "SubagentStart":
         agent_id = str(payload.get("agent_id") or payload.get("agentId") or "")
         if not AGENT_ID_RE.match(agent_id):
@@ -192,8 +190,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
                 "last_event_at": ts,
                 "stopped_at": None,
             }
-            session["phase"] = "working"
-            session["classification"] = ""
+            _set_state(session, "working")
     elif event == "SubagentStop":
         agent_id = str(payload.get("agent_id") or payload.get("agentId") or "")
         agents = session.setdefault("subagents", {})
@@ -204,7 +201,7 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
                 and session.get("classification") == "STOPPED-MID-TASK"
                 and not _active_subagents(session)
                 and int(session.get("failure_streak") or 0) == 0):
-            session["classification"] = "DONE"
+            _set_state(session, "idle", "DONE")
     elif event == "PreCompact":
         session["last_precompact_at"] = ts
     elif event == "PostCompact":
@@ -218,17 +215,15 @@ def _apply_event(session: dict, payload: dict, event: str, ts: float, cfg: dict)
             if match:
                 resets = match.group(0)[:80]
             session["quota"] = {"at": ts, "resets": resets, "text": text[:120]}
-            session["phase"] = "waiting-quota"
-            session["classification"] = "WAITING-ON-QUOTA"
+            _set_state(session, "waiting-quota", "WAITING-ON-QUOTA")
             session["stop_failures"] = []
         else:
-            session["phase"] = "idle"
-            session["classification"] = "ERROR"
+            _set_state(session, "idle", "ERROR")
             session["stop_failures"] = prune_by_age(
                 session.get("stop_failures", []) + [{"at": ts, "kind": "server", "text": text[:120]}],
                 "at", ts - 1800, 20)
     elif event == "SessionEnd":
-        session["phase"] = "ended"
+        _set_state(session, "ended", session.get("classification") or "")
         session["pending_tool"] = None
         session["ended_at"] = ts
         if float(session.get("last_precompact_at") or 0) > float(session.get("last_postcompact_at") or 0):
@@ -259,7 +254,7 @@ def handle_hook(payload: dict) -> dict:
     if new_alerts:
         lang = cfg["lang"]
         first = new_alerts[0]
-        title = KIND_LABEL[lang][first["kind"]]
+        title = kind_label(first["kind"], lang)
         summary = "[%s] %s: %s — %s" % (PLUGIN_NAME, title, first["evidence"], first["proposal"])
         return {
             "systemMessage": summary,

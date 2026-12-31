@@ -33,7 +33,8 @@ from overseer_lib.hooks import handle_hook  # noqa: E402
 from overseer_lib.installer import (  # noqa: E402
     _is_our_command, _write_settings, cmd_install_statusline,
 )
-from overseer_lib.store import now_ts, sanitize_text, terminal_sequence  # noqa: E402
+from overseer_lib.notify import terminal_sequence  # noqa: E402
+from overseer_lib.store import now_ts, sanitize_text  # noqa: E402
 
 __all__ = [
     "DEFAULTS", "PLUGIN_NAME", "RUNTIME_REL", "_display_width", "_is_our_command",

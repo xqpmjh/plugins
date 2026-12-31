@@ -138,14 +138,19 @@ def _merge_extra_row(delegate_out: bytes, line: str):
     if len(parts) < 2:
         return None
     last = parts[-1]
+    cr = b"\r" if last.endswith(b"\r") else b""
+    if cr:
+        last = last[:-1]
     if last and not last.startswith(b" "):
         return None
     lead = len(last) - len(last.lstrip(b" "))
     rest = last[lead:]
     if rest:
+        if lead < 2:
+            return None
         line = _truncate_display(line, lead - 1)
     padding = b" " * max(0, lead - _display_width(line))
-    parts[-1] = line.encode("utf-8") + padding + rest
+    parts[-1] = line.encode("utf-8") + padding + rest + cr
     merged = b"\n".join(parts)
     return merged + b"\n" if trailing else merged
 

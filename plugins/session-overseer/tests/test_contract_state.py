@@ -121,6 +121,126 @@ class ContractAlignment(unittest.TestCase):
         self.assertFalse(ov._is_our_command("python3 /home/u/.claude/statusline/other/x.py"))
 
 
+class StateTransitions(unittest.TestCase):
+    START_STATES = (
+        ("working", ""),
+        ("idle", "DONE"),
+        ("idle", "STOPPED-MID-TASK"),
+        ("idle", "ERROR"),
+        ("waiting-user", "WAITING-ON-USER"),
+        ("waiting-quota", "WAITING-ON-QUOTA"),
+        ("ended", "DONE"),
+    )
+
+    def setUp(self):
+        self.ov = load_ov()
+        from overseer_lib import constants, hooks, store
+        self.constants = constants
+        self.hooks = hooks
+        self.store = store
+
+    def apply(self, event, starting, payload=None, **extra):
+        session = self.store._new_session("s1", BASE)
+        session.update({"last_event_at": BASE, "failure_streak": 0,
+                        "stop_failures": [], "subagents": {}})
+        session["phase"], session["classification"] = starting
+        session.update(extra)
+        data = {"session_id": "s1", "cwd": "/tmp/project"}
+        data.update(payload or {})
+        self.hooks._apply_event(session, data, event, BASE + 10, self.ov.DEFAULTS)
+        return session
+
+    def assert_valid(self, session):
+        phase = session["phase"]
+        classification = session["classification"]
+        self.assertIn(phase, self.constants.PHASES)
+        self.assertIn(classification, ("",) + self.constants.CLASSIFICATIONS)
+        if phase == "working":
+            self.assertEqual(classification, "")
+
+    def test_compact_events_preserve_state_for_every_starting_state(self):
+        for start in self.START_STATES:
+            for event in ("PreCompact", "PostCompact"):
+                session = self.apply(event, start)
+                self.assertEqual((session["phase"], session["classification"]), start,
+                                 (event, start))
+
+    def test_preserving_events_leave_state_unchanged(self):
+        for start in self.START_STATES:
+            session = self.apply("PermissionDenied", start,
+                                 {"tool_name": "Bash", "tool_input": {"command": "x"}})
+            self.assertEqual((session["phase"], session["classification"]), start)
+
+    def test_state_invariants_hold_for_all_event_and_start_pairs(self):
+        cases = [
+            ("SessionStart", {"source": "startup"}),
+            ("UserPromptSubmit", {"prompt": "work"}),
+            ("PreToolUse", {"tool_name": "Bash", "tool_input": {"command": "x"}}),
+            ("PostToolUse", {"tool_name": "Bash", "tool_input": {"command": "x"}}),
+            ("PostToolUseFailure", {"tool_name": "Bash", "tool_input": {"command": "x"},
+                                    "error": "boom"}),
+            ("PermissionDenied", {"tool_name": "Bash", "tool_input": {"command": "x"}}),
+            ("Notification", {"notification_type": "idle_prompt"}),
+            ("Notification", {"notification_type": "agent_completed"}),
+            ("Notification", {"notification_type": "quota_auto_resume_stale"}),
+            ("Stop", {}),
+            ("SubagentStart", {"agent_id": "a1", "agent_type": "Explore"}),
+            ("SubagentStop", {"agent_id": "a1"}),
+            ("PreCompact", {}),
+            ("PostCompact", {}),
+            ("StopFailure", {"error": "rate_limit 429 resets at 10am"}),
+            ("StopFailure", {"error": "server error"}),
+            ("SessionEnd", {}),
+        ]
+        for event, payload in cases:
+            for start in self.START_STATES:
+                session = self.apply(event, start, payload)
+                self.assert_valid(session)
+
+    def test_explicit_state_changes(self):
+        for start in self.START_STATES:
+            session = self.apply("SessionStart", start, {"source": "startup"})
+            self.assertEqual((session["phase"], session["classification"]), ("idle", "DONE"))
+            for event, payload in (
+                    ("UserPromptSubmit", {"prompt": "work"}),
+                    ("PreToolUse", {"tool_name": "Bash"}),
+                    ("PostToolUse", {"tool_name": "Bash"}),
+                    ("PostToolUseFailure", {"tool_name": "Bash", "error": "boom"}),
+                    ("SubagentStart", {"agent_id": "a1", "agent_type": "Explore"})):
+                session = self.apply(event, start, payload)
+                self.assertEqual((session["phase"], session["classification"]),
+                                 ("working", ""), (event, start))
+            session = self.apply("Notification", start, {"notification_type": "idle_prompt"})
+            self.assertEqual((session["phase"], session["classification"]),
+                             ("waiting-user", "WAITING-ON-USER"))
+            session = self.apply("Notification", start, {"notification_type": "agent_completed"})
+            self.assertEqual((session["phase"], session["classification"]), ("idle", "DONE"))
+            session = self.apply("Notification", start,
+                                 {"notification_type": "quota_auto_resume_stale"})
+            self.assertEqual((session["phase"], session["classification"]),
+                             ("waiting-quota", "WAITING-ON-QUOTA"))
+            session = self.apply("Stop", start)
+            self.assertEqual((session["phase"], session["classification"]), ("idle", "DONE"))
+            session = self.apply("StopFailure", start,
+                                 {"error": "rate_limit 429 resets at 10am"})
+            self.assertEqual((session["phase"], session["classification"]),
+                             ("waiting-quota", "WAITING-ON-QUOTA"))
+            session = self.apply("StopFailure", start, {"error": "server error"})
+            self.assertEqual((session["phase"], session["classification"]), ("idle", "ERROR"))
+            session = self.apply("SessionEnd", start)
+            self.assertEqual((session["phase"], session["classification"]),
+                             ("ended", start[1]))
+
+    def test_subagent_stop_repairs_only_stopped_mid_task_idle(self):
+        session = self.apply("SubagentStop", ("idle", "STOPPED-MID-TASK"), {"agent_id": "a1"})
+        self.assertEqual((session["phase"], session["classification"]), ("idle", "DONE"))
+        for start in self.START_STATES:
+            if start == ("idle", "STOPPED-MID-TASK"):
+                continue
+            session = self.apply("SubagentStop", start, {"agent_id": "a1"})
+            self.assertEqual((session["phase"], session["classification"]), start)
+
+
 class StateSchema(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="overseer-state-"))

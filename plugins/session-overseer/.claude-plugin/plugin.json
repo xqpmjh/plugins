@@ -1,6 +1,6 @@
 {
   "name": "session-overseer",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Watches Claude Code sessions (including subagents) for stalls, loops, context cliffs, hung compaction and repeated API errors. Detection and notification only by default; a session explicitly marked unattended may be auto-woken within cooldown, backoff and rate caps. Shows one status line row and sends system notifications.",
   "author": {
     "name": "xqpmjh",

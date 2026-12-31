@@ -5,6 +5,7 @@
 # Coverage:
 #   - scripts/check-marketplace-sync.py: plugin manifests agree with the root marketplace
 #   - scripts/test_plugin_deploy.py: deployment library/CLI tests
+#   - scripts/test_statusline_protocol.py: overseer wrapper + prompt-history-bar extra-row contract
 #   - plugins/session-overseer/tests/run.sh: session-overseer syntax check and tests
 #   - repository invariant not covered by project tests: no plugin-local marketplace file
 # Not covered: claude plugin validate (needs the claude CLI), other plugin test suites,
@@ -21,8 +22,9 @@ usage() {
         'Runs the repository checks for the plugins monorepo:' \
         '  1. python3 scripts/check-marketplace-sync.py' \
         '  2. python3 -I -B scripts/test_plugin_deploy.py' \
-        '  3. bash plugins/session-overseer/tests/run.sh' \
-        '  4. no plugin-local .claude-plugin/marketplace.json exists' \
+        '  3. python3 -I -B scripts/test_statusline_protocol.py' \
+        '  4. bash plugins/session-overseer/tests/run.sh' \
+        '  5. no plugin-local .claude-plugin/marketplace.json exists' \
         '' \
         'Exit codes: 0 all checks pass; 1 a check failed; 2 usage error;' \
         '            3 prerequisite missing (BLOCKED).' \
@@ -90,6 +92,8 @@ run_check "marketplace sync (scripts/check-marketplace-sync.py)" \
     python3 -B scripts/check-marketplace-sync.py
 run_check "deployment tests (scripts/test_plugin_deploy.py)" \
     python3 -I -B scripts/test_plugin_deploy.py
+run_check "statusline protocol (scripts/test_statusline_protocol.py)" \
+    python3 -I -B scripts/test_statusline_protocol.py
 run_check "session-overseer tests (plugins/session-overseer/tests/run.sh)" \
     bash plugins/session-overseer/tests/run.sh
 run_check "no plugin-local marketplace file" check_plugin_local_marketplaces

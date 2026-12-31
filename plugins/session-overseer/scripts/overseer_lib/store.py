@@ -6,15 +6,14 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
 
 from .constants import (BOOL_KEYS, CLASSIFICATIONS, CONTROL_CHARS, DEFAULTS,
-                        KIND_LABEL, PHASES, PLUGIN_NAME, STATE_VERSION)
+                        PHASES, PLUGIN_NAME, STATE_VERSION)
+from .notify import desktop_backend, desktop_message
 
 def now_ts() -> float:
     override = os.environ.get("OVERSEER_NOW") if os.environ.get("OVERSEER_TESTING") == "1" else None
@@ -282,13 +281,14 @@ def prune_by_age(items, ts_key: str, cutoff: float, limit: int = 80):
 
 
 def _desktop_notify(title: str, body: str) -> None:
+    backend = desktop_backend()
     try:
-        if sys.platform == "darwin":
+        if backend == "osascript":
             script = "display notification %s with title %s" % (
                 json.dumps(body), json.dumps(title))
             subprocess.run(["osascript", "-e", script], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=5)
-        elif shutil.which("notify-send"):
+        elif backend == "notify-send":
             subprocess.run(["notify-send", title, body], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=5)
     except (OSError, subprocess.SubprocessError):
@@ -297,9 +297,7 @@ def _desktop_notify(title: str, body: str) -> None:
 
 def emit_notification(session: dict, kind: str, evidence: str, proposal: str,
                       cfg: dict, ts: float) -> None:
-    lang = cfg["lang"]
-    title = "监军: %s" % KIND_LABEL[lang][kind] if lang == "zh" else "overseer: %s" % KIND_LABEL[lang][kind]
-    body = "%s — %s" % (sanitize_text(evidence), proposal)
+    title, body = desktop_message(kind, evidence, proposal, cfg["lang"])
     log_path = os.environ.get("OVERSEER_NOTIFY_LOG") if os.environ.get("OVERSEER_TESTING") == "1" else None
     if log_path:
         try:
@@ -314,13 +312,6 @@ def emit_notification(session: dict, kind: str, evidence: str, proposal: str,
     if not cfg.get("notify") or os.environ.get("OVERSEER_NOTIFY_DISABLE"):
         return
     _desktop_notify(title, body)
-
-
-def terminal_sequence(kind: str, evidence: str, cfg: dict) -> str:
-    lang = cfg["lang"]
-    title = KIND_LABEL[lang][kind]
-    body = sanitize_text(evidence).replace(";", ",")
-    return "\x1b]777;notify;session-overseer: %s;%s\x07" % (title, body)
 
 
 def _active_subagents(session: dict) -> dict:

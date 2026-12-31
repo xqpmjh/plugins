@@ -31,6 +31,17 @@ python3 scripts/plugin-deploy.py update [plugin ...]
 
 All plugins use the repository root `.claude-plugin/marketplace.json` as their single marketplace listing. The root `scripts/check-marketplace-sync.py` keeps `plugin.json` versions/descriptions in sync with that listing.
 
+## Statusline extra-row protocol
+
+`session-overseer`'s statusline wrapper and `prompt-history-bar` coordinate through this contract; neither plugin imports the other:
+
+1. When its own row is shown, the wrapper sets `CLAUDE_STATUSLINE_EXTRA_ROWS=1` in the delegate's environment.
+2. The delegate appends the requested number of blank-left rows below its left rows. When history exists, each row is leading spaces followed by the right-side columns; with no history, the reserved rows are empty lines.
+3. The wrapper merges its watchdog row into the last reserved row's left side and pads to the row's leading-space width, truncating in display cells to that width minus one separating cell so right-side columns stay aligned. If the delegate output has no room-preserving last row, or history columns leave fewer than two leading-space cells, the wrapper appends its own row instead.
+4. A failing delegate never suppresses the watchdog row.
+
+`scripts/test_statusline_protocol.py` runs the wrapper against the real `prompt-history-bar` statusline and asserts row count, merge position and column alignment. Keep both sides in step with that test.
+
 ## Adding or removing a plugin
 
 1. Add the plugin directory and its `.claude-plugin/plugin.json`.

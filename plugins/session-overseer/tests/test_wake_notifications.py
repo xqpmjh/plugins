@@ -147,6 +147,8 @@ class Notifications(OverseerCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["kind"], "error-cascade")
         self.assertEqual(entries[0]["session_id"], "s1")
+        self.assertEqual(entries[0]["title"], "overseer: error cascade")
+        self.assertIn(" — ", entries[0]["body"])
 
     def test_watchdog_stale_alert(self):
         self.start()
@@ -158,6 +160,38 @@ class Notifications(OverseerCase):
                                 "session_id": "s1", "prompt": "hello"})
         row = self.status()
         self.assertIn("watchdog-stale", [a["kind"] for a in row["alerts"]])
+
+
+class NotificationPolicy(unittest.TestCase):
+    def setUp(self):
+        load_ov()
+        from overseer_lib import notify
+        self.notify = notify
+
+    def test_desktop_backend_selection_and_terminal_default(self):
+        self.assertEqual(self.notify.desktop_backend("darwin", ""), "osascript")
+        self.assertEqual(self.notify.desktop_backend("linux", "/bin/notify-send"),
+                         "notify-send")
+        self.assertEqual(self.notify.desktop_backend("linux", ""), "none")
+        self.assertEqual(self.notify.terminal_backend(), "osc777")
+
+    def test_message_text_matches_desktop_and_terminal_formats(self):
+        title, body = self.notify.desktop_message(
+            "api-error", "ev\x1b;id\x07", "fix", "en")
+        self.assertEqual(title, "overseer: api errors")
+        self.assertEqual(body, "ev;id — fix")
+        title, body = self.notify.desktop_message(
+            "api-error", "ev", "fix", "zh")
+        self.assertEqual(title, "监军: API 连续错误")
+        self.assertEqual(body, "ev — fix")
+        self.assertEqual(self.notify.desktop_message("new-kind", "ev", "fix", "en"),
+                         ("overseer: new-kind", "ev — fix"))
+        self.assertEqual(
+            self.notify.terminal_sequence("api-error", "bad;thing\x07", {"lang": "en"}),
+            "\x1b]777;notify;session-overseer: api errors;bad,thing\x07")
+        self.assertEqual(
+            self.notify.terminal_sequence("api-error", "bad", {"lang": "zh"}),
+            "\x1b]777;notify;session-overseer: API 连续错误;bad\x07")
 
 
 if __name__ == "__main__":

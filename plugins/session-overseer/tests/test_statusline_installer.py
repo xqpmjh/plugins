@@ -123,6 +123,22 @@ class StatuslineAndInstaller(OverseerCase):
         self.assertEqual(mod._display_width(prefix), 10)
         self.assertTrue(prefix.endswith("\x1b[0m "))
 
+    def test_extra_row_merge_handles_crlf_and_narrow_reserve(self):
+        mod = load_ov()
+        merged = mod._merge_extra_row(
+            b"ROW\r\n" + b" " * 20 + b"HISTORY\r\n", "overseer: idle")
+        self.assertIsNotNone(merged)
+        lines = merged.splitlines()
+        self.assertEqual(len(lines), 2, merged)
+        self.assertTrue(lines[-1].endswith(b" HISTORY"), lines)
+        self.assertEqual(mod._display_width(lines[-1].split(b"HISTORY")[0].decode()), 20)
+        merged = mod._merge_extra_row(b"ROW\r\n\r\n", "overseer: idle")
+        self.assertIsNotNone(merged)
+        lines = merged.splitlines()
+        self.assertEqual(len(lines), 2, merged)
+        self.assertEqual(lines[-1], b"overseer: idle", lines)
+        self.assertIsNone(mod._merge_extra_row(b"ROW\n x", "overseer: idle"))
+
     def test_install_without_existing_statusline_and_remove(self):
         settings_path = self.write_settings({"model": "x"})
         res = self.run_cli(["install-statusline"])

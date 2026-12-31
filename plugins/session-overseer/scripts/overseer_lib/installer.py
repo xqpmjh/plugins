@@ -36,9 +36,12 @@ def _ensure_runtime_dir(path: Path) -> None:
 def _runtime_sources():
     pkg = Path(__file__).resolve().parent
     root = pkg.parent
-    sources = [(Path("overseer.py"), root / "overseer.py")]
-    for path in sorted(pkg.glob("*.py")):
-        sources.append((Path(pkg.name) / path.name, path))
+    modules = sorted(pkg.glob("*.py"))
+    # Copy leaf modules before the entry point that imports them.
+    ordered = [p for p in modules if p.name == "notify.py"]
+    ordered += [p for p in modules if p.name != "notify.py"]
+    sources = [(Path(pkg.name) / path.name, path) for path in ordered]
+    sources.append((Path("overseer.py"), root / "overseer.py"))
     return sources
 
 
