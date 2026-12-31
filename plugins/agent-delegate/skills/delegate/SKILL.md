@@ -1,6 +1,6 @@
 ---
 name: delegate
-description: Delegate a self-contained task to a local external agent CLI through agent-delegate, using that agent's own quota, or run delegation-first mode for a whole prompt. Adapters: Qoder CN CLI (Qoder Credits), DSH headless with the vendored QwenWork Connect plugin (千问办公 credits), the official Doubao CLI (豆包工作), WorkBuddy through the CodeBuddy CLI (codebuddy), and OpenCode CLI (opencode). Use when the user asks to hand a task to Qoder, DSH, QwenWork/千问办公, 豆包工作/Doubao, WorkBuddy/CodeBuddy, OpenCode, or another local agent, use another agent's credits/quota, run work in parallel with another agent, or get an independent implementation or second opinion from a different agent. When invoked explicitly as /agent-delegate:delegate <prompt> (or asked to use it as much as possible throughout a task), decompose the prompt and delegate self-contained chunks to external agents, keeping orchestration and verification in this session. Not for ordinary one-shot tasks this session should do itself.
+description: Use when the user asks to hand a task to a local external agent CLI (Qoder, DSH/QwenWork 千问办公, Doubao 豆包工作, WorkBuddy/CodeBuddy, OpenCode), use another agent's credits/quota, run work in parallel with another agent, or get an independent implementation or second opinion. Delegates a self-contained task via agent-delegate; /agent-delegate:delegate <prompt> (or a request to use it as much as possible throughout a task) decomposes the prompt and delegates chunks, keeping orchestration and verification here. Not for ordinary one-shot tasks this session should do itself.
 argument-hint: "<prompt to run in delegation-first mode>"
 ---
 
@@ -39,11 +39,12 @@ Delegation-first rules:
 - Permissions: when the original prompt explicitly asks for development, edits or file
   changes, use the adapter's edit-capable mode for chunks that need to edit (`qoder`
   `accept_edits`, `dsh` `workspace-write`, `workbuddy` `accept_edits`, `opencode`
-  `build`/`auto`, `doubao` `always_allow`). Otherwise pass an explicit read-only/plan mode
-  (`qoder` `dont_ask`, `dsh` `read-only`, `opencode` `plan`, `workbuddy` `dont_ask`); if
-  the adapter has no read-only mode, use its safe default and do not delegate edit chunks.
-  Never use `always_allow` or another unrestricted mode unless the original prompt
-  explicitly asks for edits or development. Report the permission mode used for each run.
+  `build`/`auto`). Otherwise pass an explicit read-only/plan mode (`qoder` `dont_ask`,
+  `dsh` `read-only`, `opencode` `plan`, `workbuddy` `dont_ask`); if the adapter has no
+  read-only mode, use its safe default and do not delegate edit chunks. `doubao` stays on
+  its `ask_risky` default. Never use `always_allow` (doubao or workbuddy) or another
+  unrestricted mode unless the user explicitly asks for full-access permission in this
+  request. Report the permission mode used for each run.
 - Budget and rate limits: check `--credits` before a batch, run calls serially with 1–2 s
   between starts, report `credits_run` (or that credits are unreported) per chunk, and
   stop to report if credits run out or calls keep failing.
@@ -90,13 +91,12 @@ Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them 
      `... agent-run --list-agents` for the model and permission defaults. `--list-models`
      lists the configured provider's models; `-m provider/model#variant` selects one and
      pins it. Without `-m`, the runner tries the default model first and falls back to
-     `adapter_fallback_models` (`opencode`: `openrouter/z-ai/glm-5.3:free`) when an attempt
+     `adapter_fallback_models` (`opencode`: `opencode/mimo-v2.6-flash-free`, then `openrouter/z-ai/glm-5.3:free`) when an attempt
      fails without producing output; the final record's `model` is the model that succeeded, or
      the last attempted model when all attempts fail, and `attempted_models` lists the attempts. `plan` is the default permission and denies the
      edit tool outside `~/.opencode/plan/*` (its permission config does not deny shell); pass
      `-P build` or `-P auto` only when the task needs edits/shell and, in delegation-first
      mode, the original prompt explicitly asks for edits or development (or the user asks).
-     `opencode` was runner-smoked on 2026-12-29; see the plugin README.
    Current Qoder models: `... agent-run -a qoder --list-models`.
 2. Check credits before spending: `... agent-run -a <agent> --credits` (or `-a auto --credits` for every
    adapter; add `--json` for parsed output). It reports the adapter's balance when one is readable, the
@@ -145,8 +145,9 @@ Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them 
    permission mode for `doubao` and `opencode` (`plan` denies the edit tool outside
    `~/.opencode/plan/*`, but does not deny shell), and non-`always_allow`
    modes for `workbuddy`, unless the user explicitly requests broader access (`always_allow`
-   for `workbuddy`; `build`/`auto` for `opencode`). In delegation-first mode, follow the
-   Modes permissions rule above instead.
+   for `workbuddy` only when the user explicitly asks for full-access permission;
+   `build`/`auto` for `opencode`). In delegation-first mode, follow the Modes permissions
+   rule above instead.
 
    Progress: small chunks expected to finish within a couple of minutes run in the foreground (the
    Bash call shows a running shell; raise the Bash timeout up to 600000 ms when needed). For a long
@@ -221,4 +222,5 @@ Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them 
   (`--agent build --auto`, auto-approves non-denied permissions). The runner enforces each adapter's
   permission allowlist; this skill uses only `ask_risky` for `doubao`, `plan` for `opencode`, and
   `dont_ask`/`accept_edits` for `workbuddy` unless the user explicitly requests broader access.
+  `always_allow` is used for workbuddy only when the user explicitly asks for full-access permission.
   In delegation-first mode, follow the Modes permissions rule above instead.

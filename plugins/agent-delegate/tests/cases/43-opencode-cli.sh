@@ -21,7 +21,16 @@ assert_contains "oc dry agent value" "$out" '"plan"'
 assert_contains "oc dry model arg" "$out" '"--model"'
 assert_contains "oc dry model value" "$out" '"opencode/deepseek-v4.1-flash-free"'
 assert_contains "oc dry fallback list" "$out" '"fallback_models": ['
+assert_contains "oc dry fallback zen value" "$out" '"opencode/mimo-v2.6-flash-free"'
 assert_contains "oc dry fallback value" "$out" '"openrouter/z-ai/glm-5.3:free"'
+python3 -I - "$out" <<'PY' && ok || bad "oc dry fallback order"
+import json, sys
+doc = json.loads(sys.argv[1])
+assert doc.get("fallback_models") == [
+    "opencode/mimo-v2.6-flash-free",
+    "openrouter/z-ai/glm-5.3:free",
+], doc.get("fallback_models")
+PY
 [[ ! -e "$TOP/args-oc-dry" && ! -e "$TOP/state-oc-dry/runs.jsonl" ]] && ok || bad "oc dry-run invoked CLI or wrote state"
 
 out="$(FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-models" FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-models" \

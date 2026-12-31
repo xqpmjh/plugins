@@ -25,10 +25,11 @@ The user's task is the argument to this skill. Follow the contract in the
 - Model selection: with no `-m`, the runner tries the default `opencode/deepseek-v4.1-flash-free`
   first and, if that attempt fails without producing output (`is_error` or nonzero exit other than
   2/126/127/130/143, and no `result`, `num_turns` or `stop_reason`), retries
-  `openrouter/z-ai/glm-5.3:free` once; attempts that already produced output or steps are not
-  retried. The final record's `model` is the model that succeeded, or the last attempted model
-  when all attempts fail; `attempted_models` lists the attempts. The fallback needs OpenRouter
-  connected in OpenCode (`opencode auth login` → OpenRouter) and its free tier is rate-limited.
+  `opencode/mimo-v2.6-flash-free` and then `openrouter/z-ai/glm-5.3:free`, once each in order;
+  attempts that already produced output or steps are not retried. The final record's `model` is the model that succeeded, or the last attempted model
+  when all attempts fail; `attempted_models` lists the attempts. The OpenRouter fallback needs
+  OpenRouter connected in OpenCode (`opencode auth login` → OpenRouter) and its free tier is
+  rate-limited; the Zen fallback uses the built-in free model.
   `-m provider/model#variant` pins one model with no fallback (IDs from
   `... agent-run -a opencode --list-models`). `-r` and `-t` are rejected.
 - Model prefix in the task argument: if the task starts with `@glm-5.3`, strip that token from the

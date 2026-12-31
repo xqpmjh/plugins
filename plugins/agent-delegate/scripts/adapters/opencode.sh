@@ -6,7 +6,7 @@ adapter_default_effort=""
 adapter_default_permission="plan"
 adapter_allowed_permissions=(plan build auto)
 # Tried in order when the default model fails (only when -m is omitted).
-adapter_fallback_models=("openrouter/z-ai/glm-5.3:free")
+adapter_fallback_models=("opencode/mimo-v2.6-flash-free" "openrouter/z-ai/glm-5.3:free")
 
 adapter_bin() {
   local b="${OPENCODE_BIN:-}"
