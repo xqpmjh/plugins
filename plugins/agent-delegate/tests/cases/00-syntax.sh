@@ -7,7 +7,7 @@ for f in "$RUN" "$PLUGIN/scripts/adapters/qoder.sh" "$PLUGIN/scripts/adapters/ds
   zsh -n "$f" || { bad "zsh -n failed: $f"; syntax_ok=0; }
 done
 (( syntax_ok )) && ok
-python3 -I - "$PLUGIN/scripts/agent-state.py" "$PLUGIN/scripts/agent_state_running.py" "$PLUGIN/scripts/agent_state_credits.py" <<'PY' && ok || bad "python syntax: agent-state modules"
+python3 -I - "$PLUGIN/scripts/agent-state.py" "$PLUGIN/scripts/agent_state_running.py" "$PLUGIN/scripts/agent_state_credits.py" "$PLUGIN/scripts/agent_run_helper.py" <<'PY' && ok || bad "python syntax: python helpers"
 import sys
 for path in sys.argv[1:]:
     compile(open(path, encoding="utf-8").read(), path, "exec")
