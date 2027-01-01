@@ -5,6 +5,8 @@ adapter_default_model=""
 adapter_default_effort=""
 adapter_default_permission="workspace-write"
 adapter_allowed_permissions=(read-only workspace-write)
+# `-a auto` skips this adapter: the connector is third-party (see README "QwenWork via DSH").
+adapter_auto_exclude="third-party QwenWork connector (QwenWork legal notice prohibits third-party automated access)"
 
 adapter_bin() {
   local b="${DSH_BIN:-}"

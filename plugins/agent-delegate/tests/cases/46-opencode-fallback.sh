@@ -123,6 +123,50 @@ assert_contains "oc fallback partial-work stderr" "$(cat "$TOP/err-oc-fb-work")"
 assert_eq "oc fallback partial-work one call" "$(grep -c '^ARGS ' "$TOP/args-log-oc-fb-work")" 1
 print -r -- "$out" | grep -Fq "attempted_models" && bad "oc fallback partial-work should not list attempts" || ok
 
+# Rate-limit failures wait (backoff) before the next model; three in a row stop the chain.
+write_rl_ndjson() {
+  printf '{"type":"error","timestamp":1,"sessionID":"ses_opencode_err","error":{"type":"FreeUsageLimitError","message":"%s"}}\n' "$1" > "$2"
+}
+run_oc_rl() {
+  local name="$1" ndjson="$2" fail_models="$3"
+  RL_OUT="$(FAKE_OPENCODE_NDJSON_FILE="$DATA/opencode-success.ndjson" \
+    FAKE_OPENCODE_FAIL_MODEL="$fail_models" \
+    FAKE_OPENCODE_FAIL_NDJSON_FILE="$ndjson" FAKE_OPENCODE_FAIL_EXIT=1 \
+    FAKE_OPENCODE_ARGS_FILE="$TOP/args-oc-$name" FAKE_OPENCODE_ARGS_LOG="$TOP/args-log-oc-$name" \
+    FAKE_OPENCODE_STDIN_FILE="$TOP/stdin-oc-$name" \
+    OPENCODE_BIN="$OPENCODE_STUB" AGENT_DELEGATE_STATE_DIR="$TOP/state-oc-$name" \
+    "$RUN" -a opencode -w "$FIXTURES" -l "$name" -- "rate limit task" 2>"$TOP/err-oc-$name")"
+  RL_RC=$?
+  RL_ERR="$(cat "$TOP/err-oc-$name")"
+  RL_CALLS="$(grep -c '^ARGS ' "$TOP/args-log-oc-$name")"
+}
+write_rl_ndjson "Free usage limit reached" "$TOP/rl.ndjson"
+write_rl_ndjson "429 Too Many Requests; Retry-After: 0.05" "$TOP/rl-retry-after.ndjson"
+write_rl_ndjson "429 Too Many Requests; Retry-After: 120" "$TOP/rl-retry-after-long.ndjson"
+
+run_oc_rl rl-ok "$TOP/rl.ndjson" "opencode/deepseek-v4.1-flash-free"
+assert_eq "oc rate-limit fallback rc" "$RL_RC" 0
+assert_contains "oc rate-limit fallback model" "$RL_OUT" '"model": "opencode/mimo-v2.6-flash-free"'
+assert_contains "oc rate-limit backoff stderr" "$RL_ERR" "rate-limited (Free usage limit reached (FreeUsageLimitError)); waiting 0.00s before retrying with opencode/mimo-v2.6-flash-free"
+assert_eq "oc rate-limit fallback two calls" "$RL_CALLS" 2
+
+run_oc_rl rl-all "$TOP/rl.ndjson" "opencode/deepseek-v4.1-flash-free,opencode/mimo-v2.6-flash-free,openrouter/z-ai/glm-5.3:free"
+assert_eq "oc rate-limit chain rc" "$RL_RC" 1
+assert_contains "oc rate-limit chain third switch" "$RL_ERR" "waiting 0.00s before retrying with openrouter/z-ai/glm-5.3:free"
+assert_eq "oc rate-limit chain three calls" "$RL_CALLS" 3
+[[ "$RL_ERR" != *"stopping the fallback chain"* ]] && ok || bad "oc rate-limit chain stop message on last model"
+
+run_oc_rl rl-ra "$TOP/rl-retry-after.ndjson" "opencode/deepseek-v4.1-flash-free"
+assert_eq "oc retry-after rc" "$RL_RC" 0
+assert_contains "oc retry-after wait" "$RL_ERR" "waiting 0.05s before retrying with opencode/mimo-v2.6-flash-free"
+
+run_oc_rl rl-ra-cap "$TOP/rl-retry-after-long.ndjson" "opencode/deepseek-v4.1-flash-free"
+assert_eq "oc retry-after cap rc" "$RL_RC" 0
+assert_contains "oc retry-after cap msg" "$RL_ERR" "Retry-After 120s (over the 60s cap)"
+assert_contains "oc retry-after cap skip" "$RL_ERR" "not waiting, trying opencode/mimo-v2.6-flash-free"
+assert_eq "oc retry-after cap two calls" "$RL_CALLS" 2
+assert_contains "oc retry-after cap model" "$RL_OUT" '"model": "opencode/mimo-v2.6-flash-free"'
+
 # running-model updates the live running record's model for status/watch.
 run_state="$TOP/running-model.json"
 python3 -I "${PLUGIN}/scripts/agent-state.py" running-start --file "$run_state" --pid $$ \

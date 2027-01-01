@@ -15,7 +15,8 @@
 # -k SESSION_KEY reuses a named session across runs (state/sessions/<agent>/<key>.json)
 # so later tasks resume the same conversation instead of starting fresh.
 # --prompt-file reads the prompt from a file instead of argv/stdin (no shell quoting/expansion).
-# -a auto picks an adapter: highest known remaining balance, else least recently used.
+# -a auto picks an adapter: highest known remaining balance, else least recently used;
+# adapters that set adapter_auto_exclude are skipped.
 # --credits prints balance (when an adapter has a source) and credit history/estimate.
 # --status / --watch read the heartbeat records in the running directory.
 #
@@ -68,15 +69,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# True when the adapter's CLI resolves (adapters without adapter_bin are assumed available).
-adapter_available() {
+# Classifies an adapter for `-a auto`: prints "ok" or "excluded" (adapter_auto_exclude is set);
+# returns 1 when the adapter's CLI does not resolve (adapters without adapter_bin are assumed available).
+adapter_auto_status() {
   local a="$1"
   (
     source "${ADAPTERS_DIR}/${a}.sh" 2>/dev/null || exit 1
     if (( $+functions[adapter_bin] )); then
       adapter_bin >/dev/null 2>&1 || exit 1
     fi
-    exit 0
+    if [[ -n "${adapter_auto_exclude:-}" ]]; then
+      print -r -- excluded
+    else
+      print -r -- ok
+    fi
   )
 }
 
@@ -211,12 +217,22 @@ fi
 requested_agent="$agent"
 selection_reason=""
 if [[ "$agent" == "auto" ]]; then
-  typeset -a auto_adapters
+  typeset -a auto_adapters auto_excluded
   for f in "${ADAPTERS_DIR}"/[!_]*.sh(N); do
     a="${${f:t}%.sh}"
-    adapter_available "$a" && auto_adapters+=("$a")
+    auto_status="$(adapter_auto_status "$a")" || continue
+    if [[ "$auto_status" == "excluded" ]]; then
+      auto_excluded+=("$a")
+    else
+      auto_adapters+=("$a")
+    fi
   done
-  (( ${#auto_adapters} )) || die "no available adapters (no adapter CLI found)"
+  if (( ${#auto_adapters} == 0 )); then
+    if (( ${#auto_excluded} )); then
+      die "no auto-eligible adapters available (excluded from -a auto: ${(j:, :)auto_excluded}; run -a <agent> explicitly)"
+    fi
+    die "no available adapters (no adapter CLI found)"
+  fi
   init_balances "${auto_adapters[@]}"
   sel="$(python3 -I "$STATE_HELPER" auto --state-dir "$STATE_DIR" --balances-dir "$bal_dir" "${auto_adapters[@]}")" || {
     die "auto agent selection failed"
@@ -415,6 +431,8 @@ attempt_count=${#attempt_models}
 final_model="$model"
 adapter_rc=0
 resume_for_adapter="$resume_session"
+rl_count=0
+backoff_base="${AGENT_DELEGATE_BACKOFF_BASE:-1}"
 for (( attempt_i = 1; attempt_i <= attempt_count; attempt_i++ )); do
   cur_model="${attempt_models[$attempt_i]}"
   AD_MODEL="$cur_model"
@@ -430,8 +448,9 @@ for (( attempt_i = 1; attempt_i <= attempt_count; attempt_i++ )); do
 
   attempt_py_rc=0
   : > "$tmp_meta"
-  AG_ATTEMPT_RC="$adapter_rc" AG_ATTEMPT_MODEL="$cur_model" python3 -I - "$tmp_out" "$tmp_attempts" "$tmp_meta" <<'PY'
-import json, os, sys
+  AG_ATTEMPT_RC="$adapter_rc" AG_ATTEMPT_MODEL="$cur_model" AG_RL_PREV="$rl_count" AG_BACKOFF_BASE="$backoff_base" \
+  python3 -I - "$tmp_out" "$tmp_attempts" "$tmp_meta" <<'PY'
+import json, math, os, random, re, sys
 out_path, attempts_path, meta_path = sys.argv[1:4]
 text = open(out_path, encoding="utf-8", errors="replace").read().strip()
 parsed = None
@@ -467,28 +486,71 @@ else:
         or (isinstance(turns, (int, float)) and not isinstance(turns, bool) and turns > 0)
         or (isinstance(stop, str) and bool(stop))
     )
+code = parsed.get("error_code") if isinstance(parsed, dict) else None
+rate_text = " ".join(x for x in (
+    None if ok else err,
+    str(code) if code is not None and not isinstance(code, bool) else None,
+) if x)
+rate_limited = bool(re.search(r"(?i)(\b429\b|\b529\b|too many requests|rate[-_ ]?limit|free.?usage.?limit|usage limit|quota|overloaded|retry[-_ ]?after)", rate_text))
+retry_after = ""
+m = re.search(r"(?i)retry[-_ ]?after\s*[:=]?\s*(\d+(?:\.\d+)?)", rate_text)
+if m:
+    retry_after = m.group(1)
+    rate_limited = True
+rl_count = 0
+delay = ""
+if not ok and rate_limited:
+    rl_count = int(os.environ.get("AG_RL_PREV", "0") or 0) + 1
+    if retry_after:
+        delay = ("stop " + retry_after) if float(retry_after) > 60.0 else ("%.2f" % float(retry_after))
+    else:
+        try:
+            base = float(os.environ.get("AG_BACKOFF_BASE", "1"))
+        except ValueError:
+            base = 1.0
+        if not math.isfinite(base) or base < 0:
+            base = 1.0
+        delay = "%.2f" % min(base * (2 ** (rl_count - 1)) * (1 + random.random() * 0.5), 60.0)
 with open(attempts_path, "a", encoding="utf-8") as f:
     f.write(json.dumps({"model": os.environ.get("AG_ATTEMPT_MODEL", ""), "ok": ok, "error": err}, ensure_ascii=False) + "\n")
 with open(meta_path, "w", encoding="utf-8") as f:
-    f.write((sid or "") + "\n" + (err or "").replace("\n", " "))
+    f.write((sid or "") + "\n" + (err or "").replace("\n", " ") + "\n" + str(rl_count) + "\n" + delay + "\n")
 sys.exit(0 if ok else (1 if worked else 3))
 PY
   attempt_py_rc=$?
 
   meta_body="$(<"$tmp_meta")"
-  attempt_sid="${meta_body%%$'\n'*}"
-  attempt_err="${meta_body#*$'\n'}"
+  meta_body="${meta_body%$'\n'}"
+  typeset -a meta_lines
+  meta_lines=("${(@f)meta_body}")
+  attempt_sid="${meta_lines[1]:-}"
+  attempt_err="${meta_lines[2]:-}"
+  rl_count="${meta_lines[3]:-0}"
+  attempt_delay="${meta_lines[4]:-}"
   [[ -n "$attempt_err" ]] || attempt_err="failed"
+  if (( attempt_py_rc == 3 )) && (( rl_count >= 3 )) && (( attempt_i < attempt_count )); then
+    print -u2 -- "agent-run: ${agent} model ${cur_model} rate-limited ${rl_count} times in a row (${attempt_err}); stopping the fallback chain"
+    break
+  fi
   if (( attempt_py_rc == 3 )) && (( attempt_i < attempt_count )); then
     case "$adapter_rc" in
       2|126|127|130|143) ;;
       *)
         [[ -n "$attempt_sid" ]] && resume_for_adapter="$attempt_sid"
         next_model="${attempt_models[$(( attempt_i + 1 ))]}"
+        if (( rl_count > 0 )); then
+          if [[ "$attempt_delay" == "stop "* ]]; then
+            print -u2 -- "agent-run: ${agent} model ${cur_model} rate-limited with Retry-After ${attempt_delay#stop }s (over the 60s cap) (${attempt_err}); not waiting, trying ${next_model}"
+          else
+            print -u2 -- "agent-run: ${agent} model ${cur_model} rate-limited (${attempt_err}); waiting ${attempt_delay}s before retrying with ${next_model}"
+            sleep "$attempt_delay"
+          fi
+        else
+          print -u2 -- "agent-run: ${agent} model ${cur_model} failed (${attempt_err}); retrying with ${next_model}"
+        fi
         if [[ -n "$run_file" ]]; then
           python3 -I "$STATE_HELPER" running-model --file "$run_file" --model "$next_model" >/dev/null 2>&1 || true
         fi
-        print -u2 -- "agent-run: ${agent} model ${cur_model} failed (${attempt_err}); retrying with ${next_model}"
         continue
         ;;
     esac

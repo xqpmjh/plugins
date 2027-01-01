@@ -68,13 +68,18 @@ delegation-first mode, the Modes rules above govern what is delegated.
 Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them per chunk.
 
 1. Pick the adapter: `zsh ~/Codes/xqpmjh/plugins/plugins/agent-delegate/scripts/agent-run --list-agents`.
-   - When the user did not name an agent, pass `-a auto`. The runner considers installed adapters, picks
-     the one with the highest known remaining balance, otherwise the least recently used one, and logs
-     `requested_agent: "auto"` plus `selection_reason`. Tell the user which agent was picked and why.
+   - When the user did not name an agent, pass `-a auto`. The runner considers installed,
+     auto-eligible adapters (adapters declaring `adapter_auto_exclude`, currently `dsh`, are
+     skipped), picks the one with the highest known remaining balance, otherwise the least
+     recently used one, and logs `requested_agent: "auto"` plus `selection_reason`. Tell the
+     user which agent was picked and why.
      The CLI default (no `-a`) remains `qoder`.
    - `qoder`: Qoder CN CLI; run `... agent-run --list-agents` for model, effort and permission defaults.
    - `dsh`: DeepSeek Harness headless + vendored QwenWork Connect (千问办公 credits); model/provider
-     comes from the DSH headless profile; permissions `read-only|workspace-write`. Run
+     comes from the DSH headless profile; permissions `read-only|workspace-write`. The connector
+     is third-party, not an official QwenWork client, and QwenWork's legal notice prohibits
+     third-party automated access without written permission (account risk); `-a auto` skips
+     `dsh`, so use it only when the user explicitly asks for QwenWork/DSH. Run
      `... agent-run -a dsh --list-models` to list QwenWork model IDs available to the logged-in
      credential file. The DSH/QwenWork setup steps are in the plugin README.
    - `doubao`: official Doubao CLI (`doubao`) in headless `-p` mode (豆包工作); run
@@ -194,7 +199,8 @@ Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them 
 ## Budget and safety
 
 - Credits belong to the adapter's own account. qoder uses Qoder CN Credits; dsh uses the logged-in
-  千问办公 account's credits (live balance via `--credits`); doubao uses the logged-in Doubao
+  千问办公 account's credits (live balance via `--credits`; third-party connector, account risk
+  as above); doubao uses the logged-in Doubao
   account's quota; workbuddy uses the logged-in WorkBuddy/CodeBuddy account's credits (reported
   per run from the CLI result); opencode uses its configured provider or the free `opencode/*-free`
   models (no credits field; `cost_usd` from the JSONL stream when present). Check `agent-run -a <agent> --credits` before large or repeated
@@ -207,7 +213,11 @@ Steps 1–9 apply to each delegated chunk; in delegation-first mode repeat them 
   credentials or secrets in a prompt.
 - External agent APIs are rate-limited: run Qoder, QwenWork/DSH, Doubao, WorkBuddy and OpenCode calls one at a
   time by default and leave 1–2 s between starts; do not fan out concurrent calls without user
-  approval. Doubao CLI uses a shared background service per account, so concurrent instances can
+  approval. On a rate-limit failure (429/529, rate limit, usage/quota limit) while the runner is
+  trying fallback models (no `-m`), it waits before the next model (1s→2s→4s with jitter, or a
+  numeric `Retry-After` up to 60 s; a larger `Retry-After` skips the wait) and stops after three
+  consecutive rate-limit failures; do not add your own retry loop,
+  rotate accounts/keys, or spoof client headers to get around a limit. Doubao CLI uses a shared background service per account, so concurrent instances can
   collide on its lock. For `workbuddy`, concurrent `codebuddy` CLI processes (including a live TUI)
   share a rotating refresh token and can desynchronize; a 401 can also revoke the shared session and
   log out the WorkBuddy desktop app. The WorkBuddy desktop app itself may stay open.

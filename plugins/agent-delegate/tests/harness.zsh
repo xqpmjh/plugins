@@ -23,6 +23,8 @@ trap 'rm -rf "$TOP"' EXIT
 export AGENT_DELEGATE_STATE_DIR="$TOP/state-default"
 # Most cases skip heartbeat/status progress; the runner-actions case opts back in with =1.
 export AGENT_DELEGATE_HEARTBEAT_SEC=0
+# Keep rate-limit backoff instant in tests; backoff cases set their own value.
+export AGENT_DELEGATE_BACKOFF_BASE=0
 # Keep tests off the real QwenWork credential file (and its gateway).
 export QWENWORK_CREDENTIAL_FILE="$TOP/no-qwenwork-cred.json"
 export QWENWORK_INTL_CREDENTIAL_FILE="$TOP/no-qwenwork-cred-intl.json"

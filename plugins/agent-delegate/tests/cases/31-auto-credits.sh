@@ -127,6 +127,15 @@ rc=$?
 assert_eq "auto list-models rc" "$rc" 2
 assert_contains "auto list-models msg" "$out" "needs a specific agent"
 
+# dsh declares adapter_auto_exclude: even when its CLI resolves it is skipped by -a auto.
+out="$(env "${env_auto[@]}" DSH_BIN="$DSH_STUB" QODERCLICN_BIN="$TOP/no-such-qoder" \
+  DOUBAO_BIN="$TOP/no-such-doubao" \
+  "$RUN" -a auto -w "$FIXTURES" -l auto-excluded-only -- "x" 2>&1)"
+rc=$?
+assert_eq "auto only-excluded rc" "$rc" 2
+assert_contains "auto only-excluded msg" "$out" "no auto-eligible adapters available"
+assert_contains "auto only-excluded names dsh" "$out" "excluded from -a auto: dsh"
+
 # --- 42. -a auto with known balances (temp plugin copy with fake adapters) --
 FAKE_PLUGIN="$TOP/fake-plugin"
 mkdir -p "$FAKE_PLUGIN/scripts/adapters"
@@ -148,6 +157,8 @@ EOF
 }
 write_fake_adapter rich '{"available":true,"remaining":1234.5,"total":2000,"used":765.5,"used_percentage":38.28,"source":"fake-pro","plan":"pro"}' rich-pong
 write_fake_adapter poor '{"available":true,"remaining":0,"total":100,"used":100,"used_percentage":100,"source":"fake-free"}' poor-pong
+write_fake_adapter blocked '{"available":true,"remaining":9999,"total":10000,"used":1,"source":"fake-blocked"}' blocked-pong
+print -r -- 'adapter_auto_exclude="test exclusion"' >> "$FAKE_PLUGIN/scripts/adapters/blocked.sh"
 chmod +x "$FAKE_PLUGIN/scripts/agent-run"
 FAKE_STATE="$TOP/state-fake"
 mkdir -p "$FAKE_STATE"
@@ -199,6 +210,46 @@ rc=$?
 assert_eq "auto exhausted rc" "$rc" 0
 assert_contains "auto exhausted agent" "$out" '"agent": "poor"'
 assert_contains "auto exhausted reason" "$out" 'all known balances are exhausted'
+
+# The excluded adapter is skipped even when it has the highest balance, but -a <name> still runs it.
+out="$(AGENT_DELEGATE_STATE_DIR="$FAKE_STATE" \
+  "$FAKE_PLUGIN/scripts/agent-run" -a blocked -w "$FIXTURES" -l blocked-explicit -- "x")"
+rc=$?
+assert_eq "excluded adapter explicit rc" "$rc" 0
+assert_contains "excluded adapter explicit result" "$out" '"result": "blocked-pong"'
+mv "$FAKE_PLUGIN/scripts/adapters/poor.sh" "$TOP/poor.sh.off"
+out="$(AGENT_DELEGATE_STATE_DIR="$FAKE_STATE" \
+  "$FAKE_PLUGIN/scripts/agent-run" -a auto -w "$FIXTURES" -l auto-only-blocked -- "x" 2>&1)"
+rc=$?
+assert_eq "auto only-excluded fake rc" "$rc" 2
+assert_contains "auto only-excluded fake msg" "$out" "no auto-eligible adapters available"
+assert_contains "auto only-excluded fake names" "$out" "excluded from -a auto: blocked"
+
+# A 4-model fallback chain stops after three consecutive rate-limit failures and waits with a non-zero base.
+cat > "$FAKE_PLUGIN/scripts/adapters/chain.sh" <<'EOF'
+adapter_name="chain"
+adapter_default_model="chain-m1"
+adapter_default_effort=""
+adapter_default_permission="accept_edits"
+adapter_allowed_permissions=(accept_edits)
+adapter_fallback_models=(chain-m2 chain-m3 chain-m4)
+adapter_run() {
+  print -r -- "${AD_MODEL}" >> "$CHAIN_LOG"
+  print -r -- '{"is_error":true,"error":"429 Too Many Requests","usage_source":"unknown"}'
+  return 1
+}
+EOF
+out="$(CHAIN_LOG="$TOP/chain-models.log" AGENT_DELEGATE_BACKOFF_BASE=0.01 \
+  AGENT_DELEGATE_STATE_DIR="$FAKE_STATE" \
+  "$FAKE_PLUGIN/scripts/agent-run" -a chain -w "$FIXTURES" -l chain-rl -- "x" 2>"$TOP/err-chain-rl")"
+rc=$?
+assert_eq "chain rl rc" "$rc" 1
+assert_eq "chain rl three calls" "$(wc -l < "$TOP/chain-models.log" | tr -d ' ')" 3
+assert_eq "chain rl models" "$(tr '\n' ' ' < "$TOP/chain-models.log")" "chain-m1 chain-m2 chain-m3 "
+assert_contains "chain rl first wait" "$(cat "$TOP/err-chain-rl")" "waiting 0.01s before retrying with chain-m2"
+assert_contains "chain rl second switch" "$(cat "$TOP/err-chain-rl")" "before retrying with chain-m3"
+assert_contains "chain rl stop msg" "$(cat "$TOP/err-chain-rl")" "rate-limited 3 times in a row"
+assert_contains "chain rl stop chain" "$(cat "$TOP/err-chain-rl")" "stopping the fallback chain"
 
 # Zero-cost history with a known balance reports unlimited coverage.
 cat > "$FAKE_PLUGIN/scripts/adapters/free.sh" <<'EOF'

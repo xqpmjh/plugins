@@ -29,7 +29,13 @@ The user's task is the argument to this skill. Follow the contract in the
   attempts that already produced output or steps are not retried. The final record's `model` is the model that succeeded, or the last attempted model
   when all attempts fail; `attempted_models` lists the attempts. The OpenRouter fallback needs
   OpenRouter connected in OpenCode (`opencode auth login` → OpenRouter) and its free tier is
-  rate-limited; the Zen fallback uses the built-in free model.
+  rate-limited; the Zen fallback uses the built-in free model. Rate-limit failures (429/529,
+  rate limit, usage/quota limit) wait before the next model (1s→2s→4s with jitter, or a numeric
+  `Retry-After` up to 60 s; a larger `Retry-After` skips the wait and moves to the next model;
+  three consecutive rate-limit failures stop the chain; `AGENT_DELEGATE_BACKOFF_BASE` in seconds,
+  default 1, overrides the base delay). Stay within
+  the providers' terms: one call at a time with 1–2 s between starts, stop when the free quota
+  is exhausted, and never rotate accounts or keys or spoof client headers to get around a limit.
   `-m provider/model#variant` pins one model with no fallback (IDs from
   `... agent-run -a opencode --list-models`). `-r` and `-t` are rejected.
 - Model prefix in the task argument: if the task starts with `@glm-5.3`, strip that token from the

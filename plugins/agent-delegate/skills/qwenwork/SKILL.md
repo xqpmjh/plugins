@@ -22,6 +22,11 @@ The user's task is the argument to this skill. Follow the contract in the
   the `headless` profile, a logged-in QwenWork CLI credential file, and `agent-default-model`
   set to a QwenWork model in the headless profile. See the plugin README section "QwenWork via
   DSH". Do not attempt login or profile edits from inside Claude Code's Bash sandbox.
+- Account risk: this adapter uses the third-party, non-official `dsh-qwenwork-connect` connector
+  with the QwenWork account credential file it writes. QwenWork's legal notice (effective
+  2026-10-10) prohibits third-party agents and automated programs from accessing or operating
+  QwenWork without prior written permission; account limits or bans are possible. `-a auto`
+  skips `dsh`; use this skill only when the user explicitly asks for QwenWork/DSH.
 - The model/provider comes from the headless profile; the adapter rejects `-m/-r/-t`.
   `... agent-run -a dsh --list-models` lists model IDs for the logged-in account (set
   `QWENWORK_SITE=intl` for the international site).

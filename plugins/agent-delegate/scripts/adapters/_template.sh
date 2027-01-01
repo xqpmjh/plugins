@@ -5,6 +5,7 @@ adapter_default_effort=""
 adapter_default_permission="accept_edits"
 adapter_allowed_permissions=(accept_edits dont_ask)
 # Optional: adapter_fallback_models=("provider/model" ...) tried in order when -m is omitted and an attempt fails.
+# Optional: adapter_auto_exclude="<reason>" makes `-a auto` skip this adapter; explicit `-a <name>` still works.
 
 adapter_run() {
   # Inputs: AD_PROMPT AD_MODEL AD_EFFORT AD_CWD AD_PERM AD_MAX_TURNS AD_DRY_RUN AD_RESUME_SESSION
